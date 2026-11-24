@@ -1,0 +1,11 @@
+venv/
+__pycache__/
+*.pyc
+run_app.log
+telegram_config.json
+evidencias/*.jpg
+evidencias/*.avi
+.worktrees/
+modelos/*.pt
+dataset/
+.superpowers/
