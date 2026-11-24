@@ -89,6 +89,7 @@ class DashboardView(QWidget):
     ampliar_zona = pyqtSignal(str)
     reconectar_zona = pyqtSignal(str)
     deteccion_gesto_alternada = pyqtSignal(bool)
+    deteccion_amenaza_alternada = pyqtSignal(bool)
 
     def __init__(self, camaras, parent=None):
         super().__init__(parent)
@@ -166,6 +167,16 @@ class DashboardView(QWidget):
         self.btn_panico.clicked.connect(self.panico_manual.emit)
         p.addWidget(self.btn_panico)
         panel_derecho.addWidget(grupo_panico)
+
+        grupo_amenaza = QGroupBox("Deteccion de amenazas (modelo de visión)")
+        am = QVBoxLayout(grupo_amenaza)
+        self.chk_amenaza = QCheckBox("Deteccion de amenazas activa (desmarcar para apagar)")
+        self.chk_amenaza.setChecked(True)
+        self.chk_amenaza.toggled.connect(self.deteccion_amenaza_alternada.emit)
+        am.addWidget(self.chk_amenaza)
+        self.lbl_estado_amenaza = QLabel("Deteccion de amenazas: activa")
+        am.addWidget(self.lbl_estado_amenaza)
+        panel_derecho.addWidget(grupo_amenaza)
 
         grupo_fatiga = QGroupBox("Auditor de fatiga (dead man's switch)")
         f = QVBoxLayout(grupo_fatiga)

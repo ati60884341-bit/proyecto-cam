@@ -5,7 +5,7 @@ import time
 from PyQt6.QtCore import QTimer, QObject, pyqtSignal
 from PyQt6.QtWidgets import QApplication
 
-from app.config import EVIDENCIAS_DIR
+from app.config import EVIDENCIAS_DIR, VENCIMIENTO_RECUADRO_SEG
 from app.models import zona_model, incidencia_model, evidencia_model, fatiga_model, comando_model
 from app.services.camera_service import CamaraThread
 from app.services.hash_service import firmar_archivo
@@ -18,6 +18,15 @@ from app.services import telegram_service
 from app.views.UI.zona_ampliada_dialog import ZonaAmpliadaDialog
 
 import cv2
+
+
+def _dibujar_detecciones(frame, detecciones):
+    for deteccion in detecciones:
+        x1, y1, x2, y2 = deteccion["caja"]
+        cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 0, 255), 2)
+        etiqueta = f"{deteccion['clase']} {deteccion['confianza']:.0%}"
+        cv2.putText(frame, etiqueta, (x1, max(0, y1 - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 1)
+    return frame
 
 
 class _PuenteTelegram(QObject):
@@ -36,6 +45,7 @@ class MonitoreoController:
         self.zonas_por_nombre = {z["Nombre"]: z for z in zona_model.listar()}
         self.camaras_por_zona = {c["Zona"]: c for c in camaras}
         self.hilos_camara = {}
+        self._ultimas_detecciones = {}
         self.dialogos_ampliados = {}
         self.factor_zoom = {}
         self.hilo_ptz = None
@@ -243,6 +253,13 @@ class MonitoreoController:
         return cv2.resize(recorte, (ancho, alto), interpolation=cv2.INTER_LINEAR)
 
     def _on_frame(self, zona, frame):
+        deteccion_cacheada = self._ultimas_detecciones.get(zona)
+        if deteccion_cacheada and (time.time() - deteccion_cacheada[0]) < VENCIMIENTO_RECUADRO_SEG:
+            # .copy(): este frame es el mismo objeto que CamaraThread ya
+            # guardo en su buffer de evidencia; dibujar encima sin copiar
+            # corromperia esa evidencia
+            frame = _dibujar_detecciones(frame.copy(), deteccion_cacheada[1])
+
         factor = self.factor_zoom.get(zona, 1.0)
         if factor > 1.0:
             frame = self._aplicar_zoom(frame, factor)
@@ -337,6 +354,7 @@ class MonitoreoController:
                     id_usuario=self.usuario["IdUsuario"], id_incidencia=id_incidencia,
                 )
 
+        self._ultimas_detecciones[zona] = (time.time(), detecciones)
         self.view.registrar_evento(f"[ALERTA] Amenaza detectada en {zona}: {descripcion}.")
         QApplication.beep()
 

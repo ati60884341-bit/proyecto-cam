@@ -20,6 +20,9 @@ class _VistaFalsa(QObject):
     def registrar_evento(self, texto):
         pass
 
+    def zona_widget(self, zona):
+        return None
+
 
 class _DetectorAmenazaFalso:
     """Reemplaza DetectorAmenazaThread en los tests: __init__ programa su
