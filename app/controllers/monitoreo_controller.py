@@ -12,6 +12,7 @@ from app.services.hash_service import firmar_archivo
 from app.services.fatiga_service import AuditorFatiga
 from app.services.voice_service import AsistenteVozThread, interpretar_comando, hablar, registrar_zona
 from app.services.panic_service import DetectorPanicoThread
+from app.services.amenaza_service import DetectorAmenazaThread
 from app.services.ptz_service import MovimientoPTZThread
 from app.services import telegram_service
 from app.views.UI.zona_ampliada_dialog import ZonaAmpliadaDialog
@@ -52,9 +53,11 @@ class MonitoreoController:
         self.view.deteccion_gesto_alternada.connect(self._alternar_deteccion_gesto)
         self.view.panico_manual.connect(self.activar_panico)
         self.view.fatiga_confirmada.connect(self._confirmar_fatiga)
+        self.view.deteccion_amenaza_alternada.connect(self._alternar_deteccion_amenaza)
 
         self.hilo_voz = None
         self.detector_panico = None
+        self.detector_amenaza = None
 
         # cola de arranque: iniciar dos o mas hilos que cargan librerias
         # nativas pesadas (FFmpeg de cada camara) al mismo tiempo resulto
@@ -69,6 +72,11 @@ class MonitoreoController:
         self._proximo_arranque_disponible = 0.0
         for camara in camaras:
             self._programar_arranque_nativo(lambda c=camara: self._iniciar_hilo_camara(c))
+        # deteccion de amenazas: a diferencia del gesto de panico, arranca sola
+        # por defecto (es proteccion central, no un gesto secundario); la
+        # casilla "Desactivar deteccion de amenazas" es la valvula de escape
+        # si en un equipo sin GPU genera lag perceptible
+        self._programar_arranque_nativo(self._iniciar_detector_amenaza, paso_seg=self.PASO_ARRANQUE_AMENAZA_SEG)
 
         self.fatiga = AuditorFatiga()
         self.fatiga.pedir_confirmacion.connect(self._pedir_confirmacion_fatiga)
@@ -81,6 +89,7 @@ class MonitoreoController:
     # solo en "empezar" - un margen mas corto dejaba crashes intermitentes
     PASO_ARRANQUE_SEG = 0.8
     PASO_ARRANQUE_PANICO_SEG = 2.5
+    PASO_ARRANQUE_AMENAZA_SEG = 2.5
 
     def _programar_arranque_nativo(self, funcion, paso_seg=None):
         """Serializa el arranque de hilos que inicializan librerias nativas
@@ -126,6 +135,33 @@ class MonitoreoController:
             self.hilos_camara["Ingreso"].frame_listo.connect(self.detector_panico.alimentar_frame)
         self.detector_panico.start()
 
+    def _iniciar_detector_amenaza(self):
+        self.detector_amenaza = DetectorAmenazaThread()
+        self.detector_amenaza.amenaza_detectada.connect(self._on_amenaza_detectada)
+        self.detector_amenaza.no_disponible.connect(
+            lambda msg: self.view.registrar_evento(f"[AMENAZA] {msg}")
+        )
+        for zona, hilo in self.hilos_camara.items():
+            hilo.frame_listo.connect(self.detector_amenaza.alimentar_frame)
+        self.detector_amenaza.start()
+
+    def _alternar_deteccion_amenaza(self, activar):
+        if activar:
+            if self.detector_amenaza is not None:
+                return  # ya esta activa (o activandose)
+            self._iniciar_detector_amenaza()
+        else:
+            if self.detector_amenaza is None:
+                return
+            for hilo in self.hilos_camara.values():
+                try:
+                    hilo.frame_listo.disconnect(self.detector_amenaza.alimentar_frame)
+                except TypeError:
+                    pass
+            self.detector_amenaza.detener()
+            self.detector_amenaza.finished.connect(self.detector_amenaza.deleteLater)
+            self.detector_amenaza = None
+
     # ---------------- alta de camaras (cualquier marca) ----------------
     def _iniciar_hilo_camara(self, camara):
         zona = camara["Zona"]
@@ -151,6 +187,8 @@ class MonitoreoController:
         hilo.start()
         if zona == "Ingreso" and getattr(self, "detector_panico", None):
             hilo.frame_listo.connect(self.detector_panico.alimentar_frame)
+        if getattr(self, "detector_amenaza", None):
+            hilo.frame_listo.connect(self.detector_amenaza.alimentar_frame)
         return hilo
 
     def agregar_camara(self, camara):
@@ -267,6 +305,45 @@ class MonitoreoController:
             telegram_service.enviar_foto_async(
                 ruta_foto,
                 f"🚨 SABOTAJE detectado en {zona}\nSHA-256: {hash_foto}",
+                al_terminar=self._puente_telegram.resultado.emit,
+            )
+
+    # ---------------- amenaza detectada por el modelo de visión ----------------
+    def _on_amenaza_detectada(self, zona, detecciones):
+        zona_info = self.zonas_por_nombre.get(zona)
+        camara_info = self.camaras_por_zona.get(zona)
+        if not zona_info:
+            return
+
+        descripcion = ", ".join(sorted({d["clase"] for d in detecciones}))
+        hilo = self.hilos_camara.get(zona)
+        ruta_foto, ruta_video = hilo.exportar_evidencia(f"amenaza_{zona}") if hilo else (None, None)
+
+        id_incidencia = incidencia_model.crear(
+            zona_info["IdZona"], "Amenaza", f"Amenaza detectada por el modelo: {descripcion}",
+            id_camara=camara_info["IdCamara"] if camara_info else None,
+            id_turno=self.obtener_turno_actual(),
+            severidad="Critica",
+        )
+
+        hash_foto = None
+        for ruta, tipo in [(ruta_foto, "Foto"), (ruta_video, "Video")]:
+            if ruta and os.path.exists(ruta):
+                hash_archivo = firmar_archivo(ruta)
+                if tipo == "Foto":
+                    hash_foto = hash_archivo
+                evidencia_model.crear(
+                    zona_info["IdZona"], ruta, tipo, hash_archivo,
+                    id_usuario=self.usuario["IdUsuario"], id_incidencia=id_incidencia,
+                )
+
+        self.view.registrar_evento(f"[ALERTA] Amenaza detectada en {zona}: {descripcion}.")
+        QApplication.beep()
+
+        if ruta_foto and os.path.exists(ruta_foto) and hash_foto:
+            telegram_service.enviar_foto_async(
+                ruta_foto,
+                f"🔫 AMENAZA detectada en {zona}: {descripcion}\nSHA-256: {hash_foto}",
                 al_terminar=self._puente_telegram.resultado.emit,
             )
 
@@ -473,6 +550,8 @@ class MonitoreoController:
             self.hilo_voz.detener()
         if self.detector_panico:
             self.detector_panico.detener()
+        if self.detector_amenaza:
+            self.detector_amenaza.detener()
         self.fatiga.detener()
 
         for hilo in self.hilos_camara.values():
@@ -481,3 +560,5 @@ class MonitoreoController:
             self.hilo_voz.wait(1500)
         if self.detector_panico:
             self.detector_panico.wait(1500)
+        if self.detector_amenaza:
+            self.detector_amenaza.wait(1500)
