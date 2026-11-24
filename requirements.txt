@@ -11,3 +11,4 @@ onvif-zeep
 requests
 qrcode[pil]
 pytest
+ultralytics
