@@ -53,4 +53,8 @@ END TRY
 BEGIN CATCH
     PRINT 'OK: borrado de evidencia de amenaza bloqueado -> ' + ERROR_MESSAGE();
 END CATCH
+
+----limpieza: libera la alerta de zona 3, igual que test 3 libera la de zona 1----
+UPDATE cam.AlertasPanico SET Atendida = 1 WHERE IdZona = 3;
+DELETE FROM cam.Evidencias WHERE IdZona = 3;
 GO

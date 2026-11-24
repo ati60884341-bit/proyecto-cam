@@ -46,6 +46,7 @@ class MonitoreoController:
         self.camaras_por_zona = {c["Zona"]: c for c in camaras}
         self.hilos_camara = {}
         self._ultimas_detecciones = {}
+        self._conexiones_amenaza = {}
         self.dialogos_ampliados = {}
         self.factor_zoom = {}
         self.hilo_ptz = None
@@ -145,15 +146,40 @@ class MonitoreoController:
             self.hilos_camara["Ingreso"].frame_listo.connect(self.detector_panico.alimentar_frame)
         self.detector_panico.start()
 
+    def _conectar_camara_al_detector(self, zona, hilo):
+        """frame_listo es pyqtSignal(object): emite solo el frame.
+        alimentar_frame(zona, frame) necesita los dos, asi que la conexion
+        tiene que pasar por un lambda que capture la zona -- conectarlos
+        directo (sin el lambda) deja pasar un TypeError en cada frame."""
+        conexion = hilo.frame_listo.connect(
+            lambda frame, z=zona: self.detector_amenaza.alimentar_frame(z, frame)
+        )
+        self._conexiones_amenaza[hilo] = conexion
+
+    def _desconectar_camaras_del_detector(self):
+        for hilo, conexion in self._conexiones_amenaza.items():
+            try:
+                hilo.frame_listo.disconnect(conexion)
+            except TypeError:
+                pass
+        self._conexiones_amenaza.clear()
+
     def _iniciar_detector_amenaza(self):
         self.detector_amenaza = DetectorAmenazaThread()
         self.detector_amenaza.amenaza_detectada.connect(self._on_amenaza_detectada)
-        self.detector_amenaza.no_disponible.connect(
-            lambda msg: self.view.registrar_evento(f"[AMENAZA] {msg}")
+        self.detector_amenaza.detecciones_actualizadas.connect(self._on_detecciones_actualizadas)
+        self.detector_amenaza.no_disponible.connect(self._on_amenaza_no_disponible)
+        self.detector_amenaza.started.connect(
+            lambda: self.view.lbl_estado_amenaza.setText("Deteccion de amenazas: activa")
         )
         for zona, hilo in self.hilos_camara.items():
-            hilo.frame_listo.connect(self.detector_amenaza.alimentar_frame)
+            self._conectar_camara_al_detector(zona, hilo)
         self.detector_amenaza.start()
+
+    def _on_amenaza_no_disponible(self, mensaje):
+        self.view.registrar_evento(f"[AMENAZA] {mensaje}")
+        self.view.lbl_estado_amenaza.setText(f"Deteccion de amenazas: {mensaje}")
+        self.detector_amenaza = None
 
     def _alternar_deteccion_amenaza(self, activar):
         if activar:
@@ -163,14 +189,11 @@ class MonitoreoController:
         else:
             if self.detector_amenaza is None:
                 return
-            for hilo in self.hilos_camara.values():
-                try:
-                    hilo.frame_listo.disconnect(self.detector_amenaza.alimentar_frame)
-                except TypeError:
-                    pass
+            self._desconectar_camaras_del_detector()
             self.detector_amenaza.detener()
             self.detector_amenaza.finished.connect(self.detector_amenaza.deleteLater)
             self.detector_amenaza = None
+            self.view.lbl_estado_amenaza.setText("Deteccion de amenazas: desactivada")
 
     # ---------------- alta de camaras (cualquier marca) ----------------
     def _iniciar_hilo_camara(self, camara):
@@ -198,7 +221,7 @@ class MonitoreoController:
         if zona == "Ingreso" and getattr(self, "detector_panico", None):
             hilo.frame_listo.connect(self.detector_panico.alimentar_frame)
         if getattr(self, "detector_amenaza", None):
-            hilo.frame_listo.connect(self.detector_amenaza.alimentar_frame)
+            self._conectar_camara_al_detector(zona, hilo)
         return hilo
 
     def agregar_camara(self, camara):
@@ -255,9 +278,10 @@ class MonitoreoController:
     def _on_frame(self, zona, frame):
         deteccion_cacheada = self._ultimas_detecciones.get(zona)
         if deteccion_cacheada and (time.time() - deteccion_cacheada[0]) < VENCIMIENTO_RECUADRO_SEG:
-            # .copy(): este frame es el mismo objeto que CamaraThread ya
-            # guardo en su buffer de evidencia; dibujar encima sin copiar
-            # corromperia esa evidencia
+            # .copy(): este frame es el mismo objeto que CamaraThread emite
+            # tambien hacia _actualizar_sabotaje y hacia la cola del
+            # detector de amenazas; dibujar encima sin copiar lo alteraria
+            # para esos otros consumidores
             frame = _dibujar_detecciones(frame.copy(), deteccion_cacheada[1])
 
         factor = self.factor_zoom.get(zona, 1.0)
@@ -326,6 +350,15 @@ class MonitoreoController:
             )
 
     # ---------------- amenaza detectada por el modelo de visión ----------------
+    def _on_detecciones_actualizadas(self, zona, detecciones):
+        """Actualiza el recuadro en vivo en CADA inferencia, no solo cuando
+        se dispara una incidencia (el cooldown no debe afectar al recuadro,
+        solo a la incidencia/evidencia/Telegram)."""
+        if detecciones:
+            self._ultimas_detecciones[zona] = (time.time(), detecciones)
+        else:
+            self._ultimas_detecciones.pop(zona, None)
+
     def _on_amenaza_detectada(self, zona, detecciones):
         zona_info = self.zonas_por_nombre.get(zona)
         camara_info = self.camaras_por_zona.get(zona)
@@ -354,7 +387,6 @@ class MonitoreoController:
                     id_usuario=self.usuario["IdUsuario"], id_incidencia=id_incidencia,
                 )
 
-        self._ultimas_detecciones[zona] = (time.time(), detecciones)
         self.view.registrar_evento(f"[ALERTA] Amenaza detectada en {zona}: {descripcion}.")
         QApplication.beep()
 

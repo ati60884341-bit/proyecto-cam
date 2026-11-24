@@ -2,8 +2,7 @@ import time
 
 import numpy as np
 
-from app.controllers.monitoreo_controller import MonitoreoController, _dibujar_detecciones
-from tests.controllers.test_monitoreo_controller_amenaza import _DetectorAmenazaFalso, _VistaFalsa
+from app.controllers.monitoreo_controller import _dibujar_detecciones
 
 
 def test_dibujar_detecciones_no_falla_y_conserva_tamano():
@@ -14,12 +13,8 @@ def test_dibujar_detecciones_no_falla_y_conserva_tamano():
     assert resultado.shape == frame.shape
 
 
-def test_on_frame_dibuja_solo_detecciones_recientes(monkeypatch):
-    monkeypatch.setattr("app.controllers.monitoreo_controller.DetectorAmenazaThread", _DetectorAmenazaFalso)
-    monkeypatch.setattr("app.models.zona_model.listar", lambda: [])  # __init__ llama esto; evita tocar la BD real
-
-    vista = _VistaFalsa()
-    controlador = MonitoreoController(vista, {"IdUsuario": 1}, [], lambda: None)
+def test_on_frame_dibuja_solo_detecciones_recientes(construir_controlador, monkeypatch):
+    controlador, _ = construir_controlador()
     llamadas = []
     monkeypatch.setattr("app.controllers.monitoreo_controller._dibujar_detecciones",
                          lambda frame, d: llamadas.append(d) or frame)
@@ -36,3 +31,18 @@ def test_on_frame_dibuja_solo_detecciones_recientes(monkeypatch):
     )
     controlador._on_frame("Ingreso", frame)
     assert len(llamadas) == 1  # vencida: no se vuelve a llamar
+
+
+def test_on_detecciones_actualizadas_cachea_y_limpia_sin_cooldown(construir_controlador):
+    """I1 (revision final): el recuadro se actualiza con CADA inferencia,
+    no solo cuando se dispara una incidencia (eso lo filtra el cooldown,
+    pero el recuadro no deberia depender de el)."""
+    controlador, _ = construir_controlador()
+
+    controlador._on_detecciones_actualizadas(
+        "Ingreso", [{"clase": "pistola", "confianza": 0.9, "caja": (0, 0, 1, 1)}]
+    )
+    assert "Ingreso" in controlador._ultimas_detecciones
+
+    controlador._on_detecciones_actualizadas("Ingreso", [])
+    assert "Ingreso" not in controlador._ultimas_detecciones

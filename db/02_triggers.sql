@@ -76,7 +76,7 @@ BEGIN
         WHERE a.BloqueoBorrado = 1 AND a.Atendida = 0
     )
     BEGIN
-        RAISERROR(N'No se puede borrar: existe una alerta de panico activa que protege la evidencia (cadena de custodia legal).', 16, 1);
+        RAISERROR(N'No se puede borrar: existe una alerta activa (panico o amenaza) que protege la evidencia (cadena de custodia legal).', 16, 1);
         RETURN;
     END
 

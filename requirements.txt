@@ -11,4 +11,5 @@ onvif-zeep
 requests
 qrcode[pil]
 pytest
-ultralytics
+ultralytics==8.4.218
+pyyaml
