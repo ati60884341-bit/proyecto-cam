@@ -147,19 +147,20 @@ class CamaraThread(QThread):
             # linea base lenta: se adapta a cambios normales de iluminacion
             self._baseline_brillo = 0.98 * self._baseline_brillo + 0.02 * brillo
 
-    def _exportar_evidencia_sabotaje(self):
+    def exportar_evidencia(self, prefijo):
+        """Exporta una foto (~2s antes del momento actual) + un video con los
+        BUFFER_SEGUNDOS previos (la "maquina del tiempo"). Devuelve
+        (ruta_foto, ruta_video), o (None, None) si el buffer esta vacio."""
         frames = list(self._buffer)
         if not frames:
-            return
+            return None, None
         marca_tiempo = time.strftime("%Y%m%d_%H%M%S")
-        base = f"sabotaje_{self.zona}_{marca_tiempo}".replace(" ", "_")
+        base = f"{prefijo}_{marca_tiempo}".replace(" ", "_")
 
-        # foto ~2 segundos antes del bloqueo (el rostro del culpable acercandose)
         indice_foto = max(0, len(frames) - 2 * CAPTURA_FPS)
         ruta_foto = os.path.join(EVIDENCIAS_DIR, base + ".jpg")
         cv2.imwrite(ruta_foto, frames[indice_foto])
 
-        # video con los BUFFER_SEGUNDOS previos al bloqueo (la "maquina del tiempo")
         alto, ancho = frames[0].shape[:2]
         ruta_video = os.path.join(EVIDENCIAS_DIR, base + ".avi")
         escritor = cv2.VideoWriter(ruta_video, cv2.VideoWriter_fourcc(*"XVID"), CAPTURA_FPS, (ancho, alto))
@@ -167,7 +168,12 @@ class CamaraThread(QThread):
             escritor.write(f)
         escritor.release()
 
-        self.sabotaje_detectado.emit(self.zona, ruta_video, ruta_foto)
+        return ruta_foto, ruta_video
+
+    def _exportar_evidencia_sabotaje(self):
+        ruta_foto, ruta_video = self.exportar_evidencia(f"sabotaje_{self.zona}")
+        if ruta_foto:
+            self.sabotaje_detectado.emit(self.zona, ruta_video, ruta_foto)
 
     def run(self):
         # bucle externo: (re)conecta; si la transmision se degrada de forma
