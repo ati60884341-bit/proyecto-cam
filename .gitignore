@@ -6,6 +6,7 @@ telegram_config.json
 evidencias/*.jpg
 evidencias/*.avi
 .worktrees/
-modelos/*.pt
 dataset/
+runs/
+*.pt
 .superpowers/
