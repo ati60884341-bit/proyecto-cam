@@ -38,4 +38,19 @@ DECLARE @idTurno INT = SCOPE_IDENTITY();
 WAITFOR DELAY '00:00:01';
 UPDATE cam.Turnos SET Estado = N'Cerrado', FechaFin = SYSDATETIME() WHERE IdTurno = @idTurno;
 SELECT * FROM cam.HistorialTurnos;
+
+----test 7: incidencia de amenaza -> debe crear AlertasPanico y bloquear borrado----
+INSERT INTO cam.Incidencias (IdZona, Tipo, Descripcion) VALUES (3, N'Amenaza', N'Prueba de deteccion de amenaza');
+SELECT * FROM cam.AlertasPanico WHERE IdZona = 3;
+
+INSERT INTO cam.Evidencias (IdZona, RutaArchivo, TipoArchivo, HashSHA256)
+VALUES (3, N'evidencias/test_amenaza.jpg', N'Foto', REPLICATE('b', 64));
+
+BEGIN TRY
+    DELETE FROM cam.Evidencias WHERE IdZona = 3;
+    PRINT 'ERROR: el borrado NO debio permitirse';
+END TRY
+BEGIN CATCH
+    PRINT 'OK: borrado de evidencia de amenaza bloqueado -> ' + ERROR_MESSAGE();
+END CATCH
 GO

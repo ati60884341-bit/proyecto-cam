@@ -34,8 +34,8 @@ GO
 
 ----------------------------------------------------------------
 ---- TRIGGER 2: registro automatico de incidencias nuevas (AFTER INSERT)
----- Si la incidencia es de tipo 'Panico', genera automaticamente la
----- alerta de panico silencioso con bloqueo de borrado de evidencias.
+---- Si la incidencia es de tipo 'Panico' o 'Amenaza', genera automaticamente
+---- la alerta con bloqueo de borrado de evidencias (cadena de custodia).
 ----------------------------------------------------------------
 CREATE OR ALTER TRIGGER cam.trg_RegistroNuevaIncidencia
 ON cam.Incidencias
@@ -50,7 +50,7 @@ BEGIN
         i.IdZona,
         1
     FROM inserted AS i
-    WHERE i.Tipo = N'Panico';
+    WHERE i.Tipo IN (N'Panico', N'Amenaza');
 END;
 GO
 

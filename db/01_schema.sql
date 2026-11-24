@@ -78,7 +78,7 @@ CREATE TABLE cam.Incidencias (
     IdZona        INT NOT NULL REFERENCES cam.Zonas(IdZona),
     IdCamara      INT NULL REFERENCES cam.Camaras(IdCamara),
     IdTurno       INT NULL REFERENCES cam.Turnos(IdTurno),
-    Tipo          NVARCHAR(30) NOT NULL CHECK (Tipo IN (N'Sabotaje', N'Panico', N'Fatiga', N'Manual', N'ComandoVoz')),
+    Tipo          NVARCHAR(30) NOT NULL CHECK (Tipo IN (N'Sabotaje', N'Panico', N'Fatiga', N'Manual', N'ComandoVoz', N'Amenaza')),
     Severidad     NVARCHAR(20) NOT NULL DEFAULT N'Normal' CHECK (Severidad IN (N'Normal', N'Alta', N'Critica')),
     Descripcion   NVARCHAR(300) NULL,
     FechaHora     DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
