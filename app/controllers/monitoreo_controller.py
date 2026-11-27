@@ -14,7 +14,7 @@ from app.services.fatiga_service import AuditorFatiga
 from app.services.voice_service import AsistenteVozThread, interpretar_comando, hablar, registrar_zona
 from app.services.panic_service import DetectorPanicoThread
 from app.services.amenaza_service import DetectorAmenazaThread
-from app.services.asistente_herramientas import es_pregunta, tiene_verbo_de_captura
+from app.services.asistente_herramientas import debe_derivarse_al_asistente
 from app.services.asistente_service import AsistenteThread, responder, generar_resumen_turno
 from app.services.ptz_service import MovimientoPTZThread
 from app.services import telegram_service
@@ -442,13 +442,10 @@ class MonitoreoController:
 
     # ---------------- asistente conversacional ----------------
     def _derivar_al_asistente(self, texto, accion):
-        """Una pregunta (o una frase que ningun comando reconoce) va al LLM
-        local; las preguntas se desvian ANTES del regex de comandos para que
-        "cuantas evidencias hay" nunca dispare una captura."""
-        # 'capturar' es la unica accion que escribe: sin una orden explicita
-        # de capturar ("hay evidencias en el patio") se trata como consulta
-        sin_orden_de_captura = accion == "capturar" and not tiene_verbo_de_captura(texto)
-        if not (es_pregunta(texto) or accion == "desconocido" or sin_orden_de_captura):
+        """Una pregunta (o una frase que ningun comando reconoce) va al asistente
+        de datos; la decision vive en `debe_derivarse_al_asistente` para poder
+        evaluarla sin la UI."""
+        if not debe_derivarse_al_asistente(texto, accion):
             return False
         self._iniciar_asistente(lambda: responder(texto), texto, "ASISTENTE")
         return True

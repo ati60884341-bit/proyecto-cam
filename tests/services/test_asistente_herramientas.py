@@ -195,3 +195,17 @@ def test_evidencias_e_historial_ignoran_tipo(modelos):
     h.ejecutar_herramienta("listar_evidencias", {"tipo": "Panico"}, AHORA)
 
     assert "tipo" not in llamadas[0][1]
+
+
+# ---- decision de enrutamiento (extraida del controlador para poder evaluarla) ----
+
+@pytest.mark.parametrize("texto, accion, va_al_asistente", [
+    ("¿cuántas evidencias hay en el patio?", "capturar", True),   # pregunta: nunca dispara captura
+    ("capturar evidencia en patio", "capturar", False),           # orden explicita de captura
+    ("hay evidencias en el patio", "capturar", True),             # 'capturar' sin verbo de captura: consulta
+    ("blablabla", "desconocido", True),                           # ningun comando la reconoce
+    ("patio acercar", "zoom_in", False),                          # comando imperativo
+    ("vista general", "vista_general", False),
+])
+def test_debe_derivarse_al_asistente(texto, accion, va_al_asistente):
+    assert h.debe_derivarse_al_asistente(texto, accion) is va_al_asistente

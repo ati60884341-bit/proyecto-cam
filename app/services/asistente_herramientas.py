@@ -112,3 +112,14 @@ def tiene_verbo_de_captura(texto):
     """'capturar' es la unica accion de voz que escribe (archivo + fila):
     solo se ejecuta si el usuario pidio capturar/tomar/sacar explicitamente."""
     return bool(_VERBO_DE_CAPTURA.search(sin_tildes(texto.lower())))
+
+
+def debe_derivarse_al_asistente(texto, accion):
+    """Decide si una frase va al asistente de datos (True) o se ejecuta como
+    comando (False). `accion` es lo que devolvio interpretar_comando. Una pregunta
+    (o una frase que ningun comando reconoce) va al asistente; las preguntas se
+    desvian ANTES del regex de comandos para que "cuantas evidencias hay" nunca
+    dispare una captura. 'capturar' es la unica accion que escribe: sin una orden
+    explicita de capturar ("hay evidencias en el patio") se trata como consulta."""
+    sin_orden_de_captura = accion == "capturar" and not tiene_verbo_de_captura(texto)
+    return es_pregunta(texto) or accion == "desconocido" or sin_orden_de_captura
