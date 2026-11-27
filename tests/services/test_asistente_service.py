@@ -126,7 +126,7 @@ def test_responder_elige_la_herramienta_por_reglas_y_el_llm_solo_narra(herramien
 
     respuesta = svc.responder("¿qué pasó en el patio en la última hora?", cliente, AHORA)
 
-    assert respuesta == "Hubo un sabotaje en Patio a las 11:20."
+    assert respuesta.startswith("Hubo un sabotaje en Patio a las 11:20.")
     assert llamadas == [("listar_incidencias", {"zona": "Patio", "minutos_atras": 60})]
     assert len(cliente.llamadas) == 1  # una sola llamada al LLM: narrar, no elegir
 
@@ -152,7 +152,8 @@ def test_la_narracion_limita_las_filas_enviadas_pero_declara_el_total(herramient
     svc.responder("¿qué pasó en el patio?", cliente, AHORA)
 
     texto = cliente.llamadas[0][-1]["content"]
-    assert "20 registros" in texto
+    assert "al menos 20" in texto  # 20 es el tope de lectura, no el total real
+    assert "Encontré 20" not in texto
     assert texto.count("Sabotaje") == svc.LIMITE_FILAS_NARRACION
     assert str(svc.LIMITE_FILAS_NARRACION) in texto
 
@@ -170,7 +171,10 @@ def test_responder_consulta_sin_filas_no_llama_al_llm(herramienta):
     herramienta([])
     cliente = ClienteFalso()
 
-    assert svc.responder("¿qué pasó en el patio?", cliente, AHORA) == "No encontré registros para esa consulta."
+    respuesta = svc.responder("¿qué pasó en el patio?", cliente, AHORA)
+
+    assert respuesta.startswith("No encontré registros para esa consulta")
+    assert "zona Patio" in respuesta  # dice QUE se consulto, para que un filtro mal entendido se note
     assert cliente.llamadas == []
 
 
@@ -179,7 +183,7 @@ def test_responder_sin_filas_no_necesita_ollama(herramienta, monkeypatch):
     herramienta([])
     monkeypatch.setattr(svc, "OllamaCliente", lambda: pytest.fail("no debe crear el cliente"))
 
-    assert svc.responder("¿qué pasó en el patio?", ahora=AHORA) == svc.MENSAJE_SIN_REGISTROS
+    assert svc.responder("¿qué pasó en el patio?", ahora=AHORA).startswith(svc.MENSAJE_SIN_REGISTROS)
 
 
 def test_responder_narracion_vacia_devuelve_mensaje_amable(herramienta):
@@ -291,3 +295,82 @@ def test_asistente_thread_emite_no_disponible_ante_cualquier_excepcion():
     respuestas, caidas = _correr(tarea)
 
     assert respuestas == [] and len(caidas) == 1 and "bug inesperado" in caidas[0]
+
+
+# ---------------- revision final: totales honestos, alcance visible, zonas vacias ----------------
+
+def _encabezado(herramienta, total):
+    filas = [dict(FILA, Descripcion=f"d{i}") for i in range(total)]
+    return svc.mensajes_de_narracion("pregunta", filas, herramienta)[1]["content"]
+
+
+def test_encabezado_exacto_cuando_hay_menos_filas_que_el_tope_de_lectura():
+    assert "Encontré 3 registros." in _encabezado("listar_incidencias", 3)
+    assert "Encontré 1 registro." in _encabezado("listar_incidencias", 1)
+
+
+def test_encabezado_entre_el_tope_de_narracion_y_el_de_lectura_declara_el_total_y_lo_recortado():
+    texto = _encabezado("listar_incidencias", 12)
+
+    assert "Encontré 12 registros" in texto and f"los {svc.LIMITE_FILAS_NARRACION} más recientes" in texto
+
+
+def test_encabezado_en_el_tope_de_lectura_dice_al_menos_porque_el_total_real_se_desconoce():
+    assert "al menos 20" in _encabezado("listar_evidencias", svc.LIMITE_FILAS_HERRAMIENTA)
+
+
+@pytest.mark.parametrize("herramienta", ["contar_incidencias_por_tipo", "contar_incidencias_por_zona"])
+def test_en_los_conteos_las_filas_son_categorias_y_no_se_llaman_registros(herramienta):
+    texto = _encabezado(herramienta, 3)
+
+    assert "registros" not in texto and "3 categorías" in texto
+    assert "recientes" not in _encabezado(herramienta, 12)  # van ordenadas por total, no por fecha
+
+
+@pytest.mark.parametrize("herramienta, argumentos, esperado", [
+    ("listar_incidencias", {"zona": "Patio", "tipo": "Panico", "minutos_atras": 60},
+     "incidencias de tipo Panico, zona Patio, última hora"),
+    ("listar_incidencias", {}, "incidencias, todas las zonas, sin límite de tiempo"),
+    ("listar_evidencias", {"zona": "Ingreso", "minutos_atras": 30}, "evidencias, zona Ingreso, últimos 30 min"),
+    ("contar_incidencias_por_tipo", {"minutos_atras": 120}, "conteo por tipo, todas las zonas, últimas 2 h"),
+    ("contar_incidencias_por_zona", {"tipo": "Sabotaje"}, "conteo por zona de tipo Sabotaje, sin límite de tiempo"),
+    ("listar_historial_turnos", {"minutos_atras": 90}, "turnos cerrados, últimos 90 min"),
+])
+def test_la_descripcion_de_la_consulta_dice_exactamente_que_se_pidio_a_la_bd(herramienta, argumentos, esperado):
+    assert svc.descripcion_de_consulta(herramienta, argumentos) == esperado
+
+
+def test_la_respuesta_narrada_termina_con_el_alcance_de_la_consulta(herramienta):
+    herramienta([FILA])
+
+    respuesta = svc.responder("¿hubo pánico hoy?", ClienteFalso(_texto("Hubo uno.")), AHORA)
+
+    assert respuesta == "Hubo uno. (Consulta: incidencias de tipo Panico, todas las zonas, últimas 12 h.)"
+
+
+def test_una_zona_que_el_sistema_no_reconoce_se_nota_en_el_alcance(herramienta):
+    """'en la cocina' no es una zona: la consulta sale sin filtro de zona y el
+    alcance lo muestra, en vez de pasar por una respuesta sobre 'la cocina'."""
+    herramienta([FILA])
+
+    respuesta = svc.responder("¿qué pasó en la cocina?", ClienteFalso(_texto("Hubo uno.")), AHORA)
+
+    assert "todas las zonas" in respuesta
+
+
+def test_sin_zonas_en_la_bd_no_se_responde_nada_en_vez_de_responder_sin_filtro(monkeypatch):
+    monkeypatch.setattr(svc.zona_model, "listar", lambda: [])
+    monkeypatch.setattr(svc, "ejecutar_herramienta", lambda *a: pytest.fail("no debe consultar la BD"))
+    cliente = ClienteFalso()
+
+    assert svc.responder("¿qué pasó en el patio?", cliente, AHORA) == svc.MENSAJE_SIN_ZONAS
+    assert cliente.llamadas == []
+
+
+def test_si_la_consulta_de_zonas_falla_tampoco_se_responde_sin_filtro(monkeypatch):
+    def _falla():
+        raise RuntimeError("BD caida")
+
+    monkeypatch.setattr(svc.zona_model, "listar", _falla)
+
+    assert svc.responder("¿qué pasó en el patio?", ClienteFalso(), AHORA) == svc.MENSAJE_SIN_ZONAS

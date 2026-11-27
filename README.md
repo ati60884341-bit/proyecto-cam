@@ -183,10 +183,17 @@ ollama pull qwen2.5:1.5b-instruct
   cerrar el turno, sin hacerlo esperar.
 - **Si Ollama no esta corriendo:** el asistente avisa "no disponible"; el
   resto de los comandos (zoom, mover, capturar...) sigue funcionando.
-- **Que entiende:** una zona (Ingreso, Patio...) y un tiempo (*"ultima hora"*,
-  *"media hora"*, *"hace 2 horas"*, *"ultimos 30 minutos"*, *"hoy"*). No
-  entiende *"ayer"*, *"esta semana"* ni dos zonas a la vez: en esos casos lo
-  dice en vez de adivinar.
+- **Que entiende:** una zona (Ingreso, Patio...; tambien *entrada*, *parqueo*),
+  un tipo (*sabotaje, panico, amenaza, fatiga*) y un tiempo (*ultima hora*,
+  *media hora*, *hace 2 horas*, *ultimos 30 min*, *hoy*). Lo que no sabe
+  traducir (*ayer, esta tarde, el lunes, hace 3 dias, hace mas de una hora*,
+  dos zonas, dos intenciones en una pregunta) responde *"no entendi"* en vez
+  de adivinar.
+- **Siempre dice que consulto:** cada respuesta termina con
+  *"(Consulta: incidencias de tipo Panico, zona Patio, ultima hora.)"*. Si
+  nombra una zona que no existe (*"la cocina"*), la consulta sale sin filtro de
+  zona y eso se ve ahi. Los listados leen como maximo 20 filas: al llegar al
+  tope la respuesta dice *"al menos 20"*, no un total falso.
 - **Evaluacion:** `python scripts/evaluar_asistente.py` mide la clasificacion
   (conjuntos de desarrollo y de prueba por separado) y la narracion (latencia y
   fidelidad numerica); escribe `docs/resultados/evaluacion_asistente.md`.

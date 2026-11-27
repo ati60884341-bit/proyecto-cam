@@ -59,21 +59,36 @@ def test_clasificar_comparacion_de_zona_ignora_mayusculas():
     assert r["argumentos_correctos"] == 1
 
 
+def test_clasificar_exige_el_tipo_de_incidencia_cuando_la_pregunta_lo_nombra():
+    """Antes la etiqueta no pedia 'tipo' y el clasificador lo ignoraba: la
+    evaluacion daba por buena una respuesta que mezclaba todos los tipos."""
+    sin_tipo = _pregunta("¿hubo pánico hoy?", "listar_incidencias", minutos_atras=720)
+    con_tipo = _pregunta("¿hubo pánico hoy?", "listar_incidencias", tipo="Panico", minutos_atras=720)
+
+    r = ev.clasificar([sin_tipo, con_tipo], ZONAS, AHORA)
+
+    assert [d["argumentos_ok"] for d in r["detalle"]] == [False, True]
+
+
 # ---------------- narracion ----------------
 
-def test_numeros_inventados_detecta_cifras_que_no_estan_en_la_fuente():
-    fuente = "Pregunta: ¿cuántos hubo? Encontré 3 registros. Datos: 27/11 11:20"
+def test_numeros_inventados_compara_por_token_y_no_por_digito_suelto():
+    fuente = "Pregunta: ¿qué pasó? Encontré 3 registros. Datos: 27/11 11:20"
 
     assert ev.numeros_inventados("Hubo 3 sabotajes a las 11:20.", fuente) == []
     assert ev.numeros_inventados("Hubo 5 sabotajes a las 11:20.", fuente) == ["5"]
+    # '11' y '27' existen como PARTES de la fecha y la hora, pero la cifra suelta no esta en los datos
+    assert ev.numeros_inventados("Hubo 11 panicos y 27 sabotajes.", fuente) == ["11", "27"]
+    assert ev.numeros_inventados("Ocurrió el 27/11 a las 11:21.", fuente) == ["11:21"]
 
 
-def test_narrar_casos_mide_latencia_fidelidad_y_guarda_el_ejemplo():
+def test_narrar_casos_mide_latencia_fidelidad_y_cobertura():
+    fila = {"Zona": "Patio", "Tipo": "Sabotaje", "FechaHora": datetime(2026, 11, 27, 11, 20)}
     casos = [
-        {"pregunta": "¿qué pasó?", "filas": [{"Zona": "Patio", "Tipo": "Sabotaje",
-                                              "FechaHora": datetime(2026, 11, 27, 11, 20)}]},
-        {"pregunta": "¿qué pasó?", "filas": [{"Zona": "Patio", "Tipo": "Sabotaje",
-                                              "FechaHora": datetime(2026, 11, 27, 11, 20)}]},
+        {"pregunta": "¿qué pasó?", "herramienta": "listar_incidencias", "filas": [fila],
+         "debe_mencionar": ["sabotaje", "patio"]},
+        {"pregunta": "¿qué pasó?", "herramienta": "listar_incidencias", "filas": [fila],
+         "debe_mencionar": ["sabotaje", "11:20"]},
     ]
     cliente = ClienteFalso("Hubo 1 sabotaje en Patio a las 11:20.", "Hubo 7 sabotajes en Patio.")
     relojes = iter([0.0, 2.0, 10.0, 16.0])  # duraciones 2 y 6
@@ -82,21 +97,40 @@ def test_narrar_casos_mide_latencia_fidelidad_y_guarda_el_ejemplo():
 
     assert r["total"] == 2
     assert r["fieles"] == 1
+    assert r["completas"] == 1
     assert r["latencia_mediana_seg"] == 4.0
     assert r["latencia_maxima_seg"] == 6.0
     assert r["detalle"][1]["inventados"] == ["7"]
+    assert r["detalle"][1]["faltan"] == ["11:20"]
     assert r["detalle"][0]["respuesta"] == "Hubo 1 sabotaje en Patio a las 11:20."
 
 
-def test_los_casos_de_narracion_cubren_cada_forma_de_datos_y_superan_el_limite_de_filas():
+def test_la_cobertura_ignora_mayusculas_y_tildes():
+    fila = {"Tipo": "Panico", "Zona": "Ingreso"}
+    caso = {"pregunta": "p", "herramienta": "listar_incidencias", "filas": [fila], "debe_mencionar": ["pánico", "INGRESO"]}
+
+    r = ev.narrar_casos([caso], ClienteFalso("Hubo un panico en el ingreso."))
+
+    assert r["completas"] == 1
+
+
+def test_los_casos_de_narracion_son_coherentes_con_lo_que_devuelve_el_sistema_real():
     from app.services.asistente_service import LIMITE_FILAS_NARRACION
 
     casos = ev.casos_narracion()
 
     assert len(casos) >= 6
+    assert all(c["herramienta"] in NOMBRES_HERRAMIENTAS and c["debe_mencionar"] for c in casos)
     assert any(len(c["filas"]) > LIMITE_FILAS_NARRACION for c in casos)
     claves = {k for c in casos for f in c["filas"] for k in f}
     assert {"Tipo", "Total", "Zona", "TipoArchivo", "DuracionMinutos"} <= claves
+
+    patio = next(c for c in casos if c["pregunta"] == "¿qué pasó en el patio en la última hora?")
+    assert {f["Zona"] for f in patio["filas"]} == {"Patio"}  # la herramienta con zona=Patio no devuelve otras
+
+    largo = next(c for c in casos if len(c["filas"]) > LIMITE_FILAS_NARRACION)
+    fechas = [f["FechaHora"] for f in largo["filas"]]
+    assert fechas == sorted(fechas, reverse=True)  # el sistema ordena de mas reciente a mas antigua
 
 
 # ---------------- reporte y datasets ----------------
@@ -105,33 +139,48 @@ def _resultado_clasificacion(total, herramienta, argumentos):
     return {"total": total, "herramienta_correcta": herramienta, "argumentos_correctos": argumentos, "detalle": []}
 
 
-def test_renderizar_reporte_separa_desarrollo_y_prueba_y_declara_limitaciones():
-    narracion = {"total": 4, "fieles": 3, "latencia_mediana_seg": 12.0, "latencia_maxima_seg": 30.0,
-                 "detalle": [{"pregunta": "¿qué pasó?", "respuesta": "Hubo 1 sabotaje.", "segundos": 12.0,
-                              "inventados": []}]}
+def _narracion(**cambios):
+    base = {"total": 4, "fieles": 3, "completas": 2, "latencia_mediana_seg": 12.0, "latencia_maxima_seg": 30.0,
+            "detalle": [{"pregunta": "¿qué pasó?", "respuesta": "Hubo 1 sabotaje.", "segundos": 12.0,
+                         "inventados": [], "faltan": []}]}
+    return {**base, **cambios}
 
+
+def test_renderizar_reporte_separa_desarrollo_y_prueba_y_declara_limitaciones():
     texto = ev.renderizar_reporte(
-        _resultado_clasificacion(44, 44, 44), _resultado_clasificacion(33, 30, 24), narracion, "qwen2.5:1.5b-instruct")
+        _resultado_clasificacion(44, 44, 44), _resultado_clasificacion(33, 30, 24), _narracion(), "qwen2.5:1.5b-instruct")
 
     assert "qwen2.5:1.5b-instruct" in texto
     assert "Desarrollo" in texto and "Prueba" in texto
     assert "30/33" in texto and "91%" in texto and "24/33" in texto and "73%" in texto
     assert "44/44" in texto and "100%" in texto
-    assert "mismo autor" in texto           # limitacion declarada
-    assert "3/4" in texto and "75%" in texto  # fidelidad numerica
-    assert "Hubo 1 sabotaje." in texto      # ejemplos de narracion
+    assert "mismo autor" in texto
+    assert "despues de la revision" in texto           # las etiquetas de prueba se corrigieron tras la revision
+    assert "Limitaciones conocidas" in texto
+    assert "3/4" in texto and "75%" in texto           # fidelidad numerica
+    assert "2/4" in texto and "50%" in texto           # cobertura
+    assert "Hubo 1 sabotaje." in texto                 # ejemplos de narracion
 
 
-def test_renderizar_reporte_lista_las_preguntas_de_prueba_falladas():
+def test_renderizar_reporte_no_vende_las_metricas_de_narracion_como_exactitud():
+    texto = ev.renderizar_reporte(
+        _resultado_clasificacion(1, 1, 1), _resultado_clasificacion(1, 1, 1), _narracion(), "m")
+
+    assert "no detecta" in texto and "atribuciones" in texto and "omisiones" in texto
+
+
+def test_renderizar_reporte_lista_las_preguntas_de_prueba_falladas_y_las_cifras_faltantes():
     fallo = {"pregunta": "pregunta rara", "esperada": "listar_incidencias", "elegida": None,
              "argumentos_esperados": {"zona": "Patio"}, "argumentos_modelo": {}, "herramienta_ok": False,
              "argumentos_ok": False}
     prueba = {"total": 1, "herramienta_correcta": 0, "argumentos_correctos": 0, "detalle": [fallo]}
-    narracion = {"total": 0, "fieles": 0, "latencia_mediana_seg": 0.0, "latencia_maxima_seg": 0.0, "detalle": []}
+    narracion = _narracion(detalle=[{"pregunta": "¿turnos?", "respuesta": "Duraron 480.", "segundos": 5.0,
+                                     "inventados": [], "faltan": ["455"]}])
 
     texto = ev.renderizar_reporte(_resultado_clasificacion(1, 1, 1), prueba, narracion, "m")
 
     assert "pregunta rara" in texto and "listar_incidencias" in texto
+    assert "455" in texto  # el reporte muestra que falto
 
 
 def test_dataset_de_desarrollo_cubre_las_cinco_herramientas_y_tiene_al_menos_40_preguntas():

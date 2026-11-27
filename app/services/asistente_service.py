@@ -5,12 +5,13 @@ from PyQt6.QtCore import QThread, pyqtSignal
 
 from app.config import OLLAMA_MODELO, OLLAMA_TIMEOUT_SEG, OLLAMA_URL
 from app.models import incidencia_model, zona_model
-from app.services.asistente_herramientas import ejecutar_herramienta, filas_a_json
+from app.services.asistente_herramientas import LIMITE_FILAS_HERRAMIENTA, ejecutar_herramienta, filas_a_json
 from app.services.asistente_reglas import interpretar_pregunta
 
 MENSAJE_NO_PUDE_RESPONDER = "No pude responder esa pregunta."
 MENSAJE_SIN_REGISTROS = "No encontré registros para esa consulta."
 MENSAJE_SIN_INCIDENCIAS_TURNO = "Sin incidencias en el turno."
+MENSAJE_SIN_ZONAS = "No pude consultar las zonas del sistema."
 MENSAJE_NO_ENTENDI = (
     "No entendí la pregunta. Intenta, por ejemplo: «¿qué pasó en el patio en la última hora?» "
     "o «¿cuántas incidencias hubo por zona?»."
@@ -74,7 +75,18 @@ def _compactar(filas):
     ]
 
 
-def _encabezado_de_total(total):
+_CONTEOS = frozenset({"contar_incidencias_por_tipo", "contar_incidencias_por_zona"})
+
+
+def _encabezado_de_total(total, herramienta=None):
+    """Dice solo lo que se sabe. En los conteos las filas son categorias (no
+    incidencias). En los listados, llegar al tope de lectura significa que el
+    total real se desconoce: declarar ese tope como total seria falso."""
+    if herramienta in _CONTEOS:
+        return f"Conteo por categoría: {total} categorías."
+    if total >= LIMITE_FILAS_HERRAMIENTA:
+        return (f"Hay al menos {total} registros (el sistema lee como máximo {LIMITE_FILAS_HERRAMIENTA}). "
+                f"Se muestran los {LIMITE_FILAS_NARRACION} más recientes.")
     texto = f"Encontré {total} {'registro' if total == 1 else 'registros'}."
     if total > LIMITE_FILAS_NARRACION:
         texto += f" Se muestran los {LIMITE_FILAS_NARRACION} más recientes."
@@ -85,23 +97,56 @@ def _contenido(mensaje):
     return (mensaje.get("content") or "").strip() or MENSAJE_NO_PUDE_RESPONDER
 
 
-def mensajes_de_narracion(texto, filas):
+def _ventana(minutos):
+    if minutos is None:
+        return "sin límite de tiempo"
+    if minutos % 60 == 0:
+        horas = minutos // 60
+        return "última hora" if horas == 1 else f"últimas {horas} h"
+    return f"últimos {minutos} min"
+
+
+def descripcion_de_consulta(herramienta, argumentos):
+    """Que se le pidio a la BD, en palabras. Se agrega a cada respuesta para
+    que un filtro mal entendido (o una zona no reconocida, que sale sin filtro)
+    se note en vez de pasar por una respuesta sobre otra cosa."""
+    tipo = argumentos.get("tipo")
+    zona = argumentos.get("zona")
+    partes = {
+        "listar_incidencias": "incidencias" + (f" de tipo {tipo}" if tipo else ""),
+        "listar_evidencias": "evidencias",
+        "contar_incidencias_por_tipo": "conteo por tipo" + (f" ({tipo})" if tipo else ""),
+        "contar_incidencias_por_zona": "conteo por zona" + (f" de tipo {tipo}" if tipo else ""),
+        "listar_historial_turnos": "turnos cerrados",
+    }[herramienta]
+    if herramienta not in ("contar_incidencias_por_zona", "listar_historial_turnos"):
+        partes += f", zona {zona}" if zona else ", todas las zonas"
+    return f"{partes}, {_ventana(argumentos.get('minutos_atras'))}"
+
+
+def mensajes_de_narracion(texto, filas, herramienta=None):
     return [
         {"role": "system", "content": _SISTEMA_NARRADOR},
         {"role": "user", "content": (
-            f"Pregunta: {texto}\n{_encabezado_de_total(len(filas))}\nDatos: {filas_a_json(_compactar(filas))}")},
+            f"Pregunta: {texto}\n{_encabezado_de_total(len(filas), herramienta)}\n"
+            f"Datos: {filas_a_json(_compactar(filas))}")},
     ]
 
 
-def narrar(texto, filas, cliente):
+def narrar(texto, filas, cliente, herramienta=None):
     """El LLM redacta la respuesta con datos ya obtenidos (no elige nada)."""
-    return _contenido(cliente.chat(mensajes_de_narracion(texto, filas)))
+    return _contenido(cliente.chat(mensajes_de_narracion(texto, filas, herramienta)))
 
 
 def responder(texto, cliente=None, ahora=None):
     """Las reglas deciden QUE consultar; el LLM solo redacta con los datos."""
     ahora = ahora or datetime.now()
-    eleccion = interpretar_pregunta(texto, _nombres_de_zonas(), ahora)
+    zonas = _nombres_de_zonas()
+    if not zonas:
+        # sin la lista de zonas no se puede distinguir "en el patio" de nada: responder
+        # sin filtro mostraria datos de todas las zonas como si fueran del patio
+        return MENSAJE_SIN_ZONAS
+    eleccion = interpretar_pregunta(texto, zonas, ahora)
     if eleccion is None:
         return MENSAJE_NO_ENTENDI
 
@@ -110,10 +155,14 @@ def responder(texto, cliente=None, ahora=None):
         filas = ejecutar_herramienta(nombre, argumentos, ahora)
     except ValueError:
         return MENSAJE_NO_PUDE_RESPONDER
+    consulta = descripcion_de_consulta(nombre, argumentos)
     if not filas:
-        return MENSAJE_SIN_REGISTROS
+        return f"{MENSAJE_SIN_REGISTROS} (Consulta: {consulta}.)"
 
-    return narrar(texto, filas, cliente or OllamaCliente())
+    respuesta = narrar(texto, filas, cliente or OllamaCliente(), nombre)
+    if respuesta == MENSAJE_NO_PUDE_RESPONDER:
+        return respuesta
+    return f"{respuesta} (Consulta: {consulta}.)"
 
 
 def generar_resumen_turno(desde, hasta, cliente=None):
