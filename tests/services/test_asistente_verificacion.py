@@ -101,6 +101,28 @@ def test_historial_exige_las_duraciones():
     assert any("480" in p for p in v.problemas("Duraron 455 minutos.", filas, "listar_historial_turnos", fuente))
 
 
+def test_una_letra_suelta_delata_texto_corrupto():
+    """Medido: el 1.5B escribio 'Los ultimos turnos d duraron 455 minutos'. Tenia
+    las cifras correctas y habria pasado el verificador."""
+    filas = [{"Usuario": "Operador Dos", "DuracionMinutos": 455, "FechaCierre": _t(10, 30)}]
+    fuente = "Encontré 1 registro. Datos: 455 27/11 10:30"
+
+    problemas = v.problemas("Los últimos turnos d duraron 455 minutos.", filas, "listar_historial_turnos", fuente)
+
+    assert any("letra suelta" in p and "'d'" in p for p in problemas)
+
+
+@pytest.mark.parametrize("texto", [
+    "Duraron 455 minutos y 480 min.", "Hubo un sabotaje y una amenaza.", "Pasó a las 11:20 en el Patio.",
+    "Hubo 2 h de retraso.", "Fueron 4 sabotajes o 2 panicos.",
+])
+def test_palabras_validas_de_una_letra_y_unidades_no_se_marcan_como_basura(texto):
+    filas = [{"Usuario": "u", "DuracionMinutos": 455, "FechaCierre": _t(10, 30)}]
+    razones = v.problemas(texto, filas, "listar_historial_turnos", "455 480 4 2 11:20 27/11 10:30")
+
+    assert not any("letra suelta" in r for r in razones)
+
+
 def test_respuesta_vacia_es_un_problema():
     assert v.problemas("   ", TRES, "listar_incidencias", FUENTE)
 

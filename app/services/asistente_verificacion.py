@@ -26,6 +26,8 @@ _NUMEROS_EN_LETRAS = {
     18: ("dieciocho",), 19: ("diecinueve",), 20: ("veinte",),
 }
 _LISTADOS = {"listar_incidencias": "incidencia", "listar_evidencias": "evidencia"}
+# una consonante sola (excepto h y x, que pueden ser unidades) no es una palabra del espanol
+_LETRA_SUELTA = re.compile(r"(?<![\w/:])([b-df-gj-np-tv-wz])(?![\w/:])")
 
 
 def plano(texto):
@@ -75,6 +77,7 @@ def problemas(respuesta, filas, herramienta, fuente):
     if ajenas:
         razones.append("cifras ajenas a los datos: " + ", ".join(ajenas))
     texto = plano(respuesta)
+    razones += [f"texto corrupto: letra suelta '{m.group(1)}'" for m in _LETRA_SUELTA.finditer(texto)][:1]
     textos, numeros = _hechos_clave(herramienta, filas)
     razones += [f"falta mencionar {t}" for t in textos if plano(t) not in texto]
     razones += [f"falta mencionar la cifra {n}" for n in numeros if not _menciona_numero(texto, n)]

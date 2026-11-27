@@ -145,13 +145,11 @@ def test_la_narracion_lleva_la_pregunta_el_total_y_los_datos_sin_campos_pesados(
     assert "RutaArchivo" not in texto and "HashSHA256" not in texto and "IdIncidencia" not in texto
 
 
-def test_la_narracion_limita_las_filas_enviadas_pero_declara_el_total(herramienta):
-    herramienta([dict(FILA, Descripcion=f"d{i}") for i in range(20)])
-    cliente = ClienteFalso(_texto("ok"))
+def test_la_narracion_limita_las_filas_enviadas_pero_declara_el_total():
+    filas = [dict(FILA, Descripcion=f"d{i}") for i in range(20)]
 
-    svc.responder("¿qué pasó en el patio?", cliente, AHORA)
+    texto = svc.mensajes_de_narracion("¿qué pasó en el patio?", filas, "listar_incidencias")[-1]["content"]
 
-    texto = cliente.llamadas[0][-1]["content"]
     assert "al menos 20" in texto  # 20 es el tope de lectura, no el total real
     assert "Encontré 20" not in texto
     assert texto.count("Sabotaje") == svc.LIMITE_FILAS_NARRACION
@@ -465,3 +463,38 @@ def test_resumen_con_ollama_caido_responde_con_la_plantilla(monkeypatch):
     monkeypatch.setattr(svc.incidencia_model, "conteo_por_tipo", lambda **kw: [{"Tipo": "Sabotaje", "Total": 1}])
 
     assert svc.generar_resumen_turno(AHORA, None, Caido()) == "Resumen del turno: 1 incidencias. Sabotaje 1."
+
+
+# ---------------- listas largas: sin LLM ----------------
+
+def test_un_listado_de_mas_de_tres_filas_se_responde_con_la_plantilla_sin_llamar_al_llm():
+    """Medido: con 15 filas el prompt es largo (62 s, paso el timeout) y el LLM
+    nunca puede detallar mas de lo que ya detalla la plantilla."""
+    filas = [dict(FILA, Descripcion=f"d{i}") for i in range(svc.LIMITE_HECHOS + 1)]
+    cliente = ClienteFalso()
+
+    narracion = svc.narrar_verificado("¿qué pasó?", filas, cliente, "listar_incidencias")
+
+    assert cliente.llamadas == []
+    assert narracion.origen == "plantilla"
+    assert narracion.texto.startswith(f"Hay {svc.LIMITE_HECHOS + 1} incidencias.")
+    assert any("sin LLM" in p for p in narracion.problemas)
+
+
+def test_un_listado_de_hasta_tres_filas_si_pasa_por_el_llm():
+    filas = [dict(FILA, Descripcion=f"d{i}") for i in range(svc.LIMITE_HECHOS)]
+    cliente = ClienteFalso(_texto("Hubo 3 sabotajes en Patio."))
+
+    narracion = svc.narrar_verificado("¿qué pasó?", filas, cliente, "listar_incidencias")
+
+    assert len(cliente.llamadas) == 1
+
+
+@pytest.mark.parametrize("herramienta", ["contar_incidencias_por_tipo", "contar_incidencias_por_zona"])
+def test_los_conteos_siempre_pasan_por_el_llm_aunque_tengan_varias_categorias(herramienta):
+    filas = [{"Tipo": f"T{i}", "Zona": f"Z{i}", "Total": i + 1} for i in range(6)]
+    cliente = ClienteFalso(_texto("respuesta"))
+
+    svc.narrar_verificado("¿cuántas?", filas, cliente, herramienta)
+
+    assert len(cliente.llamadas) == 1

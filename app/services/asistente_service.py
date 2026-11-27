@@ -9,7 +9,7 @@ from app.config import OLLAMA_MODELO, OLLAMA_TIMEOUT_SEG, OLLAMA_URL
 from app.models import incidencia_model, zona_model
 from app.services.asistente_herramientas import LIMITE_FILAS_HERRAMIENTA, ejecutar_herramienta, filas_a_json
 from app.services.asistente_reglas import interpretar_pregunta
-from app.services.asistente_verificacion import plantilla, problemas
+from app.services.asistente_verificacion import LIMITE_HECHOS, plantilla, problemas
 
 MENSAJE_NO_PUDE_RESPONDER = "No pude responder esa pregunta."
 MENSAJE_SIN_REGISTROS = "No encontré registros para esa consulta."
@@ -80,6 +80,7 @@ def _compactar(filas):
 
 
 _CONTEOS = frozenset({"contar_incidencias_por_tipo", "contar_incidencias_por_zona"})
+_LISTADOS = frozenset({"listar_incidencias", "listar_evidencias", "listar_historial_turnos"})
 
 
 def _encabezado_de_total(total, herramienta=None):
@@ -154,7 +155,12 @@ def _narrar_con_guardarrail(mensajes, filas, herramienta, cliente):
 
 
 def narrar_verificado(texto, filas, cliente, herramienta):
-    """Narra con el LLM y verifica; ver `_narrar_con_guardarrail`."""
+    """Narra con el LLM y verifica; ver `_narrar_con_guardarrail`. Un listado de
+    mas de LIMITE_HECHOS filas se responde directo con la plantilla: medido, con
+    15 filas el prompt tardo 62 s (paso el timeout) y el LLM no puede detallar
+    mas de lo que la plantilla ya detalla (total + las primeras filas)."""
+    if herramienta in _LISTADOS and len(filas) > LIMITE_HECHOS:
+        return Narracion(plantilla(herramienta, filas), "plantilla", ["lista larga: se responde sin LLM"])
     return _narrar_con_guardarrail(mensajes_de_narracion(texto, filas, herramienta), filas, herramienta, cliente)
 
 
