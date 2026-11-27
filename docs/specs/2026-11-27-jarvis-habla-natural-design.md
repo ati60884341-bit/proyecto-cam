@@ -159,11 +159,24 @@ cualquier acción ESCRIBIR_* la respuesta **exige** "jarvis" (si no, un tercero 
 
 - **Entrada.** `AsistenteVozThread` deja de interpretar: emite el texto crudo y las
   **hipótesis alternativas** (`recognize_google(..., show_all=True)`); el
-  intérprete elige la primera que contenga "jarvis" y se entienda, con variantes
-  toleradas del nombre ("yarvis", "harvis", "jarbis"; lista a validar con el
-  micrófono real). El comando escrito no exige "jarvis". La interfaz muestra
+  intérprete elige la primera que contenga una **variante aceptada** del nombre y se
+  entienda. **Medido** (`docs/resultados/medicion_voz_y_latencia.md`, audio sintético):
+  leído en español se transcribe "jarvis" (8/8 limpio y con ruido moderado); con mucho
+  ruido la primera hipótesis pasa a "ya Hardy", pero la lista de alternativas aún lo
+  contenía (6/8); **pronunciado en inglés se transcribe siempre "Charles" (0/8)**. Por eso
+  "charles" es variante aceptada junto con "yarvis", "harvis" y "jarbis", y la lista no
+  se adivina: se **calibra** (ver abajo). El comando escrito no exige "jarvis". La interfaz muestra
   **"Escuché: …"** para detectar errores de reconocimiento y un indicador de
   escuchando / activado.
+- **Calibración de la palabra de activación.** Un botón "Calibrar 'jarvis'" pide decirlo 5
+  veces; las transcripciones (y alternativas) que aparecen en al menos 2 de las 5 se guardan
+  como alias aceptados, en configuración local por equipo, sobre la lista base. Cubre lo que
+  no está medido (la voz y el micrófono reales) y permite elegir otra palabra de activación
+  si "jarvis" se reconoce mal.
+- **Calentamiento del LLM.** Medido: la primera narración tras un rato de inactividad tarda
+  ~29 s (Ollama descarga el modelo a los 5 minutos y lo recarga). `OllamaCliente` envía un
+  `keep_alive` largo (30 min) y la app hace una llamada de calentamiento en segundo plano al
+  abrir la sesión.
 - **Salida.** Un **gestor de voz** con cola y bandera `hablando` reemplaza a
   `hablar()` (que hoy crea un motor por frase en hilos sueltos): una frase a la
   vez, el micrófono se ignora mientras habla y 0,7 s después, comando
@@ -237,14 +250,14 @@ dashboard y cerrar las ventanas ampliadas (no toca el zoom de las cámaras).
 - **Regresión:** el conjunto conversacional (38 frases) pasa a ser de regresión; meta **cero ejecuciones erróneas** y mejorar los correctos; se agrega el criterio "ninguna acción de riesgo ≥ ESCRIBIR_ALTO se ejecuta sin confirmación".
 - **Guiones de diálogo** (pruebas multi-turno, sin voz): sugerir → "jarvis, sí"; "sí" sin pendiente; vencimiento; reemplazo; aclaración de zona; "¿y en el ingreso?"; referencia ambigua; respuesta sensible muda.
 - **Propiedades de seguridad** (pruebas que recorren todo el registro): ninguna acción PROHIBIDA es alcanzable; toda respuesta con Pánico/Amenaza es sensible; ninguna escritura alta se ejecuta directa.
-- **Extremo a extremo con audio:** un script genera la frase con la voz del sistema, la reproduce, la reconoce con el reconocedor real y mide qué se ejecutó. Requiere micrófono e internet; no corre en `pytest`.
+- **Extremo a extremo con audio:** un script genera la frase con la voz del sistema, la reconoce con el reconocedor real y mide qué se ejecutó. Parte de `scripts/medir_reconocimiento_jarvis.py` (ya existe: sintetiza con `System.Speech`, mezcla ruido y reconoce desde archivo; hoy mide solo la transcripción, no la ejecución). Requiere internet; no corre en `pytest`.
 - **Conjunto ciego:** las frases que el usuario escriba sin conocer las reglas; es la única cifra citable como externa. **No bloquea ninguna fase**: si no existe al cerrar la fase 3, el reporte lo declara pendiente. El script de extremo a extremo puede grabar las frases que el usuario diga en voz alta para etiquetarlas después.
 - Se reportan siempre los **límites** (qué no se comprueba), como en el Pilar 2.
 
 ## 10. Entrega
 
 **Tanda 1**, en tres fases, cada una usable y con su revisión:
-1. **Núcleo y seguridad:** arreglo de PyQt6; gestor de voz; STT con hipótesis y palabra de activación; normalizador; intérprete; registro de acciones; confirmación pendiente con tarjeta; auditoría; migración de los comandos de cámara y del asistente de datos al registro; regla de información sensible.
+1. **Núcleo y seguridad:** arreglo de PyQt6; gestor de voz; STT con hipótesis y palabra de activación; normalizador; intérprete; registro de acciones; confirmación pendiente con tarjeta; auditoría; migración de los comandos de cámara y del asistente de datos al registro; regla de información sensible; calibración de la palabra de activación; `keep_alive` y calentamiento del LLM.
 2. **Navegar, registros y evidencia:** filtros de pantallas, navegación, atender/turnos, detecciones, fatiga, estado, reconectar, verificación de integridad.
 3. **Contexto y sugerencias:** contexto de diálogo, aclaraciones, ayuda y saludos, sugerencias, prueba con audio, conjunto ciego.
 
@@ -252,9 +265,9 @@ dashboard y cerrar las ventanas ampliadas (no toca el zoom de las cámaras).
 
 ## 11. Riesgos y lo que no se sabe
 
-- **Reconocimiento de "jarvis"**: Google STT con es-PE puede transcribirlo de formas inesperadas; hay que medirlo con el micrófono real antes de fijar la lista de variantes (no hay dato aún).
-- **Latencia** del LLM con cámaras y YOLO activos: nunca medida; las respuestas tienen plantilla de respaldo, y las acciones no dependen del LLM.
-- **Ruido ambiente** en el uso real (feria, sala con gente): la palabra de activación lo mitiga pero no está medido.
+- **Reconocimiento de "jarvis"** — *medido con audio sintético, no con la voz ni el micrófono del usuario* (`docs/resultados/medicion_voz_y_latencia.md`): leído en español 8/8 limpio, 8/8 con ruido a 10 dB y 6/8 a 5 dB; **pronunciado en inglés 0/8 (se transcribe "Charles")**. Mitigaciones: hipótesis alternativas, variante "charles" y calibración. Sin medir: la voz y el micrófono reales.
+- **Latencia del LLM** — *medida con carga YOLO simulada* (mismo modelo, 2 hilos de torch, 4 cámaras simuladas): mediana 7,4 s (7,2 s sin carga), máximo 14,3 s, 0 timeouts de 60 s; **el arranque en frío tarda 28,9 s**. La carga real (RTSP reales, interfaz Qt) es mayor, así que son cifras optimistas. Las respuestas tienen plantilla de respaldo y las acciones no dependen del LLM.
+- **Ruido ambiente** — medido solo con ruido blanco sintético; las voces de fondo de una sala o una feria (el peor caso para la palabra de activación) no están medidas.
 - La detección de "silencio de Jarvis" para ignorar el micrófono depende del motor de voz de Windows; puede dejar un eco residual.
 - `DashboardView` no se construye hoy en este entorno (ver 8): hasta arreglarlo, nada de lo visual se puede probar en vivo.
 
@@ -285,3 +298,5 @@ costo si resultan equivocadas:
 | 7 | ¿Existe el conjunto ciego? | No; no bloquea. Hay un conjunto conversacional del implementador (no ciego). | La única cifra externa queda pendiente hasta que el usuario aporte frases. |
 | — | Versión de PyQt6 | Arreglar el nombre del enum y fijar la versión. | Ninguno relevante. |
 | — | "Vista general" | Pasa a ser: volver al dashboard y cerrar ventanas ampliadas. | Si el usuario esperaba otra cosa (p. ej. restablecer zooms): se cambia el ejecutor. |
+| — | Variantes de "jarvis" | Se acepta "charles" (medido: pronunciado en inglés se transcribe así) y se calibra por equipo. | Alguien que diga "Charles" abre la escucha; sin una orden no pasa nada, pero "Charles, toma una foto" sí ejecuta: **la palabra de activación no es un control de acceso**. |
+| — | Latencia del LLM | `keep_alive` de 30 min y calentamiento al abrir sesión. | Un modelo residente ocupa ~1 GB de RAM de forma permanente. |
