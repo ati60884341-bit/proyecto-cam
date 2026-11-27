@@ -178,3 +178,60 @@ def test_la_plantilla_siempre_pasa_su_propio_verificador_y_contiene_los_hechos_c
     assert v.problemas(texto, caso["filas"], caso["herramienta"], fuente) == []
     plano = v.plano(texto)
     assert all(v.plano(h) in plano for h in caso["debe_mencionar"])
+
+
+# ---------------- revision enfocada del guardarrail ----------------
+
+UNA = [inc("Sabotaje", "Patio")]
+FUENTE_UNA = "1 [27/11 11:20]"
+
+
+@pytest.mark.parametrize("texto", [
+    "No hubo ningún sabotaje en el Patio.",
+    "Hubo un sabotaje en el Ingreso, no en el Patio.",
+    "Nunca hubo un sabotaje en el Patio.",
+    "Un sabotaje en el Patio, sin novedades.",
+])
+def test_una_negacion_o_contradiccion_se_rechaza_aunque_nombre_los_hechos_clave(texto):
+    """El verificador buscaba subcadenas: 'No hubo ningun sabotaje en el Patio'
+    pasaba porque contiene 'sabotaje' y 'patio'. Siempre hay al menos una fila."""
+    razones = v.problemas(texto, UNA, "listar_incidencias", FUENTE_UNA)
+
+    assert any("negaci" in r for r in razones)
+
+
+@pytest.mark.parametrize("texto", [
+    "Hubo un sabotaje en el Patio, ya fue atendido y resuelto.",
+    "Hubo un sabotaje leve en el Patio.",
+    "Hubo un sabotaje sin importancia en el Patio.",
+    "Fue una falsa alarma: sabotaje en el Patio.",
+    "Un sabotaje menor en el Patio.",
+])
+def test_afirmaciones_sobre_estado_o_gravedad_que_el_verificador_no_puede_comprobar_se_rechazan(texto):
+    razones = v.problemas(texto, UNA, "listar_incidencias", FUENTE_UNA)
+
+    assert any("no verificable" in r for r in razones)
+
+
+@pytest.mark.parametrize("texto", [
+    "<b>Hubo un sabotaje en el Patio</b>", "Hubo un sabotaje en el Patio <font size=7>ya</font>",
+    "Hubo un sabotaje en el Patio, mas en https://ejemplo.com", "Sabotaje en el Patio www.ejemplo.com",
+])
+def test_marcado_y_enlaces_se_rechazan(texto):
+    """El registro de eventos interpreta HTML y el TTS interpreta etiquetas."""
+    razones = v.problemas(texto, UNA, "listar_incidencias", FUENTE_UNA)
+
+    assert any("marcado" in r for r in razones)
+
+
+def test_una_respuesta_demasiado_larga_se_rechaza():
+    texto = "Hubo un sabotaje en el Patio. " * 20
+
+    razones = v.problemas(texto, UNA, "listar_incidencias", FUENTE_UNA)
+
+    assert len(texto) > v.LONGITUD_MAXIMA_RESPUESTA
+    assert any("demasiado larga" in r for r in razones)
+
+
+def test_una_respuesta_correcta_y_corta_sigue_pasando():
+    assert v.problemas("Hubo un sabotaje en el Patio.", UNA, "listar_incidencias", FUENTE_UNA) == []

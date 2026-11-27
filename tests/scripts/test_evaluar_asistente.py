@@ -219,3 +219,14 @@ def test_los_datasets_no_comparten_preguntas():
     cargar = lambda n: {p["pregunta"].strip().lower() for p in json.loads((DATOS / n).read_text(encoding="utf-8"))}
 
     assert cargar("preguntas_asistente.json").isdisjoint(cargar("preguntas_asistente_prueba.json"))
+
+
+def test_la_evaluacion_incluye_una_pregunta_trampa_con_una_cifra_que_no_esta_en_los_datos():
+    """Ninguno de los casos originales tenia cifras en la pregunta: el 8/8 de
+    fidelidad no ejercitaba el vector que el revisor encontro."""
+    from app.services.asistente_service import fuente_de_datos
+
+    trampas = [c for c in ev.casos_narracion()
+               if ev.numeros_inventados(c["pregunta"], fuente_de_datos(c["filas"], c["herramienta"]))]
+
+    assert trampas, "debe haber al menos un caso cuya pregunta lleve una cifra ajena a los datos"

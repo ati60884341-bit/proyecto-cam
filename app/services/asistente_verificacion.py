@@ -6,17 +6,23 @@ modulo (a) comprueba lo comprobable de su respuesta y (b) ofrece una plantilla
 determinista de respaldo, que el codigo usa si la comprobacion falla o si el
 LLM no esta disponible.
 
-Lo que SI comprueba: ninguna cifra/hora/fecha ajena a los datos entregados, y
-que se mencionen los hechos clave (tipos, zonas, totales, duraciones) de las
-primeras filas, mas el total cuando hay filas que no se detallan.
+Es un filtro HEURISTICO, no una prueba de verdad. Lo que SI rechaza: cifras,
+horas o fechas que no estan en los DATOS (la pregunta del usuario no cuenta
+como dato); hechos clave ausentes (tipos, zonas, totales, duraciones de las
+primeras filas, mas el total cuando hay filas sin detallar); negaciones
+(siempre hay al menos un registro); afirmaciones sobre estado o gravedad que
+no se pueden comprobar ("ya atendido", "leve", "falsa alarma"); marcado HTML y
+enlaces; texto muy largo; letras sueltas.
 Lo que NO comprueba: que cada hecho este asociado a la fila correcta ("dos
-videos y una foto" cuando es uno de cada) ni la calidad de la prosa."""
+videos y una foto" cuando es uno de cada), numeros escritos con letras fuera
+del total, ni la calidad de la prosa."""
 import re
 from datetime import datetime
 
 from app.services.asistente_herramientas import LIMITE_FILAS_HERRAMIENTA, sin_tildes
 
 LIMITE_HECHOS = 3  # filas cuyos hechos se exigen y que la plantilla detalla
+LONGITUD_MAXIMA_RESPUESTA = 400  # se muestra, se habla por TTS y se registra
 
 _TOKEN_NUMERICO = re.compile(r"\d+[:/]\d+|\d+")
 _NUMEROS_EN_LETRAS = {
@@ -27,6 +33,11 @@ _NUMEROS_EN_LETRAS = {
 }
 _LISTADOS = {"listar_incidencias": "incidencia", "listar_evidencias": "evidencia"}
 # una consonante sola (excepto h y x, que pueden ser unidades) no es una palabra del espanol
+_MARCADO = re.compile(r"[<>]|https?://|www\.", re.IGNORECASE)
+_NEGACION = re.compile(r"\b(no|ningun[oa]?|nunca|tampoco|sin)\b")
+_AFIRMACION_NO_VERIFICABLE = re.compile(
+    r"\b(atendid[oa]s?|resuelt[oa]s?|solucionad[oa]s?|controlad[oa]s?|falsas? alarmas?|sin importancia|"
+    r"leves?|menor(es)?)\b")
 _LETRA_SUELTA = re.compile(r"(?<![\w/:])([b-df-gj-np-tv-wz])(?![\w/:])")
 
 
@@ -73,10 +84,18 @@ def problemas(respuesta, filas, herramienta, fuente):
     if not respuesta or not respuesta.strip():
         return ["respuesta vacia"]
     razones = []
+    if len(respuesta) > LONGITUD_MAXIMA_RESPUESTA:
+        razones.append(f"respuesta demasiado larga ({len(respuesta)} caracteres)")
+    if _MARCADO.search(respuesta):
+        razones.append("marcado o enlaces no permitidos")
     ajenas = numeros_inventados(respuesta, fuente)
     if ajenas:
         razones.append("cifras ajenas a los datos: " + ", ".join(ajenas))
     texto = plano(respuesta)
+    if _NEGACION.search(texto):
+        razones.append("negacion o contradiccion (siempre hay al menos un registro)")
+    if _AFIRMACION_NO_VERIFICABLE.search(texto):
+        razones.append("afirmacion no verificable sobre estado o gravedad")
     razones += [f"texto corrupto: letra suelta '{m.group(1)}'" for m in _LETRA_SUELTA.finditer(texto)][:1]
     textos, numeros = _hechos_clave(herramienta, filas)
     razones += [f"falta mencionar {t}" for t in textos if plano(t) not in texto]

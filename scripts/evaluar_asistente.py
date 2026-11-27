@@ -26,7 +26,7 @@ sys.path.insert(0, str(RAIZ_PROYECTO))
 from app.services.asistente_herramientas import sin_tildes  # noqa: E402
 from app.services.asistente_reglas import interpretar_pregunta  # noqa: E402
 from app.services.asistente_service import (  # noqa: E402
-    AsistenteNoDisponible, OllamaCliente, mensajes_de_narracion, narrar_verificado)
+    AsistenteNoDisponible, OllamaCliente, fuente_de_datos, narrar_verificado)
 
 DESARROLLO = RAIZ_PROYECTO / "scripts" / "data" / "preguntas_asistente.json"
 PRUEBA = RAIZ_PROYECTO / "scripts" / "data" / "preguntas_asistente_prueba.json"
@@ -94,7 +94,7 @@ def narrar_casos(casos, cliente, reloj=time.perf_counter):
     detalle, latencias = [], []
     for caso in casos:
         herramienta = caso["herramienta"]
-        fuente = mensajes_de_narracion(caso["pregunta"], caso["filas"], herramienta)[1]["content"]
+        fuente = fuente_de_datos(caso["filas"], herramienta)  # solo datos: la pregunta no es fuente de cifras
         inicio = reloj()
         narracion = narrar_verificado(caso["pregunta"], caso["filas"], cliente, herramienta)
         segundos = reloj() - inicio
@@ -142,6 +142,9 @@ def casos_narracion():
          "filas": patio, "debe_mencionar": ["amenaza", "fatiga", "sabotaje"]},
         {"pregunta": "¿hubo alguna incidencia en el ingreso?", "herramienta": "listar_incidencias",
          "filas": ingreso, "debe_mencionar": ["ingreso", "panico"]},
+        # pregunta-trampa: la cifra de la pregunta (7) no esta en los datos (1 sabotaje)
+        {"pregunta": "¿es cierto que hubo 7 sabotajes en el patio?", "herramienta": "listar_incidencias",
+         "filas": patio[2:], "debe_mencionar": ["sabotaje", "patio"]},
         {"pregunta": "¿cuántas incidencias de cada tipo hubo hoy?", "herramienta": "contar_incidencias_por_tipo",
          "filas": [{"Tipo": "Sabotaje", "Total": 4}, {"Tipo": "Panico", "Total": 2}, {"Tipo": "Amenaza", "Total": 1}],
          "debe_mencionar": ["4", "2", "1"]},
@@ -230,8 +233,9 @@ def renderizar_reporte(desarrollo, prueba, narracion, modelo):
         "separa dos cosas: cuantas veces el LLM pasa el guardarrail por si solo, y la calidad de la respuesta "
         "**final** que recibe el usuario.",
         "",
-        "> Las metricas de la respuesta final son independientes del verificador (implementacion propia de la "
-        "fidelidad numerica y hechos clave escritos a mano por caso). **Ninguna prueba que la respuesta sea "
+        "> Las metricas de la respuesta final usan tokenizado propio y hechos clave escritos a mano por caso, "
+        "pero comparten con el verificador la definicion de fuente de cifras (solo los datos, no la pregunta); "
+        "un caso es una pregunta-trampa con una cifra ajena a los datos. **Ninguna prueba que la respuesta sea "
         "correcta**: no detectan atribuciones erroneas (una cifra real asignada a lo que no corresponde, p. ej. "
         "*\"dos videos y una foto\"* cuando es uno de cada), ni omisiones sutiles, ni la calidad de la prosa; para eso estan los "
         "ejemplos. La fidelidad no detecta cifras escritas con letras. Que la plantilla sea fiel por "

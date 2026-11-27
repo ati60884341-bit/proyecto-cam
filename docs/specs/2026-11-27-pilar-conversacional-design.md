@@ -288,6 +288,16 @@ resumen de turno (`resumen_turno`).
 **Cambio de comportamiento.** Con Ollama caido ya no se avisa "no disponible"
 para preguntas: se responde con la plantilla.
 
+**Hallazgos de la revision independiente del guardarrail (corregidos).** (1) La
+fuente de cifras incluia la pregunta del usuario: con 1 sabotaje en los datos, '¿es
+cierto que hubo 7 sabotajes?' recibio 'Si, hay 7' del LLM real y se acepto. Ahora la
+fuente son solo los datos (`fuente_de_datos`). (2) Una negacion ('no hubo ningun
+sabotaje') o una afirmacion de estado/gravedad ('ya atendido', 'leve') pasaba por
+contener las palabras clave: ahora se rechazan. (3) En los conteos el prompt pedia el
+total pero el verificador lo rechazaba: la suma ahora es una cifra valida. (4) Se
+rechazan HTML/enlaces y respuestas de mas de 400 caracteres. El verificador es un
+filtro heuristico: reduce las narraciones malas, no garantiza que lo que pasa sea cierto.
+
 **Limites declarados.** No verifica la asociacion de cada hecho a su fila
 ("dos videos y una foto" cuando es uno de cada), ni numeros escritos con
 letras fuera del total, ni la calidad de la prosa. La evaluacion reporta por

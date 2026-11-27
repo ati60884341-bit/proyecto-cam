@@ -30,7 +30,8 @@ _SISTEMA_NARRADOR = (
     "Eres el asistente de un sistema de videovigilancia (CAM). Responde en espanol, en 1 a 3 frases "
     "cortas que se puedan leer en voz alta, usando SOLO los datos entregados. Di el total y, de cada "
     "registro, su tipo y su zona. Si hay conteos, di los numeros exactos. No inventes ni agregues "
-    "datos que no estan en la informacion."
+    "datos que no estan en la informacion, ni afirmes si algo fue atendido o su gravedad, y no uses "
+    "negaciones: siempre hay al menos un registro."
 )
 
 
@@ -83,12 +84,28 @@ _CONTEOS = frozenset({"contar_incidencias_por_tipo", "contar_incidencias_por_zon
 _LISTADOS = frozenset({"listar_incidencias", "listar_evidencias", "listar_historial_turnos"})
 
 
-def _encabezado_de_total(total, herramienta=None):
+def _total_general(filas):
+    return sum(f.get("Total") or 0 for f in filas)
+
+
+def fuente_de_datos(filas, herramienta):
+    """Texto cuyas cifras son las UNICAS que una narracion puede usar: el
+    numero de filas, la suma en los conteos y los datos compactados. Deliberadamente
+    NO incluye la pregunta del usuario (medido: '¿es cierto que hubo 7 sabotajes?'
+    con 1 sabotaje en los datos recibio 'Si, hay 7' y se acepto porque la cifra venia
+    en la pregunta) ni los limites internos del encabezado ('como maximo 20')."""
+    numeros = [str(len(filas))]
+    if herramienta in _CONTEOS or herramienta == "resumen_turno":
+        numeros.append(str(_total_general(filas)))
+    return " ".join(numeros) + " " + filas_a_json(_compactar(filas))
+
+
+def _encabezado_de_total(total, herramienta=None, filas=()):
     """Dice solo lo que se sabe. En los conteos las filas son categorias (no
     incidencias). En los listados, llegar al tope de lectura significa que el
     total real se desconoce: declarar ese tope como total seria falso."""
     if herramienta in _CONTEOS:
-        return f"Conteo por categoría: {total} categorías."
+        return f"Conteo por categoría: {total} categorías. Total general: {_total_general(filas)}."
     if total >= LIMITE_FILAS_HERRAMIENTA:
         return (f"Hay al menos {total} registros (el sistema lee como máximo {LIMITE_FILAS_HERRAMIENTA}). "
                 f"Se muestran los {LIMITE_FILAS_NARRACION} más recientes.")
@@ -129,7 +146,7 @@ def mensajes_de_narracion(texto, filas, herramienta=None):
     return [
         {"role": "system", "content": _SISTEMA_NARRADOR},
         {"role": "user", "content": (
-            f"Pregunta: {texto}\n{_encabezado_de_total(len(filas), herramienta)}\n"
+            f"Pregunta: {texto}\n{_encabezado_de_total(len(filas), herramienta, filas)}\n"
             f"Datos: {filas_a_json(_compactar(filas))}")},
     ]
 
@@ -140,8 +157,9 @@ Narracion = namedtuple("Narracion", "texto origen problemas")
 def _narrar_con_guardarrail(mensajes, filas, herramienta, cliente):
     """El LLM redacta; el codigo verifica (cifras ajenas, hechos clave). Si la
     respuesta no pasa, o el LLM falla o no esta, se responde con la plantilla
-    determinista: el usuario nunca recibe una narracion que el codigo sabe mala."""
-    fuente = mensajes[-1]["content"]
+    determinista. El verificador es un filtro heuristico (ver asistente_verificacion): reduce las
+    narraciones malas que llegan al usuario, no garantiza que lo que queda sea cierto."""
+    fuente = fuente_de_datos(filas, herramienta)
     try:
         respuesta = (cliente.chat(mensajes).get("content") or "").strip()
     except Exception as exc:  # AsistenteNoDisponible o un fallo inesperado del cliente

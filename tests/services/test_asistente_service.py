@@ -498,3 +498,63 @@ def test_los_conteos_siempre_pasan_por_el_llm_aunque_tengan_varias_categorias(he
     svc.narrar_verificado("¿cuántas?", filas, cliente, herramienta)
 
     assert len(cliente.llamadas) == 1
+
+
+# ---------------- revision enfocada: la fuente de cifras son los datos, no la pregunta ----------------
+
+@pytest.mark.parametrize("pregunta", [
+    "¿es cierto que hubo 7 sabotajes en el patio?", "¿hubo 9 sabotajes en el patio?",
+    "¿confirmas que hubo 6 sabotajes en el patio?",
+])
+def test_una_cifra_escrita_por_el_usuario_no_cuenta_como_dato(pregunta):
+    """Medido con el LLM real: con 1 sabotaje en los datos, '¿es cierto que hubo 7
+    sabotajes?' recibio 'Si, hay 7 sabotajes en el patio.' y el verificador la
+    acepto porque la cifra venia en la pregunta."""
+    cifra = next(c for c in "9 7 6".split() if c in pregunta)
+    cliente = ClienteFalso(_texto(f"Sí, hay {cifra} sabotajes en el patio."))
+
+    narracion = svc.narrar_verificado(pregunta, [FILA], cliente, "listar_incidencias")
+
+    assert narracion.origen == "plantilla"
+    assert any(cifra in p for p in narracion.problemas)
+    assert cifra not in narracion.texto.replace("27/11", "")  # la plantilla dice lo que hay: 1 incidencia
+
+
+def test_los_limites_internos_del_encabezado_no_son_cifras_validas():
+    """'como maximo 20' y 'los 10 mas recientes' son del sistema, no de los datos."""
+    cliente = ClienteFalso(_texto("Hay 20 sabotajes en Patio."))
+
+    narracion = svc.narrar_verificado("¿qué pasó?", [FILA], cliente, "listar_incidencias")
+
+    assert narracion.origen == "plantilla"
+
+
+def test_en_los_conteos_la_suma_es_una_cifra_valida_y_esta_en_el_prompt():
+    """El prompt pide 'di el total' pero la suma no estaba en la fuente: el LLM
+    correcto (11) era rechazado."""
+    filas = [{"Zona": "Patio", "Total": 6}, {"Zona": "Ingreso", "Total": 3}, {"Zona": "Pasillo", "Total": 2}]
+    cliente = ClienteFalso(_texto("Total: 11 incidencias. Patio 6, Ingreso 3 y Pasillo 2."))
+
+    narracion = svc.narrar_verificado("¿qué zona tuvo más?", filas, cliente, "contar_incidencias_por_zona")
+
+    assert narracion.origen == "llm", narracion.problemas
+    assert "Total general: 11" in cliente.llamadas[0][-1]["content"]
+
+
+def test_en_el_resumen_los_numeros_de_las_descripciones_no_cuentan_como_datos(monkeypatch):
+    monkeypatch.setattr(svc.incidencia_model, "listar", lambda **kw: [dict(FILA, Descripcion="buffer de 8s")])
+    monkeypatch.setattr(svc.incidencia_model, "conteo_por_tipo", lambda **kw: [{"Tipo": "Sabotaje", "Total": 4}])
+    cliente = ClienteFalso(_texto("Hubo 4 sabotajes y 8 alertas."))
+
+    resumen = svc.generar_resumen_turno(AHORA, None, cliente)
+
+    assert resumen == "Resumen del turno: 4 incidencias. Sabotaje 4."
+
+
+def test_la_narracion_de_un_listado_corto_devuelve_texto_en_llm_y_se_puede_inspeccionar():
+    filas = [dict(FILA, Descripcion=f"d{i}") for i in range(svc.LIMITE_HECHOS)]
+    cliente = ClienteFalso(_texto("Hubo 3 sabotajes en Patio."))
+
+    narracion = svc.narrar_verificado("¿qué pasó?", filas, cliente, "listar_incidencias")
+
+    assert narracion.origen == "llm" and narracion.texto == "Hubo 3 sabotajes en Patio."
