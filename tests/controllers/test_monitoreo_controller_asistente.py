@@ -139,3 +139,46 @@ def test_resumen_se_registra_con_etiqueta_propia(ctx, monkeypatch):
 
     assert ctx.registros == [(1, "[resumen de turno]", "En tu turno hubo 1 sabotaje")]
     assert any("[RESUMEN]" in e for e in ctx.v.eventos)
+
+
+@pytest.mark.parametrize("texto", ["hay evidencias en el patio", "quiero ver las evidencias del patio", "evidencias de hoy en el patio"])
+def test_accion_capturar_sin_verbo_de_captura_va_al_asistente(ctx, texto):
+    """Regresion de la revision final (I1): 'capturar' es la unica accion que
+    escribe, asi que sin una orden explicita de capturar no se ejecuta."""
+    ctx.c._procesar_comando_manual(texto)
+
+    assert len(AsistenteFalso.instancias) == 1
+    assert ctx.capturas == []
+
+
+def test_orden_explicita_de_tomar_foto_sigue_capturando(ctx):
+    ctx.c._procesar_comando_manual("toma una foto del patio")
+
+    assert AsistenteFalso.instancias == []
+    assert ctx.capturas == ["Patio"]
+
+
+def test_pregunta_larga_se_trunca_a_200_al_registrar_el_comando(ctx):
+    """Regresion de la revision final: ComandosVoz.Comando es NVARCHAR(200);
+    un INSERT que falla dentro de un slot aborta el proceso."""
+    pregunta = "¿" + "a" * 299
+    ctx.c._procesar_comando_manual(pregunta)
+
+    AsistenteFalso.instancias[0].respuesta_lista.emit("ok")
+
+    assert len(ctx.registros[0][1]) == 200
+    assert ctx.hablado == ["ok"]
+
+
+def test_detener_corta_el_asistente_en_curso_y_descarta_su_respuesta(ctx):
+    """Regresion de la revision final (I2): un QThread vivo al cerrar la app
+    aborta el proceso, y una respuesta tardia no debe tocar una vista cerrada."""
+    ctx.c.hilos_camara.clear()
+    ctx.c._procesar_comando_manual(PREGUNTA)
+    hilo = AsistenteFalso.instancias[0]
+
+    ctx.c.detener()
+    hilo.respuesta_lista.emit("tarde")
+
+    assert hilo.terminado
+    assert ctx.registros == [] and ctx.hablado == []

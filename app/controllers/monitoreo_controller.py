@@ -14,7 +14,7 @@ from app.services.fatiga_service import AuditorFatiga
 from app.services.voice_service import AsistenteVozThread, interpretar_comando, hablar, registrar_zona
 from app.services.panic_service import DetectorPanicoThread
 from app.services.amenaza_service import DetectorAmenazaThread
-from app.services.asistente_herramientas import es_pregunta
+from app.services.asistente_herramientas import es_pregunta, tiene_verbo_de_captura
 from app.services.asistente_service import AsistenteThread, responder, generar_resumen_turno
 from app.services.ptz_service import MovimientoPTZThread
 from app.services import telegram_service
@@ -445,7 +445,10 @@ class MonitoreoController:
         """Una pregunta (o una frase que ningun comando reconoce) va al LLM
         local; las preguntas se desvian ANTES del regex de comandos para que
         "cuantas evidencias hay" nunca dispare una captura."""
-        if not (es_pregunta(texto) or accion == "desconocido"):
+        # 'capturar' es la unica accion que escribe: sin una orden explicita
+        # de capturar ("hay evidencias en el patio") se trata como consulta
+        sin_orden_de_captura = accion == "capturar" and not tiene_verbo_de_captura(texto)
+        if not (es_pregunta(texto) or accion == "desconocido" or sin_orden_de_captura):
             return False
         self._iniciar_asistente(lambda: responder(texto), texto, "ASISTENTE")
         return True
@@ -468,16 +471,28 @@ class MonitoreoController:
 
     def _on_respuesta_asistente(self, comando, etiqueta, respuesta):
         # ComandosVoz.Resultado es NVARCHAR(200): se trunca solo al guardar
-        comando_model.registrar(self.usuario["IdUsuario"], comando, respuesta[:200])
+        comando_model.registrar(self.usuario["IdUsuario"], comando[:200], respuesta[:200])
         self.view.registrar_evento(f"[{etiqueta}] \"{comando}\" -> {respuesta}")
         self._decir(respuesta)
 
     def _on_asistente_no_disponible(self, comando, mensaje):
-        comando_model.registrar(self.usuario["IdUsuario"], comando, mensaje[:200])
+        comando_model.registrar(self.usuario["IdUsuario"], comando[:200], mensaje[:200])
         self.view.registrar_evento(f"[ASISTENTE] {mensaje}")
 
     def _decir(self, texto):
         threading.Thread(target=hablar, args=(texto,), daemon=True).start()
+
+    def _cortar_asistente(self):
+        """Un QThread vivo al cerrar la app aborta el proceso; y una respuesta
+        tardia no debe escribir en una vista ya cerrada."""
+        hilo, self.hilo_asistente = self.hilo_asistente, None
+        if hilo is None:
+            return
+        hilo.respuesta_lista.disconnect()
+        hilo.no_disponible.disconnect()
+        if not hilo.wait(1500):
+            hilo.terminate()
+            hilo.wait(1000)
 
     def _on_resumen_solicitado(self):
         abierto = turno_model.turno_abierto(self.usuario["IdUsuario"])
@@ -648,6 +663,7 @@ class MonitoreoController:
 
     # ---------------- apagado ----------------
     def detener(self):
+        self._cortar_asistente()
         # se pide el paro de todos los hilos primero (en paralelo) y luego
         # se espera cada uno: mucho mas rapido que detener+esperar de a uno
         for hilo in self.hilos_camara.values():

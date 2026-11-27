@@ -57,7 +57,7 @@ def test_nombre_fuera_de_la_lista_blanca_lanza_ValueError(nombre, modelos):
         h.ejecutar_herramienta(nombre, {}, AHORA)
 
 
-@pytest.mark.parametrize("valor", ["una hora", -5, 0, True, 1.5])
+@pytest.mark.parametrize("valor", ["una hora", -5, True, 1.5, ["60"]])
 def test_minutos_atras_no_entero_positivo_lanza_ValueError(valor, modelos):
     modelos()
 
@@ -105,6 +105,10 @@ def test_filas_a_json_serializa_datetime():
     "¿qué pasó en el patio?", "cuántas evidencias hay en el patio", "que paso en el patio",
     "hubo amenazas hoy", "dame el resumen", "muéstrame las fotos del ingreso", "dime las incidencias",
     "cuando fue el ultimo sabotaje?", "¿Cuántos sabotajes hubo?",
+    # regresion de la revision final (I1): sin tildes y con rodeos
+    "muestrame las fotos del ingreso", "me puedes decir cuantas evidencias hay en el patio",
+    "y cuantas fotos se tomaron en el patio", "muestra las evidencias del patio",
+    "listar evidencias del patio", "donde hubo sabotajes", "cual fue la ultima incidencia",
 ])
 def test_es_pregunta_detecta_preguntas_y_pedidos_de_datos(texto):
     assert h.es_pregunta(texto)
@@ -116,3 +120,40 @@ def test_es_pregunta_detecta_preguntas_y_pedidos_de_datos(texto):
 ])
 def test_es_pregunta_no_captura_comandos_imperativos(texto):
     assert not h.es_pregunta(texto)
+
+
+def test_argumentos_en_blanco_del_modelo_se_tratan_como_ausentes(modelos):
+    """Regresion de la revision final (I3): un modelo chico suele mandar
+    {"zona": "", "minutos_atras": 0, "limite": 0} para "sin filtro"."""
+    llamadas = modelos()
+
+    h.ejecutar_herramienta("listar_incidencias", {"zona": "", "minutos_atras": 0, "limite": 0}, AHORA)
+
+    assert llamadas == [("incidencias", {
+        "limite": h.LIMITE_FILAS_HERRAMIENTA, "zona": None, "desde": None, "hasta": None})]
+
+
+def test_minutos_atras_como_texto_numerico_se_acepta(modelos):
+    llamadas = modelos()
+
+    h.ejecutar_herramienta("listar_incidencias", {"minutos_atras": "60"}, AHORA)
+
+    assert llamadas[0][1]["desde"] == AHORA - timedelta(minutes=60)
+
+
+@pytest.mark.parametrize("zona", [["Patio"], 5])
+def test_zona_que_no_es_texto_lanza_ValueError(zona, modelos):
+    modelos()
+
+    with pytest.raises(ValueError):
+        h.ejecutar_herramienta("listar_incidencias", {"zona": zona}, AHORA)
+
+
+@pytest.mark.parametrize("texto", ["capturar evidencia en patio", "toma una foto del patio", "saca foto del ingreso"])
+def test_tiene_verbo_de_captura_reconoce_ordenes_de_capturar(texto):
+    assert h.tiene_verbo_de_captura(texto)
+
+
+@pytest.mark.parametrize("texto", ["hay evidencias en el patio", "quiero ver las evidencias del patio", "evidencias de hoy"])
+def test_tiene_verbo_de_captura_no_confunde_consultas(texto):
+    assert not h.tiene_verbo_de_captura(texto)

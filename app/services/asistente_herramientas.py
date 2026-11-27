@@ -1,5 +1,6 @@
 import json
 import re
+import unicodedata
 from datetime import timedelta
 
 from app.models import evidencia_model, incidencia_model, turno_model
@@ -38,12 +39,25 @@ HERRAMIENTAS = [
 
 
 def _entero_positivo(argumentos, clave):
+    """Un modelo chico manda "" / 0 para decir "sin filtro": eso es ausente,
+    no un error. Un numero como texto ("60") se acepta."""
+    valor = argumentos.get(clave)
+    if isinstance(valor, str) and valor.strip().isdigit():
+        valor = int(valor.strip())
+    if valor is None or valor == "" or (isinstance(valor, int) and not isinstance(valor, bool) and valor == 0):
+        return None
+    if isinstance(valor, bool) or not isinstance(valor, int) or valor < 0:
+        raise ValueError(f"{clave} debe ser un entero positivo, llego {valor!r}")
+    return valor
+
+
+def _texto_opcional(argumentos, clave):
     valor = argumentos.get(clave)
     if valor is None:
         return None
-    if isinstance(valor, bool) or not isinstance(valor, int) or valor <= 0:
-        raise ValueError(f"{clave} debe ser un entero positivo, llego {valor!r}")
-    return valor
+    if not isinstance(valor, str):
+        raise ValueError(f"{clave} debe ser texto, llego {valor!r}")
+    return valor.strip() or None
 
 
 def ejecutar_herramienta(nombre, argumentos, ahora):
@@ -52,7 +66,7 @@ def ejecutar_herramienta(nombre, argumentos, ahora):
     argumentos = argumentos or {}
     minutos = _entero_positivo(argumentos, "minutos_atras")
     desde = ahora - timedelta(minutes=minutos) if minutos else None
-    zona = argumentos.get("zona")
+    zona = _texto_opcional(argumentos, "zona")
     limite = _entero_positivo(argumentos, "limite") or LIMITE_FILAS_HERRAMIENTA
     limite = min(limite, LIMITE_FILAS_HERRAMIENTA)
 
@@ -75,22 +89,34 @@ def filas_a_json(filas):
     return json.dumps(filas, default=str, ensure_ascii=False)
 
 
-_INTERROGATIVAS_CON_TILDE = re.compile(r"\b(qué|cuántos|cuántas|cuándo|cuál|cuáles|dónde|quién|quiénes)\b")
-_INTERROGATIVAS_SIN_TILDE = {"que", "cuantos", "cuantas", "cuando", "cual", "cuales", "donde", "quien", "quienes"}
+_INTERROGATIVAS = re.compile(r"\b(cuantos|cuantas|cuando|cual|cuales|donde|quien|quienes)\b")
 _PEDIDOS_DE_DATOS = re.compile(
-    r"\b(hubo|resumen|dime|dame|cuéntame|cuentame|lista|lístame|listame)\b"
-    r"|\bmuéstrame (las|los) (fotos|evidencias|incidencias|alertas)\b"
+    r"\b(hubo|resumen|dime|dame|cuentame|lista|listar|listame)\b"
+    r"|\bmuestra(me)? (las|los) (fotos|evidencias|incidencias|alertas)\b"
 )
+_VERBO_DE_CAPTURA = re.compile(r"\b(captur\w*|tom\w*|sac\w*)")
+
+
+def _sin_tildes(texto):
+    return "".join(c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn")
 
 
 def es_pregunta(texto):
     """Compuerta delante de interpretar_comando: una pregunta sobre datos
     ("¿cuantas evidencias hay en el patio?") nunca debe caer en el regex de
-    comandos, que veria 'evidencia' y capturaria una foto (escritura)."""
+    comandos, que veria 'evidencia' y capturaria una foto (escritura).
+    Funciona igual con o sin tildes (texto escrito o transcripcion de voz)."""
     t = texto.lower().strip()
-    if "¿" in t or "?" in t:
+    if "¿" in t or "?" in t or re.search(r"\bqué\b", t):
         return True
-    if _INTERROGATIVAS_CON_TILDE.search(t) or _PEDIDOS_DE_DATOS.search(t):
+    plano = _sin_tildes(t)
+    if _INTERROGATIVAS.search(plano) or _PEDIDOS_DE_DATOS.search(plano):
         return True
-    primera = re.match(r"\w+", t)
-    return bool(primera) and primera.group(0) in _INTERROGATIVAS_SIN_TILDE
+    primera = re.match(r"\w+", plano)
+    return bool(primera) and primera.group(0) == "que"
+
+
+def tiene_verbo_de_captura(texto):
+    """'capturar' es la unica accion de voz que escribe (archivo + fila):
+    solo se ejecuta si el usuario pidio capturar/tomar/sacar explicitamente."""
+    return bool(_VERBO_DE_CAPTURA.search(_sin_tildes(texto.lower())))

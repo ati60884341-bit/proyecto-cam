@@ -78,6 +78,9 @@ class DetectorAmenazaFalso:
     def alimentar_frame(self, zona, frame):
         pass
 
+    def wait(self, msecs=0):
+        return True
+
     amenaza_detectada = types.SimpleNamespace(connect=lambda *a: None)
     detecciones_actualizadas = types.SimpleNamespace(connect=lambda *a: None)
     no_disponible = types.SimpleNamespace(connect=lambda *a: None)
@@ -101,6 +104,7 @@ class AsistenteFalso(QObject):
         super().__init__(parent)
         self.tarea = tarea
         self.corriendo = False
+        self.terminado = False
         AsistenteFalso.instancias.append(self)
 
     def start(self):
@@ -108,6 +112,13 @@ class AsistenteFalso(QObject):
 
     def isRunning(self):
         return self.corriendo
+
+    def wait(self, msecs=0):
+        return not self.corriendo
+
+    def terminate(self):
+        self.corriendo = False
+        self.terminado = True
 
 
 @pytest.fixture
