@@ -1,6 +1,6 @@
 # Jarvis: habla natural, control del programa y sugerencias — diseño
 
-Estado: **borrador para aprobación**. Fecha: 2026-11-27. Autor del diseño: el
+Estado: **borrador revisado por un lector independiente; pendiente de aprobación del usuario**. Fecha: 2026-11-27. Autor del diseño: el
 implementador (asistente de código), con las decisiones del usuario marcadas
 como tales. Continúa el [Pilar 2](2026-11-27-pilar-conversacional-design.md)
 (asistente de datos con reglas + LLM local + guardarraíl), ya integrado en `master`.
@@ -101,10 +101,10 @@ modelos directamente, para heredar sus reglas y permisos), una función para
 | LEER | consultas de datos, estado, verificar integridad | directo |
 | MOSTRAR | abrir una pantalla (con filtros), vista general, ampliar | directo |
 | CÁMARA | acercar, alejar, restablecer zoom, mover PTZ, reconectar | directo (reversible) |
-| ESCRIBIR_BAJO | capturar evidencia | directo si orden explícita; confirmación si viene de una sugerencia o frase ambigua |
-| ESCRIBIR_ALTO | atender incidencia(s), abrir/cerrar turno, **apagar** la detección de amenazas | **siempre** confirmación |
+| ESCRIBIR_BAJO | capturar evidencia | directo si es **orden explícita** (ver abajo); confirmación si viene de una sugerencia o si la zona se infiere del contexto |
+| ESCRIBIR_ALTO | atender incidencia(s) **(excepto Pánico y Amenaza)**, abrir/cerrar turno, **apagar** la detección de amenazas | **siempre** confirmación |
 | EXTERNO | enviar a Telegram (tanda 2) | **siempre** confirmación |
-| PROHIBIDA | pánico, eliminar evidencias, quitar cámaras, configuración de Telegram, activar/apagar la **detección de gesto**, crear usuarios | inalcanzable por voz; si se pide, Jarvis dice que se hace a mano |
+| PROHIBIDA | pánico, eliminar evidencias, quitar cámaras, configuración de Telegram, activar/apagar la **detección de gesto**, crear usuarios, **atender incidencias de Pánico o Amenaza** | inalcanzable por voz; si se pide, Jarvis dice que se hace a mano |
 
 Hoy solo el Administrador elimina evidencias y quita cámaras; atender
 incidencias y abrir/cerrar turno no tienen restricción de rol. Jarvis hereda
@@ -113,13 +113,29 @@ mecanismo del pánico silencioso (el manual dice que no es comando de voz para n
 delatar al operador): encenderla o apagarla por voz abriría una vía para
 desactivar la protección del operador, por eso es PROHIBIDA.
 
+**Atender Pánico o Amenaza por voz** también es PROHIBIDO: bajo coacción, alguien
+podría hacer decir al operador "atiende la incidencia del ingreso" y la alerta
+saldría de las sugerencias y de los filtros "solo sin atender", que es apagar la
+protección en la práctica. "Atiende todas" **excluye** esos tipos, y Jarvis responde
+sin nombrarlos ("Esa se atiende a mano en pantalla"). Siguen siendo atendibles por
+voz las de Sabotaje, Fatiga, Manual y ComandoVoz.
+
+**Orden explícita de captura** = verbo de captura **pegado a su objeto**
+(`tiene_verbo_de_captura`: "toma una foto", "captura la imagen") **y** una zona
+dicha. Con verbo explícito pero la zona inferida del contexto ("tómale una foto") se
+pide confirmación mostrando la zona. Sin verbo ("evidencia del ingreso", "foto del
+patio") **no es una captura**: es una consulta, como hoy; las etiquetas del conjunto
+de regresión no cambian.
+
 ### 5.3 Confirmación pendiente
 
 - Estado `ConfirmacionPendiente { acciones (1-2), origen, creada, vence }`; **una sola** a la vez; una nueva reemplaza a la anterior y Jarvis lo dice.
 - Origen: `alto_impacto` | `sugerencia` | `ambigua`.
 - Se resuelve por **voz** ("jarvis, sí / dale / confirmo / hazlo" · "jarvis, no / cancela / olvídalo") o por **botón** Aceptar/Cancelar de una **tarjeta visible desde cualquier pantalla** (cabecera de la ventana principal, con cuenta regresiva).
 - Vence a los **15 s** y **nunca se ejecuta al vencer**. Un "sí" sin pendiente se ignora (sin respuesta).
-- Se audita quién la resolvió y **cómo** (voz o botón).
+- Se audita quién la resolvió y **cómo** (voz, botón o texto escrito).
+- **Texto escrito:** un "sí" / "no" escrito en la caja de comandos también resuelve una pendiente (no exige "jarvis": hace falta tener el teclado delante; origen `texto`).
+- **El control de fatiga no es una confirmación pendiente.** Es un control de "hombre muerto" con su propio plazo y su propio botón: no ocupa el hueco único, no lo reemplaza ni es reemplazado. Solo lo resuelve la frase propia **"jarvis, sigo atento"** (o "estoy atento"); un "jarvis, sí" dicho para otra acción **nunca** lo confirma.
 
 ### 5.4 Contexto de diálogo
 
@@ -134,8 +150,10 @@ Jarvis pregunta** ("¿cuál? la 1, sabotaje en Patio a las 11:20; la 2…") y ac
 "la primera". Nunca adivina entre varias para una acción que escribe.
 
 **Aclaraciones:** si falta una ranura obligatoria (p. ej. la zona), Jarvis
-pregunta y espera hasta 10 s una respuesta corta ("patio"); esa respuesta **no**
-exige decir "jarvis".
+pregunta y espera hasta 10 s una respuesta corta ("patio"); esa respuesta solo
+se acepta **sin** "jarvis" si la acción que se aclara es LEER, MOSTRAR o CÁMARA; para
+cualquier acción ESCRIBIR_* la respuesta **exige** "jarvis" (si no, un tercero diría
+"patio" y completaría una captura).
 
 ### 5.5 Voz de entrada (STT) y de salida (TTS)
 
@@ -170,9 +188,10 @@ plantilla de respaldo); cuáles acciones proponer lo deciden las reglas.
 
 1. **Pánico silencioso.** Jarvis no lo activa, no lo apaga y no lo nombra en voz.
 2. **Información sensible.** Hallazgo: hoy `_decir` habla cualquier respuesta, así que "¿hubo pánico hoy?" se leería en voz alta con el agresor presente. Cualquier respuesta o sugerencia que involucre incidencias de tipo **Pánico o Amenaza** se muestra **solo en pantalla**; la voz dice "La información está en pantalla".
+   **Qué cuenta como sensible:** (a) un listado cuyas filas incluyen una incidencia de Pánico o Amenaza, o evidencias ligadas a una (por `IdIncidencia` o nombre de archivo); (b) un conteo **por tipo** donde Pánico o Amenaza tienen total mayor que 0 (incluido el **resumen automático de cierre de turno**: su voz dice solo "El resumen está en pantalla"); (c) cualquier sugerencia de la regla 1. **No** es sensible un conteo por zona que no nombra tipos. Para decidirlo, `responder()` deja de devolver solo un texto: devuelve el texto y si es sensible.
 3. **Palabra de activación** para voz (ver 5.1) y micrófono ignorado mientras Jarvis habla.
 4. **Un nivel por acción, un solo punto de despacho**: ninguna acción ESCRIBIR_ALTO/EXTERNO se ejecuta sin confirmación; las PROHIBIDAS no existen en el registro.
-5. **Auditoría**: cada acción queda en `ComandosVoz`; se agrega la columna `Origen` (`voz`, `texto`, `boton`) y `Confirmada_por` (`voz`, `boton`, `directa`).
+5. **Auditoría**: cada acción queda en `ComandosVoz`; se agrega la columna `Origen` (`voz`, `texto`, `boton`) y `Confirmada_por` (`voz`, `boton`, `texto`, `directa`).
 6. Roles respetados por reutilizar los controladores; eliminar / quitar cámara / configurar Telegram no existen por voz.
 7. Todo error dentro del despacho se atrapa y se informa; un hilo nunca deja escapar una excepción (lección del Pilar 2).
 
@@ -187,12 +206,16 @@ plantilla de respaldo); cuáles acciones proponer lo deciden las reglas.
 | Datos | todo lo del asistente actual (incidencias, evidencias, conteos, turnos) | LEER |
 | Estado | "¿qué cámaras están caídas?", "¿cuánto llevo de turno?" | LEER |
 | Detecciones | **activar** la detección de amenazas (directo); **apagarla** (confirmación) | CÁMARA / ESCRIBIR_ALTO |
-| Fatiga | "jarvis, sigo atento" confirma el control de fatiga **solo si hay una confirmación pendiente** | CÁMARA |
+| Fatiga | "jarvis, sigo atento" confirma el control de fatiga **solo si hay una solicitud de fatiga activa** (frase propia; ver 5.3) | CÁMARA |
 | Navegar | abrir Incidencias, Evidencias, Turnos, Reportes, Cámaras, Telegram, con filtros (zona, tipo, solo sin atender, ventana) | MOSTRAR |
 | Evidencias | "muéstrame la última evidencia del patio"; **verificar integridad** ("¿la evidencia 5 fue alterada?": recalcula el SHA-256 y compara con el guardado) | MOSTRAR / LEER |
-| Registros | atender una o varias incidencias; abrir turno; cerrar turno (mantiene el resumen automático de cierre) | ESCRIBIR_ALTO |
+| Registros | atender una o varias incidencias **(excepto Pánico y Amenaza)**; abrir turno; cerrar turno (mantiene el resumen automático de cierre) | ESCRIBIR_ALTO |
 | Diálogo | contexto, aclaraciones, "repite", "regrésalo", "ayuda / ¿qué puedes hacer?", saludos y cortesía, "silencio" | — |
 | Sugerencias | las reglas de 5.6 | confirmación |
+
+**"Vista general" es trabajo nuevo, no migración:** hoy `_ejecutar_comando` solo devuelve el
+texto "Mostrando vista general de las zonas", sin efecto alguno. Pasa a significar: volver al
+dashboard y cerrar las ventanas ampliadas (no toca el zoom de las cámaras).
 
 ### Tanda 2 (diseñada, se implementa después)
 
@@ -207,7 +230,7 @@ plantilla de respaldo); cuáles acciones proponer lo deciden las reglas.
 - `MainWindow`: tarjeta de confirmación global; ya expone `mostrar_seccion(clave)`.
 - `hash_service`: función de verificación contra el hash guardado.
 - Base de datos: columnas de auditoría en `ComandosVoz` mediante un script SQL incremental (como `solo_procedimientos.sql`), sin tocar los datos existentes.
-- **Prerrequisito conocido:** con PyQt6 6.12.1 `DashboardView` no se construye (`AdjustToMinimumContentsLength`); sin resolverlo no hay prueba en vivo de nada de esto. Se incluye arreglarlo como primera tarea.
+- **Prerrequisito conocido:** con el PyQt6 instalado (6.12.1) `DashboardView` no se construye: `dashboard_view.py:136` usa `QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLength`, un nombre que ese PyQt6 no tiene (solo existe `AdjustToMinimumContentsLengthWithIcon`); sin resolverlo no hay prueba en vivo de nada de esto. Se incluye arreglarlo como primera tarea: usar el nombre `...WithIcon` y **fijar la versión de PyQt6** en `requirements.txt` (hoy solo dice `PyQt6`).
 
 ## 9. Evaluación
 
@@ -215,7 +238,7 @@ plantilla de respaldo); cuáles acciones proponer lo deciden las reglas.
 - **Guiones de diálogo** (pruebas multi-turno, sin voz): sugerir → "jarvis, sí"; "sí" sin pendiente; vencimiento; reemplazo; aclaración de zona; "¿y en el ingreso?"; referencia ambigua; respuesta sensible muda.
 - **Propiedades de seguridad** (pruebas que recorren todo el registro): ninguna acción PROHIBIDA es alcanzable; toda respuesta con Pánico/Amenaza es sensible; ninguna escritura alta se ejecuta directa.
 - **Extremo a extremo con audio:** un script genera la frase con la voz del sistema, la reproduce, la reconoce con el reconocedor real y mide qué se ejecutó. Requiere micrófono e internet; no corre en `pytest`.
-- **Conjunto ciego:** las frases que el usuario escriba sin conocer las reglas; es la única cifra citable como externa.
+- **Conjunto ciego:** las frases que el usuario escriba sin conocer las reglas; es la única cifra citable como externa. **No bloquea ninguna fase**: si no existe al cerrar la fase 3, el reporte lo declara pendiente. El script de extremo a extremo puede grabar las frases que el usuario diga en voz alta para etiquetarlas después.
 - Se reportan siempre los **límites** (qué no se comprueba), como en el Pilar 2.
 
 ## 10. Entrega
@@ -242,3 +265,23 @@ tarjeta, la lista final de cortesías y muletillas, y el orden de las tareas
 dentro de cada fase. No puede cambiar: los niveles de riesgo de 5.2, la lista de
 acciones PROHIBIDAS, la regla de información sensible, ni el vencimiento sin
 ejecución de 5.3.
+
+## 13. Llamadas del diseñador tras el chequeo del constructor
+
+Un lector independiente (que no vio la conversación) comprobó el documento contra el
+código y planteó siete preguntas. Casi todo lo que el documento afirma del código es
+exacto; los puntos corregidos son la versión de PyQt6 y que "vista general" no tenía
+efecto. Estas son las decisiones tomadas por el diseñador (no por el usuario) y su
+costo si resultan equivocadas:
+
+| # | Pregunta del lector | Decisión | Costo si está mal |
+|---|---|---|---|
+| 1 | ¿Se puede atender por voz un Pánico o Amenaza? | **No** (PROHIBIDA; "atiende todas" los excluye). Se atienden a mano en pantalla. | Si el usuario quería atenderlos por voz: se quita de PROHIBIDA y se añade confirmación sin nombrar la incidencia; cambia el registro y las pruebas de seguridad. |
+| 2 | ¿Qué es "sensible"? | Criterio de 6.2: listados con esas filas, conteos por tipo con Pánico/Amenaza > 0, el resumen de cierre y las sugerencias de la regla 1. | Criterio amplio: más respuestas mudas en voz (siguen en pantalla). Si fuera estrecho: el resumen de cierre delataría. |
+| 3 | ¿Fatiga y confirmación única? | La fatiga es independiente; solo la frase "sigo atento" la confirma, nunca un "sí" genérico. | Si se mezclaran: un "sí" ajeno confirmaría la fatiga, anulando el control. |
+| 4 | Aclaración sin "jarvis" vs. anti-objetivo 3 | Sin "jarvis" solo para LEER/MOSTRAR/CÁMARA; las ESCRIBIR_* lo exigen. | Más fricción al aclarar capturas; a cambio un tercero no puede completarlas. |
+| 5 | ¿Qué es una captura "ambigua"? | Verbo explícito + objeto + zona = directa; zona inferida = confirmación; sin verbo = consulta. | Si el usuario quiere capturar con "foto del patio" sin verbo: hay que añadir esa frase como orden. |
+| 6 | ¿Un "sí" escrito confirma? | Sí; origen `texto` en la auditoría. | Despreciable (exige teclado). |
+| 7 | ¿Existe el conjunto ciego? | No; no bloquea. Hay un conjunto conversacional del implementador (no ciego). | La única cifra externa queda pendiente hasta que el usuario aporte frases. |
+| — | Versión de PyQt6 | Arreglar el nombre del enum y fijar la versión. | Ninguno relevante. |
+| — | "Vista general" | Pasa a ser: volver al dashboard y cerrar ventanas ampliadas. | Si el usuario esperaba otra cosa (p. ej. restablecer zooms): se cambia el ejecutor. |
