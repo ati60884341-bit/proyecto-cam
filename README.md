@@ -157,6 +157,35 @@ no delatar al operador frente a un asaltante): se activa con el gesto de
 mano(s) arriba 3 segundos frente a la camara de Ingreso, o con el boton
 manual "Simular Modo Panico".
 
+## 5b. Asistente conversacional local (Pilar 2)
+
+Responde preguntas libres sobre incidencias, evidencias y turnos con un LLM
+**local** (Ollama, sin enviar datos a la nube). El modelo solo puede *leer*:
+elige entre 5 funciones de consulta ya existentes, nunca escribe SQL ni
+modifica datos.
+
+**Requisitos previos:** instalar [Ollama](https://ollama.com/download) y
+descargar el modelo (configurable en `app/config.py`, `OLLAMA_MODELO`):
+
+```
+ollama pull qwen2.5:1.5b-instruct
+```
+
+- **Preguntas:** escribirlas en el campo de comandos o decirlas por voz, ej.
+  *"que paso en el patio en la ultima hora"*, *"cuantas evidencias hay en el
+  ingreso"*. La respuesta se muestra en el registro y se habla.
+- **Resumen de turno:** boton "Generar resumen del turno" (usa el turno
+  abierto; sin turno, las ultimas 8 horas) y, ademas, se genera solo al
+  cerrar el turno, sin hacerlo esperar.
+- **Si Ollama no esta corriendo:** el asistente avisa "no disponible"; el
+  resto de los comandos (zoom, mover, capturar...) sigue funcionando.
+- **Evaluacion:** `python scripts/evaluar_asistente.py` mide la seleccion de
+  funcion sobre `scripts/data/preguntas_asistente.json` y escribe
+  `docs/resultados/evaluacion_asistente.md`.
+- **Limitacion conocida:** solo el LLM es local. El reconocimiento de voz
+  sigue usando Google (necesita internet); el asistente por texto escrito
+  funciona 100% sin conexion.
+
 ## 6. Alertas instantaneas a Telegram
 
 Cuando el sistema detecta un sabotaje o activa el modo panico, puede enviar

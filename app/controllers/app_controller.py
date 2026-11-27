@@ -20,7 +20,12 @@ class AppController:
 
         self.main_window = MainWindow(usuario, camaras)
 
-        self.turno_controller = TurnoController(self.main_window.turnos_view, usuario)
+        self.turno_controller = TurnoController(
+            self.main_window.turnos_view, usuario,
+            # se resuelve al cerrar el turno, no al construir: el
+            # MonitoreoController se crea despues del TurnoController
+            al_cerrar_turno=lambda inicio, fin: self.monitoreo_controller.generar_resumen(inicio, fin),
+        )
         self.incidencia_controller = IncidenciaController(self.main_window.incidencias_view)
         self.evidencia_controller = EvidenciaController(self.main_window.evidencias_view, usuario)
         self.reporte_controller = ReporteController(self.main_window.reportes_view)
