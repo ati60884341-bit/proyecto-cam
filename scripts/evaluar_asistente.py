@@ -271,8 +271,8 @@ def _seccion_conversacional(conv):
         "", "## 3. Conversacional: enrutamiento completo (hablarle al Jarvis)", "",
         "> **Este conjunto no es un conjunto ciego**: lo redacto quien construyo el sistema, a partir del escenario "
         "descrito por el usuario (hablar como a una persona, controlar el programa por voz, pedir sugerencias). "
-        "Se congelo en git y se etiqueto **antes** de medir; se reporta la primera corrida y no se ajusto nada "
-        "contra el. Mide la decision completa: ejecutar un comando, consultar datos o no entender.",
+        "Se congelo en git y se etiqueto **antes** de medir. La primera corrida se registra abajo; "
+        "despues se corrigieron dos defectos de seguridad que esa corrida destapo (la tabla viva los incluye). Mide la decision completa: ejecutar un comando, consultar datos o no entender.",
         "",
         "| Categoria | Frases | Correctas (estricto) | Sin ejecucion erronea |", "|---|---|---|---|",
     ]
