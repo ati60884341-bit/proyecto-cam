@@ -63,7 +63,8 @@ mientras tanto, es normal, espere a que diga "escuchando".</p>
 <h3>Preguntas libres (asistente local)</h3>
 <p>Escriba o diga una pregunta sobre los datos del sistema, ej.
 <i>"que paso en el patio en la ultima hora"</i>, <i>"cuantas evidencias hay
-en el ingreso"</i>. Responde un modelo local (Ollama) y la respuesta se
+en el ingreso"</i>. Entiende una zona y un tiempo ("ultima hora", "hace 30
+minutos", "hoy"); un modelo local (Ollama) redacta la respuesta, que se
 muestra y se habla. El boton "Generar resumen del turno" narra las
 incidencias del turno actual.</p>
 

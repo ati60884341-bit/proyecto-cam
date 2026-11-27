@@ -159,10 +159,14 @@ manual "Simular Modo Panico".
 
 ## 5b. Asistente conversacional local (Pilar 2)
 
-Responde preguntas libres sobre incidencias, evidencias y turnos con un LLM
-**local** (Ollama, sin enviar datos a la nube). El modelo solo puede *leer*:
-elige entre 5 funciones de consulta ya existentes, nunca escribe SQL ni
-modifica datos.
+Responde preguntas libres sobre incidencias, evidencias y turnos sin enviar
+datos a la nube. **Unas reglas deterministas interpretan la pregunta** (zona,
+ventana de tiempo, tipo de consulta) y ejecutan una de 5 funciones de lectura
+ya existentes; **un LLM local (Ollama) solo redacta la respuesta** con los
+datos obtenidos. Nunca escribe SQL ni modifica datos.
+
+> Por que asi: se midio que `qwen2.5:1.5b-instruct` no elige funciones por si
+> solo (0/12 en el spike; ver la adenda de `docs/specs/2026-11-27-pilar-conversacional-design.md`).
 
 **Requisitos previos:** instalar [Ollama](https://ollama.com/download) y
 descargar el modelo (configurable en `app/config.py`, `OLLAMA_MODELO`):
@@ -179,9 +183,13 @@ ollama pull qwen2.5:1.5b-instruct
   cerrar el turno, sin hacerlo esperar.
 - **Si Ollama no esta corriendo:** el asistente avisa "no disponible"; el
   resto de los comandos (zoom, mover, capturar...) sigue funcionando.
-- **Evaluacion:** `python scripts/evaluar_asistente.py` mide la seleccion de
-  funcion sobre `scripts/data/preguntas_asistente.json` y escribe
-  `docs/resultados/evaluacion_asistente.md`.
+- **Que entiende:** una zona (Ingreso, Patio...) y un tiempo (*"ultima hora"*,
+  *"media hora"*, *"hace 2 horas"*, *"ultimos 30 minutos"*, *"hoy"*). No
+  entiende *"ayer"*, *"esta semana"* ni dos zonas a la vez: en esos casos lo
+  dice en vez de adivinar.
+- **Evaluacion:** `python scripts/evaluar_asistente.py` mide la clasificacion
+  (conjuntos de desarrollo y de prueba por separado) y la narracion (latencia y
+  fidelidad numerica); escribe `docs/resultados/evaluacion_asistente.md`.
 - **Limitacion conocida:** solo el LLM es local. El reconocimiento de voz
   sigue usando Google (necesita internet); el asistente por texto escrito
   funciona 100% sin conexion.
