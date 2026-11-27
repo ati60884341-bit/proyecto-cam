@@ -37,6 +37,7 @@ class VistaFalsa(QObject):
     asistente_voz_alternado = pyqtSignal(bool, object)
     deteccion_gesto_alternada = pyqtSignal(bool)
     deteccion_amenaza_alternada = pyqtSignal(bool)
+    resumen_solicitado = pyqtSignal()
     panico_manual = pyqtSignal()
     fatiga_confirmada = pyqtSignal()
 
@@ -84,6 +85,31 @@ class DetectorAmenazaFalso:
     finished = types.SimpleNamespace(connect=lambda *a: None)
 
 
+class AsistenteFalso(QObject):
+    """Reemplaza AsistenteThread: mismas senales reales (respuesta_lista y
+    no_disponible con UN str) y las de QThread que el controlador conecta
+    (started/finished sin argumentos). No ejecuta la tarea: el test la
+    llama a mano para controlar cuando y con que resultado."""
+
+    respuesta_lista = pyqtSignal(str)
+    no_disponible = pyqtSignal(str)
+    started = pyqtSignal()
+    finished = pyqtSignal()
+    instancias = []
+
+    def __init__(self, tarea, parent=None):
+        super().__init__(parent)
+        self.tarea = tarea
+        self.corriendo = False
+        AsistenteFalso.instancias.append(self)
+
+    def start(self):
+        self.corriendo = True
+
+    def isRunning(self):
+        return self.corriendo
+
+
 @pytest.fixture
 def construir_controlador(monkeypatch):
     """Fabrica un MonitoreoController listo para pruebas. Depende
@@ -93,6 +119,8 @@ def construir_controlador(monkeypatch):
     AuditorFatiga se detiene -- mientras los parches de la clase falsa
     todavía están activos, no después."""
     monkeypatch.setattr("app.controllers.monitoreo_controller.DetectorAmenazaThread", DetectorAmenazaFalso)
+    monkeypatch.setattr("app.controllers.monitoreo_controller.AsistenteThread", AsistenteFalso)
+    AsistenteFalso.instancias = []
     monkeypatch.setattr("app.models.zona_model.listar", lambda: [])
 
     from app.controllers.monitoreo_controller import MonitoreoController

@@ -60,6 +60,13 @@ mientras tanto, es normal, espere a que diga "escuchando".</p>
 <li><i>"vista general"</i> (no necesita zona)</li>
 </ul>
 
+<h3>Preguntas libres (asistente local)</h3>
+<p>Escriba o diga una pregunta sobre los datos del sistema, ej.
+<i>"que paso en el patio en la ultima hora"</i>, <i>"cuantas evidencias hay
+en el ingreso"</i>. Responde un modelo local (Ollama) y la respuesta se
+muestra y se habla. El boton "Generar resumen del turno" narra las
+incidencias del turno actual.</p>
+
 <h3>Modo panico silencioso</h3>
 <p>No es un comando de voz (para no delatar al operador): active primero la
 casilla "Activar deteccion de gesto" (se apaga por defecto para no competir
@@ -90,6 +97,7 @@ class DashboardView(QWidget):
     reconectar_zona = pyqtSignal(str)
     deteccion_gesto_alternada = pyqtSignal(bool)
     deteccion_amenaza_alternada = pyqtSignal(bool)
+    resumen_solicitado = pyqtSignal()
 
     def __init__(self, camaras, parent=None):
         super().__init__(parent)
@@ -148,6 +156,10 @@ class DashboardView(QWidget):
         self.campo_comando.returnPressed.connect(self._emitir_comando_manual)
         fila_manual.addWidget(btn_enviar)
         v.addLayout(fila_manual)
+
+        self.btn_resumen = QPushButton("Generar resumen del turno")
+        self.btn_resumen.clicked.connect(self.resumen_solicitado.emit)
+        v.addWidget(self.btn_resumen)
 
         btn_manual = QPushButton("Ver manual de comandos")
         btn_manual.clicked.connect(self._mostrar_manual)

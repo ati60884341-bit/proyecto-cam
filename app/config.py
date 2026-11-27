@@ -38,3 +38,4 @@ CLASES_AMENAZA = {"pistol", "knife", "Rifle", "shot-gun", "submachine-gun", "Gun
 OLLAMA_URL = "http://localhost:11434"
 OLLAMA_MODELO = "qwen2.5:1.5b-instruct"
 OLLAMA_TIMEOUT_SEG = 60
+RESUMEN_HORAS_SIN_TURNO = 8

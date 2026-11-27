@@ -1,18 +1,21 @@
 import os
 import threading
 import time
+from datetime import datetime, timedelta
 
 from PyQt6.QtCore import QTimer, QObject, pyqtSignal
 from PyQt6.QtWidgets import QApplication
 
-from app.config import EVIDENCIAS_DIR, VENCIMIENTO_RECUADRO_SEG
-from app.models import zona_model, incidencia_model, evidencia_model, fatiga_model, comando_model
+from app.config import EVIDENCIAS_DIR, VENCIMIENTO_RECUADRO_SEG, RESUMEN_HORAS_SIN_TURNO
+from app.models import zona_model, incidencia_model, evidencia_model, fatiga_model, comando_model, turno_model
 from app.services.camera_service import CamaraThread
 from app.services.hash_service import firmar_archivo
 from app.services.fatiga_service import AuditorFatiga
 from app.services.voice_service import AsistenteVozThread, interpretar_comando, hablar, registrar_zona
 from app.services.panic_service import DetectorPanicoThread
 from app.services.amenaza_service import DetectorAmenazaThread
+from app.services.asistente_herramientas import es_pregunta
+from app.services.asistente_service import AsistenteThread, responder, generar_resumen_turno
 from app.services.ptz_service import MovimientoPTZThread
 from app.services import telegram_service
 from app.views.UI.zona_ampliada_dialog import ZonaAmpliadaDialog
@@ -65,8 +68,10 @@ class MonitoreoController:
         self.view.panico_manual.connect(self.activar_panico)
         self.view.fatiga_confirmada.connect(self._confirmar_fatiga)
         self.view.deteccion_amenaza_alternada.connect(self._alternar_deteccion_amenaza)
+        self.view.resumen_solicitado.connect(self._on_resumen_solicitado)
 
         self.hilo_voz = None
+        self.hilo_asistente = None
         self.detector_panico = None
         self.detector_amenaza = None
 
@@ -429,9 +434,58 @@ class MonitoreoController:
     # ---------------- comandos (voz / manual) ----------------
     def _procesar_comando_manual(self, texto):
         accion, zona, _ = interpretar_comando(texto)
+        if self._derivar_al_asistente(texto, accion):
+            return
         resultado = self._ejecutar_comando(accion, zona)
         comando_model.registrar(self.usuario["IdUsuario"], texto, resultado)
         self.view.registrar_evento(f"[COMANDO] \"{texto}\" -> {resultado}")
+
+    # ---------------- asistente conversacional ----------------
+    def _derivar_al_asistente(self, texto, accion):
+        """Una pregunta (o una frase que ningun comando reconoce) va al LLM
+        local; las preguntas se desvian ANTES del regex de comandos para que
+        "cuantas evidencias hay" nunca dispare una captura."""
+        if not (es_pregunta(texto) or accion == "desconocido"):
+            return False
+        self._iniciar_asistente(lambda: responder(texto), texto, "ASISTENTE")
+        return True
+
+    def _iniciar_asistente(self, tarea, comando, etiqueta):
+        if self.hilo_asistente is not None:
+            self.view.registrar_evento("[ASISTENTE] Asistente ocupado, espera la respuesta anterior.")
+            return
+        hilo = AsistenteThread(tarea)
+        hilo.respuesta_lista.connect(lambda respuesta: self._on_respuesta_asistente(comando, etiqueta, respuesta))
+        hilo.no_disponible.connect(lambda mensaje: self._on_asistente_no_disponible(comando, mensaje))
+        hilo.finished.connect(lambda h=hilo: self._asistente_terminado(h))
+        self.hilo_asistente = hilo
+        hilo.start()
+
+    def _asistente_terminado(self, hilo):
+        if self.hilo_asistente is hilo:
+            self.hilo_asistente = None
+        hilo.deleteLater()
+
+    def _on_respuesta_asistente(self, comando, etiqueta, respuesta):
+        # ComandosVoz.Resultado es NVARCHAR(200): se trunca solo al guardar
+        comando_model.registrar(self.usuario["IdUsuario"], comando, respuesta[:200])
+        self.view.registrar_evento(f"[{etiqueta}] \"{comando}\" -> {respuesta}")
+        self._decir(respuesta)
+
+    def _on_asistente_no_disponible(self, comando, mensaje):
+        comando_model.registrar(self.usuario["IdUsuario"], comando, mensaje[:200])
+        self.view.registrar_evento(f"[ASISTENTE] {mensaje}")
+
+    def _decir(self, texto):
+        threading.Thread(target=hablar, args=(texto,), daemon=True).start()
+
+    def _on_resumen_solicitado(self):
+        abierto = turno_model.turno_abierto(self.usuario["IdUsuario"])
+        desde = abierto["FechaInicio"] if abierto else datetime.now() - timedelta(hours=RESUMEN_HORAS_SIN_TURNO)
+        self.generar_resumen(desde)
+
+    def generar_resumen(self, desde, hasta=None):
+        self._iniciar_asistente(lambda: generar_resumen_turno(desde, hasta), "[resumen de turno]", "RESUMEN")
 
     def _alternar_voz(self, activar, indice_microfono=None):
         if activar:
@@ -463,6 +517,8 @@ class MonitoreoController:
             self.view.lbl_estado_voz.setText("Asistente apagado")
 
     def _on_comando_voz_reconocido(self, accion, zona, texto):
+        if self._derivar_al_asistente(texto, accion):
+            return
         resultado = self._ejecutar_comando(accion, zona)
         comando_model.registrar(self.usuario["IdUsuario"], texto, resultado)
         self.view.registrar_evento(f"[VOZ] \"{texto}\" -> {resultado}")
