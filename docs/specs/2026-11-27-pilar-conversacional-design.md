@@ -212,3 +212,55 @@ limitación conocida y trabajo futuro (reemplazo por Vosk/Whisper).
   degradar a "asistente no disponible".
 - Confirmar en qué vista exacta vive el botón "Generar resumen"
   (dashboard de monitoreo vs. vista de turnos).
+
+## Adenda: resultado del spike y cambio de enfoque (opción 3)
+
+**Resultado del spike (medido, 2026-11-27).** `qwen2.5:1.5b-instruct` en
+Ollama 0.40.18, CPU sin GPU: **0/12** aciertos con el prompt del spike y
+**0/4** con el prompt de producción (5 herramientas). El modelo no devuelve
+`tool_calls`: responde en prosa pidiendo aclaraciones. Latencia 13–48 s por
+elección (unos 45 s con las 5 herramientas, porque el prompt crece). Criterio
+de la sección Evaluación incumplido → no-go del tool-calling nativo.
+
+**Decisión del usuario:** "reglas + LLM" (opción 3 de *Approaches
+considered*). El usuario aprobó el enfoque; esta adenda lo baja a diseño.
+
+**Diseño.**
+- `interpretar_pregunta(texto, zonas, ahora)` → `(herramienta, argumentos)`
+  o `None`. Determinista, sin LLM, sin red. Reglas sobre texto sin tildes:
+  1. *Zona*: el nombre de una zona conocida (lista de la BD) aparece en el texto.
+  2. *Tiempo*: "última hora", "media hora", "hace N minutos/horas",
+     "últimos N minutos/horas", "hoy" (desde medianoche); N en cifras o en
+     palabras (un..doce). Se traduce a `minutos_atras`.
+  3. *Herramienta*, por prioridad: turno(s)/guardia → `listar_historial_turnos`;
+     foto/video/imagen/evidencia → `listar_evidencias`; "por zona"/"cada
+     zona"/"qué zona"/"dónde hubo más" → `contar_incidencias_por_zona`;
+     cuánt*/cuenta/total/"por tipo"/desglose → `contar_incidencias_por_tipo`;
+     cualquier otra mención del dominio (incidencia, alerta, evento, pasó,
+     ocurrió, hubo, sabotaje, pánico, amenaza, novedad…) →
+     `listar_incidencias`; sin ninguna → `None`.
+- `responder` usa las reglas para elegir la función; el LLM **solo narra**:
+  recibe la pregunta y los datos ya obtenidos (filas compactadas, con el
+  total calculado en código) y redacta 1–3 frases. Un modelo que redacta no
+  necesita seguir el protocolo de funciones, que es justo donde falló.
+- Sin función reconocida → mensaje fijo con un ejemplo de pregunta; sin
+  filas → mensaje fijo (sin llamar al LLM). Si el LLM no está disponible,
+  la tarea avisa como antes (`AsistenteNoDisponible`).
+- La lista blanca de lectura, la compuerta `es_pregunta` y el control de
+  captura **no cambian**.
+- Se retira el tool-calling nativo (`HERRAMIENTAS` como esquema Ollama,
+  `elegir_herramienta`): código muerto que prometería lo que no cumple.
+
+**Evaluación (honesta, sin sobreajuste).** El dataset de 44 preguntas pasa a
+ser de **desarrollo** (se miró al escribir las reglas). El conjunto de
+**prueba** (`preguntas_asistente_prueba.json`, 33 preguntas, incluidas 4
+fuera de dominio que deben dar `None`) se escribió y congeló en git *antes*
+de implementar. Se reportan ambos por separado; la cifra de la tesis es la de
+prueba. Limitación declarada: ambos conjuntos los redactó el mismo autor.
+Además se mide la **fidelidad numérica** de la narración (todo número que el
+LLM escribe debe existir en los datos o en la pregunta) y su latencia, sobre
+casos con datos fijos.
+
+**Costo si esta decisión resulta mala:** las reglas no cubren fraseos
+inesperados (se ve en la cifra de prueba); el camino de salida es ampliar
+reglas o subir de modelo para volver al tool-calling.
