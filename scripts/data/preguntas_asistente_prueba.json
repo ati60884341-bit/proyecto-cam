@@ -20,7 +20,8 @@
     "herramienta": "listar_incidencias",
     "argumentos": {
       "zona": "Pasillo",
-      "minutos_atras": 20
+      "minutos_atras": 20,
+      "tipo": "Panico"
     }
   },
   {
@@ -57,7 +58,8 @@
     "herramienta": "listar_incidencias",
     "argumentos": {
       "zona": "Estacionamiento",
-      "minutos_atras": 60
+      "minutos_atras": 60,
+      "tipo": "Sabotaje"
     }
   },
   {
@@ -120,7 +122,8 @@
     "pregunta": "total de pánicos en la última hora",
     "herramienta": "contar_incidencias_por_tipo",
     "argumentos": {
-      "minutos_atras": 60
+      "minutos_atras": 60,
+      "tipo": "Panico"
     }
   },
   {
@@ -134,14 +137,16 @@
     "pregunta": "cuántas amenazas hubo en las últimas 3 horas",
     "herramienta": "contar_incidencias_por_tipo",
     "argumentos": {
-      "minutos_atras": 180
+      "minutos_atras": 180,
+      "tipo": "Amenaza"
     }
   },
   {
     "pregunta": "dame el conteo de sabotajes del ingreso",
     "herramienta": "contar_incidencias_por_tipo",
     "argumentos": {
-      "zona": "Ingreso"
+      "zona": "Ingreso",
+      "tipo": "Sabotaje"
     }
   },
   {
@@ -172,7 +177,8 @@
     "pregunta": "¿cuál zona tuvo más sabotajes hace 30 minutos?",
     "herramienta": "contar_incidencias_por_zona",
     "argumentos": {
-      "minutos_atras": 30
+      "minutos_atras": 30,
+      "tipo": "Sabotaje"
     }
   },
   {

@@ -17,11 +17,14 @@ def crear(id_zona, tipo, descripcion, id_camara=None, id_turno=None, severidad="
     )
 
 
-def _filtros(zona, desde, hasta):
+def _filtros(zona, desde, hasta, tipo=None):
     condiciones, params = [], []
     if zona is not None:
         condiciones.append("z.Nombre = ?")
         params.append(zona)
+    if tipo is not None:
+        condiciones.append("i.Tipo = ?")
+        params.append(tipo)
     if desde is not None:
         condiciones.append("i.FechaHora >= ?")
         params.append(desde)
@@ -32,8 +35,8 @@ def _filtros(zona, desde, hasta):
     return where, params
 
 
-def listar(limite=200, zona=None, desde=None, hasta=None):
-    where, params = _filtros(zona, desde, hasta)
+def listar(limite=200, zona=None, desde=None, hasta=None, tipo=None):
+    where, params = _filtros(zona, desde, hasta, tipo)
     return query(
         "SELECT TOP (?) i.IdIncidencia, z.Nombre AS Zona, i.Tipo, i.Severidad, i.Descripcion, "
         "i.FechaHora, i.Atendida "
@@ -50,8 +53,8 @@ def atender(id_incidencia):
     )
 
 
-def conteo_por_tipo(zona=None, desde=None, hasta=None):
-    where, params = _filtros(zona, desde, hasta)
+def conteo_por_tipo(zona=None, desde=None, hasta=None, tipo=None):
+    where, params = _filtros(zona, desde, hasta, tipo)
     return query(
         "SELECT i.Tipo, COUNT(*) AS Total FROM cam.Incidencias i "
         "JOIN cam.Zonas z ON z.IdZona = i.IdZona"
@@ -60,8 +63,8 @@ def conteo_por_tipo(zona=None, desde=None, hasta=None):
     )
 
 
-def conteo_por_zona(desde=None, hasta=None):
-    where, params = _filtros(None, desde, hasta)
+def conteo_por_zona(desde=None, hasta=None, tipo=None):
+    where, params = _filtros(None, desde, hasta, tipo)
     return query(
         "SELECT z.Nombre AS Zona, COUNT(*) AS Total FROM cam.Incidencias i "
         "JOIN cam.Zonas z ON z.IdZona = i.IdZona"

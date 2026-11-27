@@ -112,3 +112,43 @@ def test_listar_historial_sin_filtros_no_agrega_where(capturar):
     sql, params = llamadas[0]
     assert params == ()
     assert "WHERE" not in sql
+
+
+# ---- filtro por tipo (revision final: "¿hubo panico hoy?" ignoraba el tipo) ----
+
+def test_incidencia_listar_con_tipo_filtra_en_sql_y_no_solo_en_el_narrador(capturar):
+    llamadas = capturar(incidencia_model)
+
+    incidencia_model.listar(zona="Patio", tipo="Panico", desde=DESDE)
+
+    sql, params = llamadas[0]
+    assert "i.Tipo = ?" in sql
+    assert params == (200, "Patio", "Panico", DESDE)
+
+
+def test_incidencia_listar_sin_tipo_no_filtra_por_tipo(capturar):
+    llamadas = capturar(incidencia_model)
+
+    incidencia_model.listar(zona="Patio")
+
+    assert "i.Tipo = ?" not in llamadas[0][0]
+
+
+def test_conteo_por_tipo_acepta_tipo(capturar):
+    llamadas = capturar(incidencia_model)
+
+    incidencia_model.conteo_por_tipo(zona="Patio", tipo="Sabotaje", hasta=HASTA)
+
+    sql, params = llamadas[0]
+    assert "i.Tipo = ?" in sql and "GROUP BY i.Tipo" in sql
+    assert params == ("Patio", "Sabotaje", HASTA)
+
+
+def test_conteo_por_zona_acepta_tipo(capturar):
+    llamadas = capturar(incidencia_model)
+
+    incidencia_model.conteo_por_zona(desde=DESDE, tipo="Amenaza")
+
+    sql, params = llamadas[0]
+    assert "i.Tipo = ?" in sql
+    assert params == ("Amenaza", DESDE)

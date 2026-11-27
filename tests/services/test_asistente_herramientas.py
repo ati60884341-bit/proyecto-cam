@@ -36,7 +36,7 @@ def test_ejecutar_listar_incidencias_traduce_minutos_atras_a_desde(modelos):
     h.ejecutar_herramienta("listar_incidencias", {"zona": "Patio", "minutos_atras": 60}, AHORA)
 
     assert llamadas == [("incidencias", {
-        "limite": h.LIMITE_FILAS_HERRAMIENTA, "zona": "Patio",
+        "limite": h.LIMITE_FILAS_HERRAMIENTA, "zona": "Patio", "tipo": None,
         "desde": AHORA - timedelta(minutes=60), "hasta": None,
     })]
 
@@ -82,7 +82,7 @@ def test_cada_herramienta_llama_al_modelo_de_lectura_correcto(modelos):
     h.ejecutar_herramienta("listar_historial_turnos", {"minutos_atras": 600}, AHORA)
 
     assert [nombre for nombre, _ in llamadas] == ["evidencias", "conteo_tipo", "conteo_zona", "historial"]
-    assert llamadas[2][1] == {"desde": AHORA - timedelta(minutes=30), "hasta": None}
+    assert llamadas[2][1] == {"tipo": None, "desde": AHORA - timedelta(minutes=30), "hasta": None}
 
 
 def test_la_lista_blanca_son_solo_las_cinco_herramientas_de_lectura():
@@ -136,7 +136,7 @@ def test_argumentos_en_blanco_del_modelo_se_tratan_como_ausentes(modelos):
     h.ejecutar_herramienta("listar_incidencias", {"zona": "", "minutos_atras": 0, "limite": 0}, AHORA)
 
     assert llamadas == [("incidencias", {
-        "limite": h.LIMITE_FILAS_HERRAMIENTA, "zona": None, "desde": None, "hasta": None})]
+        "limite": h.LIMITE_FILAS_HERRAMIENTA, "zona": None, "tipo": None, "desde": None, "hasta": None})]
 
 
 def test_minutos_atras_como_texto_numerico_se_acepta(modelos):
@@ -163,3 +163,35 @@ def test_tiene_verbo_de_captura_reconoce_ordenes_de_capturar(texto):
 @pytest.mark.parametrize("texto", ["hay evidencias en el patio", "quiero ver las evidencias del patio", "evidencias de hoy"])
 def test_tiene_verbo_de_captura_no_confunde_consultas(texto):
     assert not h.tiene_verbo_de_captura(texto)
+
+
+@pytest.mark.parametrize("herramienta, indice, esperado", [
+    ("listar_incidencias", 0, "Panico"),
+    ("contar_incidencias_por_tipo", 2, "Panico"),
+    ("contar_incidencias_por_zona", 3, "Panico"),
+])
+def test_tipo_se_pasa_a_las_herramientas_de_incidencias(modelos, herramienta, indice, esperado):
+    llamadas = modelos()
+
+    h.ejecutar_herramienta(herramienta, {"tipo": "panico"}, AHORA)  # sin tilde ni mayuscula: se normaliza
+
+    assert llamadas[0][1]["tipo"] == esperado
+
+
+def test_tipo_desconocido_lanza_ValueError(modelos):
+    modelos()
+
+    with pytest.raises(ValueError):
+        h.ejecutar_herramienta("listar_incidencias", {"tipo": "x'; DROP TABLE cam.Incidencias;--"}, AHORA)
+
+
+def test_los_tipos_validos_son_los_del_check_de_la_bd():
+    assert h.TIPOS_INCIDENCIA == {"Sabotaje", "Panico", "Fatiga", "Manual", "ComandoVoz", "Amenaza"}
+
+
+def test_evidencias_e_historial_ignoran_tipo(modelos):
+    llamadas = modelos()
+
+    h.ejecutar_herramienta("listar_evidencias", {"tipo": "Panico"}, AHORA)
+
+    assert "tipo" not in llamadas[0][1]

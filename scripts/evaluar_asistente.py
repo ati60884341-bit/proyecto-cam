@@ -29,7 +29,7 @@ from app.services.asistente_service import (  # noqa: E402
 DESARROLLO = RAIZ_PROYECTO / "scripts" / "data" / "preguntas_asistente.json"
 PRUEBA = RAIZ_PROYECTO / "scripts" / "data" / "preguntas_asistente_prueba.json"
 REPORTE = RAIZ_PROYECTO / "docs" / "resultados" / "evaluacion_asistente.md"
-ARGUMENTOS_EVALUADOS = ("zona", "minutos_atras")
+ARGUMENTOS_EVALUADOS = ("zona", "tipo", "minutos_atras")
 ZONAS_EVALUACION = ["Ingreso", "Patio", "Estacionamiento", "Pasillo"]
 AHORA_EVALUACION = datetime(2026, 11, 27, 12, 0)
 

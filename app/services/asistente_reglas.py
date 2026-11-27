@@ -3,7 +3,12 @@ lectura corresponde a una pregunta y con que argumentos.
 
 Nace del spike: el modelo local no sabia elegir funciones (0/12), asi que
 esa decision se hace aqui, de forma determinista y evaluable. El LLM solo
-redacta la respuesta con los datos ya obtenidos."""
+redacta la respuesta con los datos ya obtenidos.
+
+Politica central (revision final): si una parte de la pregunta no se sabe
+traducir a un filtro (un tiempo raro, dos zonas, dos intenciones...), se
+devuelve None. Ignorarla en silencio devolveria MAS datos de los pedidos
+presentados como si respondieran la pregunta."""
 import re
 from datetime import datetime
 
@@ -11,55 +16,123 @@ from app.services.asistente_herramientas import sin_tildes
 
 MINUTOS_MAXIMOS = 525600  # un anio: mas que eso es casi seguro un error de transcripcion
 
-_NUMEROS = {"un": 1, "uno": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6,
-            "siete": 7, "ocho": 8, "nueve": 9, "diez": 10, "once": 11, "doce": 12}
-_UNIDADES = {"minuto": 1, "hora": 60, "dia": 1440}
+_BASE = {
+    "un": 1, "uno": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7,
+    "ocho": 8, "nueve": 9, "diez": 10, "once": 11, "doce": 12, "trece": 13, "catorce": 14, "quince": 15,
+    "dieciseis": 16, "diecisiete": 17, "dieciocho": 18, "diecinueve": 19, "veinte": 20, "veintiun": 21,
+    "veintiuno": 21, "veintiuna": 21, "veintidos": 22, "veintitres": 23, "veinticuatro": 24,
+    "veinticinco": 25, "veintiseis": 26, "veintisiete": 27, "veintiocho": 28, "veintinueve": 29,
+    "treinta": 30, "cuarenta": 40, "cincuenta": 50, "sesenta": 60, "setenta": 70, "ochenta": 80, "noventa": 90,
+}
+_DECENAS = "treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa"
+_UNIDADES = "un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve"
+_TODAS = "|".join(sorted(_BASE, key=len, reverse=True))
+_NUMERO = rf"\d+|(?:{_DECENAS})(?: y (?:{_UNIDADES}))?|{_TODAS}"
+_MINUTOS_POR_UNIDAD = {"m": 1, "h": 60, "d": 1440}
 
-_CANTIDAD_UNIDAD = re.compile(
-    r"\b(\d+|" + "|".join(_NUMEROS) + r")\s+(minutos?|horas?|dias?)\b")
+_DURACION = re.compile(rf"\b({_NUMERO})\s*(minutos?|mins?|horas?|hrs?|h|dias?)\b")
+_HACE_N_DIAS = re.compile(rf"\bhace\s+({_NUMERO})\s*dias?\b")
+_Y_MEDIA = re.compile(r"\s*y media\b")
+_CUANTIFICADOR = re.compile(r"\b(mas de|menos de|casi|aproximadamente|unos|unas|alrededor de|mas o menos)\b")
 _MEDIA_HORA = re.compile(r"\bmedia hora\b")
-_ULTIMA_HORA = re.compile(r"\bultim[oa] hora\b")
-_ULTIMO_DIA = re.compile(r"\bultimo dia\b")
+_ULTIMO = re.compile(r"\bultim[oa] (minuto|hora|dia)\b")
 _HOY = re.compile(r"\bhoy\b")
 _TIEMPO_NO_SOPORTADO = re.compile(
-    r"\b(ayer|anteayer|anoche|semanas?|mes|meses|manana|madrugada)\b")
+    r"\b(ayer|anteayer|anoche|semanas?|mes|meses|manana|madrugada|tardes?|noches?|rato|poco|recien|"
+    r"anos?|segundos?|segs?|lunes|martes|miercoles|jueves|viernes|sabado|domingo|enero|febrero|marzo|"
+    r"abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\b"
+    r"|\bultim[oa]s (minutos|horas|dias)\b"
+    r"|\b(a las|a la|entre las|desde las|desde la|hasta las|antes de las|despues de las) "
+    r"(\d+|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\b"
+    r"|\b\d{1,2}(:\d{2})?\s*(am|pm)\b")
+
+_NOMBRES_DE_TIPO = {"Sabotaje": r"sabotajes?", "Panico": r"panicos?", "Amenaza": r"amenazas?", "Fatiga": r"fatigas?"}
+_SINONIMOS_DE_ZONA = {
+    "ingreso": ("entrada", "acceso", "puerta principal"),
+    "estacionamiento": ("parqueo", "parqueadero", "cochera"),
+    "pasillo": ("corredor",),
+}
+_ZONA_DESCONOCIDA = re.compile(r"\bzonas?\s+(norte|sur|este|oeste|centro|central|alta|baja|\d+)\b")
 
 _HISTORIAL = re.compile(r"\b(turnos?|guardias?)\b")
+_CONFLICTO_CON_TURNO = re.compile(
+    r"\b(incidenc\w*|alertas?|eventos?|sabotajes?|panicos?|amenazas?|pasa|paso|ocurri\w*|sucedi\w*|sucede|"
+    r"novedad(es)?|resumen)\b")
 _EVIDENCIAS = re.compile(r"\b(fotos?|fotografias?|videos?|imagenes|imagen|evidencias?)\b")
-_POR_ZONA = re.compile(r"\b(zonas?|donde)\b")
+_ENTIDAD_INCIDENCIA = re.compile(r"\b(incidencias?|incidentes?|alertas?|eventos?)\b")
+_RANKING_DE_ZONAS = re.compile(r"\b(por zonas?|cada zona|que zona|cual zona|zonas)\b")
+_POR_ZONA = re.compile(r"\bzonas?\b|\bdonde\b.*\bmas\b|\bmas\b.*\bdonde\b")
 _CONTEO = re.compile(
     r"\b(cuant[oa]s?|cuenta|conteo|desglose)\b|\btotal de\b|\bpor tipo\b|\bcada tipo\b")
 _DOMINIO = re.compile(
     r"\b(incidencias?|incidentes?|alertas?|eventos?|alarmas?|pasa|paso|ocurri\w*|sucedi\w*|sucede|"
-    r"hubo|sabotajes?|panicos?|amenazas?|novedad(es)?|algo raro|registr\w*)\b")
+    r"hubo|sabotajes?|panicos?|amenazas?|fatigas?|novedad(es)?|algo raro|registr\w*)\b")
+
+_SIN_ZONA = frozenset({"listar_historial_turnos", "contar_incidencias_por_zona"})
+_SOLO_INCIDENCIAS = frozenset({"listar_incidencias", "contar_incidencias_por_tipo", "contar_incidencias_por_zona"})
+
+
+def _valor(numero):
+    return int(numero) if numero.isdigit() else sum(_BASE[parte] for parte in numero.split(" y "))
 
 
 def _minutos_atras(plano, ahora):
     """Devuelve (minutos | None, soportado). 'soportado' es False cuando la
-    pregunta pide un tiempo que no se sabe traducir: ignorarlo devolveria
-    todo el historial como si respondiera a la pregunta."""
-    if _TIEMPO_NO_SOPORTADO.search(plano):
+    pregunta pide un tiempo que no se sabe traducir bien."""
+    if _TIEMPO_NO_SOPORTADO.search(plano) or _HACE_N_DIAS.search(plano):
         return None, False
-    explicito = _CANTIDAD_UNIDAD.search(plano)
-    if explicito:
-        cantidad = explicito.group(1)
-        cantidad = int(cantidad) if cantidad.isdigit() else _NUMEROS[cantidad]
-        minutos = cantidad * _UNIDADES[explicito.group(2).rstrip("s")]
+    duraciones = list(_DURACION.finditer(plano))
+    if duraciones or _MEDIA_HORA.search(plano):
+        if _CUANTIFICADOR.search(plano):
+            return None, False  # "hace mas de una hora" pide lo contrario de "la ultima hora"
+        minutos = sum(_valor(d.group(1)) * _MINUTOS_POR_UNIDAD[d.group(2)[0]] for d in duraciones)
+        if duraciones and duraciones[-1].group(2)[0] == "h" and _Y_MEDIA.match(plano, duraciones[-1].end()):
+            minutos += 30
+        if not duraciones:
+            minutos = 30
         return (minutos, True) if 0 < minutos <= MINUTOS_MAXIMOS else (None, False)
-    if _MEDIA_HORA.search(plano):
-        return 30, True
-    if _ULTIMA_HORA.search(plano):
-        return 60, True
-    if _ULTIMO_DIA.search(plano):
-        return 1440, True
+    ultimo = _ULTIMO.search(plano)
+    if ultimo:
+        return {"minuto": 1, "hora": 60, "dia": 1440}[ultimo.group(1)], True
     if _HOY.search(plano):
         medianoche = ahora.replace(hour=0, minute=0, second=0, microsecond=0)
         return max(1, int((ahora - medianoche).total_seconds() // 60)), True
     return None, True
 
 
+def _patron_de_zona(zona):
+    plano = sin_tildes(zona.lower())
+    variantes = [plano, *_SINONIMOS_DE_ZONA.get(plano, ())]
+    return r"\b(?:" + "|".join(re.escape(v) + r"(?:e?s)?" for v in variantes) + r")\b"
+
+
 def _zonas_mencionadas(plano, zonas):
-    return [z for z in zonas if re.search(r"\b" + re.escape(sin_tildes(z.lower())) + r"\b", plano)]
+    return [z for z in zonas if re.search(_patron_de_zona(z), plano)]
+
+
+def _tipos_mencionados(plano):
+    return [tipo for tipo, patron in _NOMBRES_DE_TIPO.items() if re.search(rf"\b{patron}\b", plano)]
+
+
+def _herramienta(plano, zona):
+    """Herramienta segun la intencion, o None si hay ambiguedad o no hay dominio."""
+    if _HISTORIAL.search(plano):
+        # turnos por zona no existe; "que paso en el turno" son incidencias, no el historial
+        if zona or _CONFLICTO_CON_TURNO.search(plano) or _RANKING_DE_ZONAS.search(plano):
+            return None
+        return "listar_historial_turnos"
+    if _EVIDENCIAS.search(plano):
+        # no hay conteo de evidencias por zona, y "incidencias y fotos" son dos preguntas
+        if _RANKING_DE_ZONAS.search(plano) or _ENTIDAD_INCIDENCIA.search(plano):
+            return None
+        return "listar_evidencias"
+    if zona is None and _POR_ZONA.search(plano):
+        return "contar_incidencias_por_zona"
+    if _CONTEO.search(plano):
+        return "contar_incidencias_por_tipo"
+    if _DOMINIO.search(plano):
+        return "listar_incidencias"
+    return None
 
 
 def interpretar_pregunta(texto, zonas, ahora=None):
@@ -74,24 +147,25 @@ def interpretar_pregunta(texto, zonas, ahora=None):
     mencionadas = _zonas_mencionadas(plano, zonas)
     if not soportado or len(mencionadas) > 1:
         return None
+    if not mencionadas and _ZONA_DESCONOCIDA.search(plano):
+        return None
     zona = mencionadas[0] if mencionadas else None
 
-    if _HISTORIAL.search(plano):
-        herramienta = "listar_historial_turnos"
-    elif _EVIDENCIAS.search(plano):
-        herramienta = "listar_evidencias"
-    elif zona is None and _POR_ZONA.search(plano):
-        herramienta = "contar_incidencias_por_zona"
-    elif _CONTEO.search(plano):
-        herramienta = "contar_incidencias_por_tipo"
-    elif _DOMINIO.search(plano):
-        herramienta = "listar_incidencias"
-    else:
+    herramienta = _herramienta(plano, zona)
+    if herramienta is None:
         return None
 
+    tipos = _tipos_mencionados(plano)
+    if tipos and herramienta not in _SOLO_INCIDENCIAS:
+        return None  # las evidencias y los turnos no se filtran por tipo de incidencia
+    if len(tipos) > 1 and herramienta != "contar_incidencias_por_tipo":
+        return None  # el conteo por tipo ya muestra todos los tipos; un listado no admite dos
+
     argumentos = {}
-    if zona and herramienta not in ("listar_historial_turnos", "contar_incidencias_por_zona"):
+    if zona and herramienta not in _SIN_ZONA:
         argumentos["zona"] = zona
+    if len(tipos) == 1:
+        argumentos["tipo"] = tipos[0]
     if minutos:
         argumentos["minutos_atras"] = minutos
     return herramienta, argumentos

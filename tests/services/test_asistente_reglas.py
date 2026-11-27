@@ -93,8 +93,6 @@ def test_sin_lista_de_zonas_no_hay_filtro_de_zona():
 
 @pytest.mark.parametrize("texto, herramienta", [
     ("¿cuántas fotos hay del ingreso?", "listar_evidencias"),          # evidencias gana a "cuántas"
-    ("¿quién estuvo de turno en el patio?", "listar_historial_turnos"),  # turno gana a todo
-    ("¿cuántas evidencias hubo por zona?", "listar_evidencias"),
     ("¿cuántos sabotajes hubo en total?", "contar_incidencias_por_tipo"),
     ("total de pánicos en la última hora", "contar_incidencias_por_tipo"),
     ("dame el conteo de sabotajes del ingreso", "contar_incidencias_por_tipo"),
@@ -108,12 +106,6 @@ def test_sin_lista_de_zonas_no_hay_filtro_de_zona():
 ])
 def test_prioridad_entre_herramientas(texto, herramienta):
     assert _p(texto)[0] == herramienta
-
-
-def test_herramientas_sin_zona_no_reciben_zona():
-    """listar_historial_turnos y contar_incidencias_por_zona no filtran por
-    zona: pasarla seria una promesa falsa."""
-    assert _p("¿quién estuvo de turno en el patio?") == ("listar_historial_turnos", {})
 
 
 @pytest.mark.parametrize("texto", [

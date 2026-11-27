@@ -13,6 +13,9 @@ NOMBRES_HERRAMIENTAS = frozenset({
     "contar_incidencias_por_zona", "listar_historial_turnos",
 })
 
+# Los del CHECK de cam.Incidencias.Tipo (db/01_schema.sql).
+TIPOS_INCIDENCIA = frozenset({"Sabotaje", "Panico", "Fatiga", "Manual", "ComandoVoz", "Amenaza"})
+
 
 def _entero_positivo(argumentos, clave):
     """Un modelo chico manda "" / 0 para decir "sin filtro": eso es ausente,
@@ -36,6 +39,18 @@ def _texto_opcional(argumentos, clave):
     return valor.strip() or None
 
 
+def _tipo_opcional(argumentos):
+    """Normaliza el tipo contra los del CHECK de la BD (sin tildes ni
+    mayusculas); cualquier otro valor es un error, nunca llega al SQL."""
+    texto = _texto_opcional(argumentos, "tipo")
+    if texto is None:
+        return None
+    for tipo in TIPOS_INCIDENCIA:
+        if sin_tildes(tipo.lower()) == sin_tildes(texto.lower()):
+            return tipo
+    raise ValueError(f"tipo de incidencia desconocido: {texto!r}")
+
+
 def ejecutar_herramienta(nombre, argumentos, ahora):
     """Lista blanca de lectura: cualquier otro nombre (atender, eliminar...)
     nunca se ejecuta, venga de donde venga."""
@@ -43,17 +58,18 @@ def ejecutar_herramienta(nombre, argumentos, ahora):
     minutos = _entero_positivo(argumentos, "minutos_atras")
     desde = ahora - timedelta(minutes=minutos) if minutos else None
     zona = _texto_opcional(argumentos, "zona")
+    tipo = _tipo_opcional(argumentos)
     limite = _entero_positivo(argumentos, "limite") or LIMITE_FILAS_HERRAMIENTA
     limite = min(limite, LIMITE_FILAS_HERRAMIENTA)
 
     if nombre == "listar_incidencias":
-        filas = incidencia_model.listar(limite=limite, zona=zona, desde=desde, hasta=None)
+        filas = incidencia_model.listar(limite=limite, zona=zona, tipo=tipo, desde=desde, hasta=None)
     elif nombre == "listar_evidencias":
         filas = evidencia_model.listar(limite=limite, zona=zona, desde=desde, hasta=None)
     elif nombre == "contar_incidencias_por_tipo":
-        filas = incidencia_model.conteo_por_tipo(zona=zona, desde=desde, hasta=None)
+        filas = incidencia_model.conteo_por_tipo(zona=zona, tipo=tipo, desde=desde, hasta=None)
     elif nombre == "contar_incidencias_por_zona":
-        filas = incidencia_model.conteo_por_zona(desde=desde, hasta=None)
+        filas = incidencia_model.conteo_por_zona(tipo=tipo, desde=desde, hasta=None)
     elif nombre == "listar_historial_turnos":
         filas = turno_model.listar_historial(desde=desde, hasta=None)
     else:
