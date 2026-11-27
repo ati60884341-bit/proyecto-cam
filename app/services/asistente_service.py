@@ -1,4 +1,3 @@
-import json
 from datetime import datetime
 
 import requests
@@ -6,11 +5,28 @@ from PyQt6.QtCore import QThread, pyqtSignal
 
 from app.config import OLLAMA_MODELO, OLLAMA_TIMEOUT_SEG, OLLAMA_URL
 from app.models import incidencia_model, zona_model
-from app.services.asistente_herramientas import HERRAMIENTAS, ejecutar_herramienta, filas_a_json
+from app.services.asistente_herramientas import ejecutar_herramienta, filas_a_json
+from app.services.asistente_reglas import interpretar_pregunta
 
 MENSAJE_NO_PUDE_RESPONDER = "No pude responder esa pregunta."
 MENSAJE_SIN_REGISTROS = "No encontré registros para esa consulta."
 MENSAJE_SIN_INCIDENCIAS_TURNO = "Sin incidencias en el turno."
+MENSAJE_NO_ENTENDI = (
+    "No entendí la pregunta. Intenta, por ejemplo: «¿qué pasó en el patio en la última hora?» "
+    "o «¿cuántas incidencias hubo por zona?»."
+)
+
+# Medido: en CPU cada token de prompt cuesta ~45 ms, asi que el LLM recibe un
+# resumen acotado de los datos, no todas las filas ni los campos pesados.
+LIMITE_FILAS_NARRACION = 10
+_CAMPOS_PESADOS = {"RutaArchivo", "HashSHA256"}
+_LARGO_MAXIMO_TEXTO = 100
+
+_SISTEMA_NARRADOR = (
+    "Eres el asistente de un sistema de videovigilancia (CAM). Responde en espanol, en 1 a 3 frases "
+    "cortas que se puedan leer en voz alta, usando SOLO los datos entregados. Si hay conteos, di los "
+    "numeros exactos. No inventes ni agregues datos que no estan en la informacion."
+)
 
 
 class AsistenteNoDisponible(Exception):
@@ -23,10 +39,8 @@ class OllamaCliente:
         self.modelo = modelo
         self.timeout = timeout
 
-    def chat(self, mensajes, herramientas=None):
+    def chat(self, mensajes):
         cuerpo = {"model": self.modelo, "messages": mensajes, "stream": False, "options": {"temperature": 0}}
-        if herramientas:
-            cuerpo["tools"] = herramientas
         try:
             respuesta = requests.post(f"{self.url}/api/chat", json=cuerpo, timeout=self.timeout)
             respuesta.raise_for_status()
@@ -42,46 +56,54 @@ def _nombres_de_zonas():
         return []
 
 
-def _mensajes_iniciales(texto, ahora):
-    zonas = ", ".join(_nombres_de_zonas())
-    sistema = (
-        "Eres el asistente de un sistema de videovigilancia (CAM). Para cualquier dato del sistema "
-        "(incidencias, evidencias, turnos) usa SIEMPRE una herramienta; nunca inventes datos. "
-        f"Hora actual: {ahora:%Y-%m-%d %H:%M}. Zonas disponibles: {zonas or 'desconocidas'}. "
-        "Expresa los tiempos relativos (\"ultima hora\", \"hace 30 minutos\") en minutos_atras."
-    )
-    return [{"role": "system", "content": sistema}, {"role": "user", "content": texto}]
+def _valor_compacto(valor):
+    if isinstance(valor, datetime):
+        return f"{valor:%d/%m %H:%M}"
+    if isinstance(valor, str) and len(valor) > _LARGO_MAXIMO_TEXTO:
+        return valor[:_LARGO_MAXIMO_TEXTO] + "..."
+    return valor
 
 
-def _argumentos_como_dict(argumentos):
-    if isinstance(argumentos, str):
-        try:
-            argumentos = json.loads(argumentos)
-        except ValueError:
-            return {}
-    return argumentos if isinstance(argumentos, dict) else {}
+def _compactar(filas):
+    """Quita ids y campos pesados (ruta, hash), acorta fechas y textos y
+    limita la cantidad de filas: lo justo para que el LLM redacte."""
+    return [
+        {k: _valor_compacto(v) for k, v in fila.items()
+         if k not in _CAMPOS_PESADOS and not (k.startswith("Id") and k[2:3].isupper())}
+        for fila in filas[:LIMITE_FILAS_NARRACION]
+    ]
 
 
-def _pedir_herramienta(texto, cliente, ahora):
-    mensajes = _mensajes_iniciales(texto, ahora)
-    mensaje = cliente.chat(mensajes, HERRAMIENTAS)
-    llamadas = mensaje.get("tool_calls") or []
-    if not llamadas:
-        return mensajes, mensaje, None
-    funcion = llamadas[0]["function"]
-    return mensajes, mensaje, (funcion["name"], _argumentos_como_dict(funcion.get("arguments")))
+def _encabezado_de_total(total):
+    texto = f"Encontré {total} {'registro' if total == 1 else 'registros'}."
+    if total > LIMITE_FILAS_NARRACION:
+        texto += f" Se muestran los {LIMITE_FILAS_NARRACION} más recientes."
+    return texto
 
 
-def elegir_herramienta(texto, cliente, ahora):
-    return _pedir_herramienta(texto, cliente, ahora)[2]
+def _contenido(mensaje):
+    return (mensaje.get("content") or "").strip() or MENSAJE_NO_PUDE_RESPONDER
+
+
+def mensajes_de_narracion(texto, filas):
+    return [
+        {"role": "system", "content": _SISTEMA_NARRADOR},
+        {"role": "user", "content": (
+            f"Pregunta: {texto}\n{_encabezado_de_total(len(filas))}\nDatos: {filas_a_json(_compactar(filas))}")},
+    ]
+
+
+def narrar(texto, filas, cliente):
+    """El LLM redacta la respuesta con datos ya obtenidos (no elige nada)."""
+    return _contenido(cliente.chat(mensajes_de_narracion(texto, filas)))
 
 
 def responder(texto, cliente=None, ahora=None):
-    cliente = cliente or OllamaCliente()
+    """Las reglas deciden QUE consultar; el LLM solo redacta con los datos."""
     ahora = ahora or datetime.now()
-    mensajes, mensaje, eleccion = _pedir_herramienta(texto, cliente, ahora)
+    eleccion = interpretar_pregunta(texto, _nombres_de_zonas(), ahora)
     if eleccion is None:
-        return (mensaje.get("content") or "").strip() or MENSAJE_NO_PUDE_RESPONDER
+        return MENSAJE_NO_ENTENDI
 
     nombre, argumentos = eleccion
     try:
@@ -91,12 +113,11 @@ def responder(texto, cliente=None, ahora=None):
     if not filas:
         return MENSAJE_SIN_REGISTROS
 
-    mensajes = mensajes + [mensaje, {"role": "tool", "content": filas_a_json(filas)}]
-    return (cliente.chat(mensajes).get("content") or "").strip() or MENSAJE_NO_PUDE_RESPONDER
+    return narrar(texto, filas, cliente or OllamaCliente())
 
 
 def generar_resumen_turno(desde, hasta, cliente=None):
-    incidencias = incidencia_model.listar(limite=50, desde=desde, hasta=hasta)
+    incidencias = incidencia_model.listar(limite=LIMITE_FILAS_NARRACION, desde=desde, hasta=hasta)
     if not incidencias:
         return MENSAJE_SIN_INCIDENCIAS_TURNO
     conteo = incidencia_model.conteo_por_tipo(desde=desde, hasta=hasta)
@@ -106,9 +127,10 @@ def generar_resumen_turno(desde, hasta, cliente=None):
             "Eres el asistente de un sistema de videovigilancia. Redacta en espanol, en 2 o 3 frases "
             "habladas, un reporte de entrega de turno a partir de los datos. No inventes nada.")},
         {"role": "user", "content": (
-            f"Incidencias del turno: {filas_a_json(incidencias)}\nConteo por tipo: {filas_a_json(conteo)}")},
+            f"Incidencias más recientes del turno: {filas_a_json(_compactar(incidencias))}\n"
+            f"Conteo por tipo (total del turno): {filas_a_json(conteo)}")},
     ]
-    return (cliente.chat(mensajes).get("content") or "").strip() or MENSAJE_NO_PUDE_RESPONDER
+    return _contenido(cliente.chat(mensajes))
 
 
 class AsistenteThread(QThread):

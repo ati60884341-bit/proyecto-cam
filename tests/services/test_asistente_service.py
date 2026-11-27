@@ -5,7 +5,6 @@ import pytest
 import requests
 
 from app.services import asistente_service as svc
-from app.services.asistente_herramientas import HERRAMIENTAS
 
 AHORA = datetime(2026, 11, 27, 12, 0)
 
@@ -23,13 +22,13 @@ class ClienteFalso:
         self._mensajes = list(mensajes)
         self.llamadas = []
 
-    def chat(self, mensajes, herramientas=None):
-        self.llamadas.append((list(mensajes), herramientas))
+    def chat(self, mensajes):
+        self.llamadas.append(list(mensajes))
         return self._mensajes.pop(0)
 
 
-def _tool_call(nombre, argumentos):
-    return {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": nombre, "arguments": argumentos}}]}
+def _texto(contenido):
+    return {"role": "assistant", "content": contenido}
 
 
 # ---------------- OllamaCliente ----------------
@@ -50,7 +49,7 @@ class RespuestaFalsa:
         return self._cuerpo
 
 
-def test_ollama_cliente_manda_modelo_herramientas_y_stream_false(monkeypatch):
+def test_ollama_cliente_manda_modelo_stream_false_y_temperatura_cero_sin_tools(monkeypatch):
     enviados = {}
 
     def _post(url, json=None, timeout=None):
@@ -59,25 +58,15 @@ def test_ollama_cliente_manda_modelo_herramientas_y_stream_false(monkeypatch):
 
     monkeypatch.setattr(svc.requests, "post", _post)
 
-    mensaje = svc.OllamaCliente().chat([{"role": "user", "content": "hola"}], HERRAMIENTAS)
+    mensaje = svc.OllamaCliente().chat([{"role": "user", "content": "hola"}])
 
     assert mensaje["content"] == "hola"
     assert enviados["url"].endswith("/api/chat")
     assert enviados["json"]["model"] == svc.OLLAMA_MODELO
     assert enviados["json"]["stream"] is False
-    assert enviados["json"]["tools"] == HERRAMIENTAS
+    assert "tools" not in enviados["json"]
     assert enviados["json"]["options"]["temperature"] == 0
     assert enviados["timeout"] == svc.OLLAMA_TIMEOUT_SEG
-
-
-def test_ollama_cliente_sin_herramientas_no_manda_campo_tools(monkeypatch):
-    enviados = {}
-    monkeypatch.setattr(svc.requests, "post", lambda url, json=None, timeout=None: (
-        enviados.update(json=json), RespuestaFalsa(cuerpo={"message": {"content": "x"}}))[1])
-
-    svc.OllamaCliente().chat([{"role": "user", "content": "hola"}])
-
-    assert "tools" not in enviados["json"]
 
 
 def test_ollama_cliente_connection_error_lanza_AsistenteNoDisponible(monkeypatch):
@@ -112,78 +101,122 @@ def test_ollama_cliente_timeout_lanza_AsistenteNoDisponible(monkeypatch):
         svc.OllamaCliente().chat([])
 
 
-# ---------------- elegir_herramienta / responder ----------------
+# ---------------- responder (reglas + LLM que narra) ----------------
 
-def test_elegir_herramienta_devuelve_nombre_y_argumentos():
-    cliente = ClienteFalso(_tool_call("listar_incidencias", {"zona": "Patio", "minutos_atras": 60}))
-
-    assert svc.elegir_herramienta("¿qué pasó en el patio?", cliente, AHORA) == (
-        "listar_incidencias", {"zona": "Patio", "minutos_atras": 60})
-    mensajes, herramientas = cliente.llamadas[0]
-    assert herramientas == HERRAMIENTAS
-    assert "2026-11-27 12:00" in mensajes[0]["content"]
-    assert "Patio" in mensajes[0]["content"]
+FILA = {"IdIncidencia": 7, "Zona": "Patio", "Tipo": "Sabotaje", "Descripcion": "cable cortado",
+        "FechaHora": datetime(2026, 11, 27, 11, 20)}
 
 
-def test_elegir_herramienta_sin_tool_calls_devuelve_None():
-    cliente = ClienteFalso({"role": "assistant", "content": "Hola"})
+@pytest.fixture
+def herramienta(monkeypatch):
+    """Reemplaza la ejecucion de la herramienta por un registrador."""
+    llamadas = []
 
-    assert svc.elegir_herramienta("hola", cliente, AHORA) is None
+    def _instalar(filas):
+        monkeypatch.setattr(svc, "ejecutar_herramienta",
+                            lambda nombre, args, ahora: llamadas.append((nombre, args)) or filas)
+        return llamadas
+
+    return _instalar
 
 
-def test_responder_ejecuta_herramienta_y_hace_segunda_llamada_con_resultado(monkeypatch):
-    fila = {"Zona": "Patio", "Tipo": "Sabotaje", "FechaHora": datetime(2026, 11, 27, 11, 20)}
-    monkeypatch.setattr(svc, "ejecutar_herramienta", lambda nombre, args, ahora: [fila])
-    cliente = ClienteFalso(
-        _tool_call("listar_incidencias", {"zona": "Patio"}),
-        {"role": "assistant", "content": "  Hubo un sabotaje en Patio a las 11:20.  "},
-    )
+def test_responder_elige_la_herramienta_por_reglas_y_el_llm_solo_narra(herramienta):
+    llamadas = herramienta([FILA])
+    cliente = ClienteFalso(_texto("  Hubo un sabotaje en Patio a las 11:20.  "))
 
-    respuesta = svc.responder("¿qué pasó en el patio?", cliente, AHORA)
+    respuesta = svc.responder("¿qué pasó en el patio en la última hora?", cliente, AHORA)
 
     assert respuesta == "Hubo un sabotaje en Patio a las 11:20."
-    segunda_llamada, herramientas = cliente.llamadas[1]
-    assert herramientas is None
-    assert segunda_llamada[-1]["role"] == "tool"
-    assert json.loads(segunda_llamada[-1]["content"]) == [
-        {"Zona": "Patio", "Tipo": "Sabotaje", "FechaHora": "2026-11-27 11:20:00"}]
+    assert llamadas == [("listar_incidencias", {"zona": "Patio", "minutos_atras": 60})]
+    assert len(cliente.llamadas) == 1  # una sola llamada al LLM: narrar, no elegir
 
 
-def test_responder_sin_herramienta_devuelve_el_contenido_directo():
-    cliente = ClienteFalso({"role": "assistant", "content": "Soy el asistente de CAM."})
+def test_la_narracion_lleva_la_pregunta_el_total_y_los_datos_sin_campos_pesados(herramienta):
+    fila = dict(FILA, RutaArchivo="C:/evidencias/x.jpg", HashSHA256="ab" * 32)
+    herramienta([fila, fila])
+    cliente = ClienteFalso(_texto("ok"))
 
-    assert svc.responder("hola", cliente, AHORA) == "Soy el asistente de CAM."
-    assert len(cliente.llamadas) == 1
+    svc.responder("¿qué pasó en el patio?", cliente, AHORA)
 
-
-@pytest.mark.parametrize("llamada", [
-    _tool_call("atender", {"id": 1}),
-    _tool_call("listar_incidencias", {"minutos_atras": "una hora"}),
-])
-def test_responder_herramienta_inexistente_o_argumentos_malos_devuelve_mensaje_amable(llamada):
-    cliente = ClienteFalso(llamada)
-
-    respuesta = svc.responder("pregunta rara", cliente, AHORA)
-
-    assert respuesta == svc.MENSAJE_NO_PUDE_RESPONDER
-    assert len(cliente.llamadas) == 1
+    texto = " ".join(m["content"] for m in cliente.llamadas[0])
+    assert "¿qué pasó en el patio?" in texto
+    assert "2 registros" in texto
+    assert "Sabotaje" in texto and "cable cortado" in texto and "27/11 11:20" in texto
+    assert "RutaArchivo" not in texto and "HashSHA256" not in texto and "IdIncidencia" not in texto
 
 
-def test_responder_consulta_sin_filas_no_llama_al_modelo_por_segunda_vez(monkeypatch):
-    monkeypatch.setattr(svc, "ejecutar_herramienta", lambda nombre, args, ahora: [])
-    cliente = ClienteFalso(_tool_call("listar_incidencias", {"zona": "Patio"}))
+def test_la_narracion_limita_las_filas_enviadas_pero_declara_el_total(herramienta):
+    herramienta([dict(FILA, Descripcion=f"d{i}") for i in range(20)])
+    cliente = ClienteFalso(_texto("ok"))
+
+    svc.responder("¿qué pasó en el patio?", cliente, AHORA)
+
+    texto = cliente.llamadas[0][-1]["content"]
+    assert "20 registros" in texto
+    assert texto.count("Sabotaje") == svc.LIMITE_FILAS_NARRACION
+    assert str(svc.LIMITE_FILAS_NARRACION) in texto
+
+
+def test_responder_pregunta_no_reconocida_no_toca_el_llm_ni_la_bd(monkeypatch):
+    monkeypatch.setattr(svc, "ejecutar_herramienta", lambda *a: pytest.fail("no debe consultar la BD"))
+    cliente = ClienteFalso()
+
+    assert svc.responder("¿cuál es la capital de Francia?", cliente, AHORA) == svc.MENSAJE_NO_ENTENDI
+    assert cliente.llamadas == []
+    assert "última hora" in svc.MENSAJE_NO_ENTENDI  # el mensaje enseña como preguntar
+
+
+def test_responder_consulta_sin_filas_no_llama_al_llm(herramienta):
+    herramienta([])
+    cliente = ClienteFalso()
 
     assert svc.responder("¿qué pasó en el patio?", cliente, AHORA) == "No encontré registros para esa consulta."
-    assert len(cliente.llamadas) == 1
+    assert cliente.llamadas == []
 
 
-def test_responder_propaga_AsistenteNoDisponible():
+def test_responder_sin_filas_no_necesita_ollama(herramienta, monkeypatch):
+    """Sin datos no hay nada que narrar: ni siquiera se construye el cliente."""
+    herramienta([])
+    monkeypatch.setattr(svc, "OllamaCliente", lambda: pytest.fail("no debe crear el cliente"))
+
+    assert svc.responder("¿qué pasó en el patio?", ahora=AHORA) == svc.MENSAJE_SIN_REGISTROS
+
+
+def test_responder_narracion_vacia_devuelve_mensaje_amable(herramienta):
+    herramienta([FILA])
+
+    assert svc.responder("¿qué pasó en el patio?", ClienteFalso(_texto("   ")), AHORA) == svc.MENSAJE_NO_PUDE_RESPONDER
+
+
+def test_responder_argumentos_rechazados_por_la_herramienta_devuelven_mensaje_amable(monkeypatch):
+    def _rechaza(nombre, args, ahora):
+        raise ValueError("argumento invalido")
+
+    monkeypatch.setattr(svc, "ejecutar_herramienta", _rechaza)
+
+    assert svc.responder("¿qué pasó en el patio?", ClienteFalso(), AHORA) == svc.MENSAJE_NO_PUDE_RESPONDER
+
+
+def test_responder_propaga_AsistenteNoDisponible(herramienta):
     class Caido:
-        def chat(self, mensajes, herramientas=None):
+        def chat(self, mensajes):
             raise svc.AsistenteNoDisponible("sin Ollama")
 
+    herramienta([FILA])
+
     with pytest.raises(svc.AsistenteNoDisponible):
-        svc.responder("hola", Caido(), AHORA)
+        svc.responder("¿qué pasó en el patio?", Caido(), AHORA)
+
+
+def test_el_prompt_del_sistema_prohibe_inventar_y_pide_frases_cortas(herramienta):
+    herramienta([FILA])
+    cliente = ClienteFalso(_texto("ok"))
+
+    svc.responder("¿qué pasó en el patio?", cliente, AHORA)
+
+    sistema = cliente.llamadas[0][0]["content"].lower()
+    assert cliente.llamadas[0][0]["role"] == "system"
+    assert "no inventes" in sistema and "frases" in sistema
 
 
 # ---------------- resumen de turno ----------------
@@ -201,16 +234,30 @@ def test_generar_resumen_con_incidencias_manda_filas_y_conteo_al_modelo(monkeypa
     filas = [{"Zona": "Patio", "Tipo": "Sabotaje", "FechaHora": datetime(2026, 11, 27, 11, 20)}]
     monkeypatch.setattr(svc.incidencia_model, "listar", lambda **kw: recibido.update(kw) or filas)
     monkeypatch.setattr(svc.incidencia_model, "conteo_por_tipo", lambda **kw: [{"Tipo": "Sabotaje", "Total": 1}])
-    cliente = ClienteFalso({"role": "assistant", "content": "En tu turno hubo 1 sabotaje en Patio."})
+    cliente = ClienteFalso(_texto("En tu turno hubo 1 sabotaje en Patio."))
 
     resumen = svc.generar_resumen_turno(AHORA, None, cliente)
 
     assert resumen == "En tu turno hubo 1 sabotaje en Patio."
     assert recibido["desde"] == AHORA and recibido["hasta"] is None
-    mensajes, herramientas = cliente.llamadas[0]
-    assert herramientas is None
-    texto = " ".join(m["content"] for m in mensajes)
+    texto = " ".join(m["content"] for m in cliente.llamadas[0])
     assert "Sabotaje" in texto and "Patio" in texto
+
+
+def test_el_resumen_limita_las_filas_enviadas_y_declara_el_total_del_conteo(monkeypatch):
+    """Latencia medida: ~45 ms por token de prompt en CPU; 50 filas crudas
+    superarian el timeout de 60 s."""
+    filas = [dict(FILA, Descripcion=f"d{i}") for i in range(50)]
+    monkeypatch.setattr(svc.incidencia_model, "listar", lambda **kw: filas)
+    monkeypatch.setattr(svc.incidencia_model, "conteo_por_tipo", lambda **kw: [{"Tipo": "Sabotaje", "Total": 50}])
+    cliente = ClienteFalso(_texto("ok"))
+
+    svc.generar_resumen_turno(AHORA, None, cliente)
+
+    texto = cliente.llamadas[0][-1]["content"]
+    assert texto.count("Sabotaje") == svc.LIMITE_FILAS_NARRACION + 1  # N filas + el conteo
+    assert '"Total": 50' in texto
+    assert "IdIncidencia" not in texto
 
 
 # ---------------- AsistenteThread ----------------

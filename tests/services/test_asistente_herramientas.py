@@ -85,14 +85,20 @@ def test_cada_herramienta_llama_al_modelo_de_lectura_correcto(modelos):
     assert llamadas[2][1] == {"desde": AHORA - timedelta(minutes=30), "hasta": None}
 
 
-def test_herramientas_solo_exponen_las_cinco_de_lectura():
-    nombres = {t["function"]["name"] for t in h.HERRAMIENTAS}
-
-    assert nombres == {
+def test_la_lista_blanca_son_solo_las_cinco_herramientas_de_lectura():
+    assert h.NOMBRES_HERRAMIENTAS == {
         "listar_incidencias", "listar_evidencias", "contar_incidencias_por_tipo",
         "contar_incidencias_por_zona", "listar_historial_turnos",
     }
-    assert all(t["type"] == "function" for t in h.HERRAMIENTAS)
+
+
+def test_cada_nombre_de_la_lista_blanca_se_ejecuta_y_ninguno_mas(modelos):
+    modelos()
+
+    for nombre in h.NOMBRES_HERRAMIENTAS:
+        h.ejecutar_herramienta(nombre, {}, AHORA)  # no lanza
+    with pytest.raises(ValueError):
+        h.ejecutar_herramienta("atender", {}, AHORA)
 
 
 def test_filas_a_json_serializa_datetime():

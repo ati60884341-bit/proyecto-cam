@@ -7,35 +7,11 @@ from app.models import evidencia_model, incidencia_model, turno_model
 
 LIMITE_FILAS_HERRAMIENTA = 20
 
-_PARAM_ZONA = {"type": "string", "description": "Nombre de la zona, p. ej. Ingreso, Patio, Estacionamiento, Pasillo"}
-_PARAM_MINUTOS = {"type": "integer", "description": "Ventana de tiempo en minutos hacia atras desde ahora"}
-_PARAM_LIMITE = {"type": "integer", "description": "Maximo de filas a devolver"}
-
-
-def _herramienta(nombre, descripcion, propiedades):
-    return {"type": "function", "function": {
-        "name": nombre, "description": descripcion,
-        "parameters": {"type": "object", "properties": propiedades},
-    }}
-
-
-HERRAMIENTAS = [
-    _herramienta("listar_incidencias", "Lista incidencias (sabotaje, panico, amenaza...) registradas, "
-                 "opcionalmente de una zona y de los ultimos N minutos.",
-                 {"zona": _PARAM_ZONA, "minutos_atras": _PARAM_MINUTOS, "limite": _PARAM_LIMITE}),
-    _herramienta("listar_evidencias", "Lista evidencias (fotos/videos firmados) capturadas, "
-                 "opcionalmente de una zona y de los ultimos N minutos.",
-                 {"zona": _PARAM_ZONA, "minutos_atras": _PARAM_MINUTOS, "limite": _PARAM_LIMITE}),
-    _herramienta("contar_incidencias_por_tipo", "Cuenta incidencias agrupadas por tipo, "
-                 "opcionalmente de una zona y de los ultimos N minutos.",
-                 {"zona": _PARAM_ZONA, "minutos_atras": _PARAM_MINUTOS}),
-    _herramienta("contar_incidencias_por_zona", "Cuenta incidencias agrupadas por zona, "
-                 "opcionalmente de los ultimos N minutos.",
-                 {"minutos_atras": _PARAM_MINUTOS}),
-    _herramienta("listar_historial_turnos", "Lista turnos cerrados (quien, duracion, cierre), "
-                 "opcionalmente de los ultimos N minutos.",
-                 {"minutos_atras": _PARAM_MINUTOS}),
-]
+# Lista blanca: solo funciones de LECTURA. Nunca atender/eliminar/cerrar.
+NOMBRES_HERRAMIENTAS = frozenset({
+    "listar_incidencias", "listar_evidencias", "contar_incidencias_por_tipo",
+    "contar_incidencias_por_zona", "listar_historial_turnos",
+})
 
 
 def _entero_positivo(argumentos, clave):
@@ -97,7 +73,7 @@ _PEDIDOS_DE_DATOS = re.compile(
 _VERBO_DE_CAPTURA = re.compile(r"\b(captur\w*|tom\w*|sac\w*)")
 
 
-def _sin_tildes(texto):
+def sin_tildes(texto):
     return "".join(c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn")
 
 
@@ -109,7 +85,7 @@ def es_pregunta(texto):
     t = texto.lower().strip()
     if "¿" in t or "?" in t or re.search(r"\bqué\b", t):
         return True
-    plano = _sin_tildes(t)
+    plano = sin_tildes(t)
     if _INTERROGATIVAS.search(plano) or _PEDIDOS_DE_DATOS.search(plano):
         return True
     primera = re.match(r"\w+", plano)
@@ -119,4 +95,4 @@ def es_pregunta(texto):
 def tiene_verbo_de_captura(texto):
     """'capturar' es la unica accion de voz que escribe (archivo + fila):
     solo se ejecuta si el usuario pidio capturar/tomar/sacar explicitamente."""
-    return bool(_VERBO_DE_CAPTURA.search(_sin_tildes(texto.lower())))
+    return bool(_VERBO_DE_CAPTURA.search(sin_tildes(texto.lower())))
