@@ -181,8 +181,12 @@ ollama pull qwen2.5:1.5b-instruct
 - **Resumen de turno:** boton "Generar resumen del turno" (usa el turno
   abierto; sin turno, las ultimas 8 horas) y, ademas, se genera solo al
   cerrar el turno, sin hacerlo esperar.
-- **Si Ollama no esta corriendo:** el asistente avisa "no disponible"; el
-  resto de los comandos (zoom, mover, capturar...) sigue funcionando.
+- **Guardarrail:** el LLM redacta, pero el codigo verifica su respuesta (ninguna
+  cifra ajena a los datos y los hechos clave presentes). Si falla, o si Ollama
+  no esta corriendo, se responde con una **plantilla determinista** con los
+  mismos datos: el asistente sigue contestando sin LLM (con prosa mas seca).
+  No verifica que cada hecho este asociado a la fila correcta.
+  El resto de los comandos (zoom, mover, capturar...) no depende de esto.
 - **Que entiende:** una zona (Ingreso, Patio...; tambien *entrada*, *parqueo*),
   un tipo (*sabotaje, panico, amenaza, fatiga*) y un tiempo (*ultima hora*,
   *media hora*, *hace 2 horas*, *ultimos 30 min*, *hoy*). Lo que no sabe

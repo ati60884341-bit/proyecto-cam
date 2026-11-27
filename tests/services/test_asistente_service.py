@@ -186,10 +186,12 @@ def test_responder_sin_filas_no_necesita_ollama(herramienta, monkeypatch):
     assert svc.responder("¿qué pasó en el patio?", ahora=AHORA).startswith(svc.MENSAJE_SIN_REGISTROS)
 
 
-def test_responder_narracion_vacia_devuelve_mensaje_amable(herramienta):
+def test_responder_narracion_vacia_cae_a_la_plantilla(herramienta):
     herramienta([FILA])
 
-    assert svc.responder("¿qué pasó en el patio?", ClienteFalso(_texto("   ")), AHORA) == svc.MENSAJE_NO_PUDE_RESPONDER
+    respuesta = svc.responder("¿qué pasó en el patio?", ClienteFalso(_texto("   ")), AHORA)
+
+    assert respuesta.startswith("Hay 1 incidencia. Detalle: Sabotaje en Patio el 27/11 11:20.")
 
 
 def test_responder_argumentos_rechazados_por_la_herramienta_devuelven_mensaje_amable(monkeypatch):
@@ -201,15 +203,17 @@ def test_responder_argumentos_rechazados_por_la_herramienta_devuelven_mensaje_am
     assert svc.responder("¿qué pasó en el patio?", ClienteFalso(), AHORA) == svc.MENSAJE_NO_PUDE_RESPONDER
 
 
-def test_responder_propaga_AsistenteNoDisponible(herramienta):
+def test_si_ollama_no_esta_disponible_se_responde_con_la_plantilla_en_vez_de_fallar(herramienta):
     class Caido:
         def chat(self, mensajes):
             raise svc.AsistenteNoDisponible("sin Ollama")
 
     herramienta([FILA])
 
-    with pytest.raises(svc.AsistenteNoDisponible):
-        svc.responder("¿qué pasó en el patio?", Caido(), AHORA)
+    respuesta = svc.responder("¿qué pasó en el patio?", Caido(), AHORA)
+
+    assert respuesta.startswith("Hay 1 incidencia. Detalle: Sabotaje en Patio el 27/11 11:20.")
+    assert "(Consulta: " in respuesta
 
 
 def test_el_prompt_del_sistema_prohibe_inventar_y_pide_frases_cortas(herramienta):
@@ -343,9 +347,9 @@ def test_la_descripcion_de_la_consulta_dice_exactamente_que_se_pidio_a_la_bd(her
 def test_la_respuesta_narrada_termina_con_el_alcance_de_la_consulta(herramienta):
     herramienta([FILA])
 
-    respuesta = svc.responder("¿hubo pánico hoy?", ClienteFalso(_texto("Hubo uno.")), AHORA)
+    respuesta = svc.responder("¿hubo pánico hoy?", ClienteFalso(_texto("Hubo un sabotaje en Patio.")), AHORA)
 
-    assert respuesta == "Hubo uno. (Consulta: incidencias de tipo Panico, todas las zonas, últimas 12 h.)"
+    assert respuesta == "Hubo un sabotaje en Patio. (Consulta: incidencias de tipo Panico, todas las zonas, últimas 12 h.)"
 
 
 def test_una_zona_que_el_sistema_no_reconoce_se_nota_en_el_alcance(herramienta):
@@ -374,3 +378,90 @@ def test_si_la_consulta_de_zonas_falla_tampoco_se_responde_sin_filtro(monkeypatc
     monkeypatch.setattr(svc.zona_model, "listar", _falla)
 
     assert svc.responder("¿qué pasó en el patio?", ClienteFalso(), AHORA) == svc.MENSAJE_SIN_ZONAS
+
+
+# ---------------- guardarrail: el LLM redacta, el codigo verifica ----------------
+
+def test_una_narracion_que_cubre_los_hechos_se_devuelve_tal_cual_y_se_marca_como_llm(herramienta):
+    cliente = ClienteFalso(_texto("Hubo un sabotaje en Patio a las 11:20."))
+
+    narracion = svc.narrar_verificado("¿qué pasó?", [FILA], cliente, "listar_incidencias")
+
+    assert narracion.texto == "Hubo un sabotaje en Patio a las 11:20."
+    assert narracion.origen == "llm" and narracion.problemas == []
+
+
+@pytest.mark.parametrize("texto_llm, razon", [
+    ("Hubo un incidente.", "falta mencionar"),                       # omite tipo y zona
+    ("Hubo 9 sabotajes en Patio.", "cifras ajenas"),                  # cifra inventada
+    ("", "respuesta vacia"),
+])
+def test_una_narracion_que_no_pasa_el_verificador_se_reemplaza_por_la_plantilla(texto_llm, razon):
+    cliente = ClienteFalso(_texto(texto_llm))
+
+    narracion = svc.narrar_verificado("¿qué pasó?", [FILA], cliente, "listar_incidencias")
+
+    assert narracion.origen == "plantilla"
+    assert narracion.texto == "Hay 1 incidencia. Detalle: Sabotaje en Patio el 27/11 11:20."
+    assert any(razon in p for p in narracion.problemas)
+
+
+def test_el_caso_medido_de_los_turnos_ahora_responde_con_los_dos_turnos():
+    """Medicion real: el LLM contesto 'Los ultimos turnos d duraron 455 minutos',
+    omitiendo el turno de 480."""
+    filas = [{"Usuario": "Operador Dos", "DuracionMinutos": 455, "FechaCierre": datetime(2026, 11, 27, 10, 30)},
+             {"Usuario": "Operador Uno", "DuracionMinutos": 480, "FechaCierre": datetime(2026, 11, 27, 8, 0)}]
+    cliente = ClienteFalso(_texto("Los últimos turnos d duraron 455 minutos."))
+
+    narracion = svc.narrar_verificado("¿cuánto duraron los últimos turnos?", filas, cliente, "listar_historial_turnos")
+
+    assert narracion.origen == "plantilla"
+    assert "455" in narracion.texto and "480" in narracion.texto
+
+
+def test_cualquier_excepcion_del_cliente_cae_a_la_plantilla_y_no_se_traga_en_silencio(capsys):
+    class Roto:
+        def chat(self, mensajes):
+            raise AttributeError("'NoneType' object has no attribute 'get'")
+
+    narracion = svc.narrar_verificado("¿qué pasó?", [FILA], Roto(), "listar_incidencias")
+
+    assert narracion.origen == "plantilla"
+    assert "NoneType" in capsys.readouterr().err  # queda rastro del fallo inesperado
+
+
+def test_el_prompt_pide_decir_el_total_y_nombrar_tipos_y_zonas():
+    sistema = svc.mensajes_de_narracion("p", [FILA], "listar_incidencias")[0]["content"].lower()
+
+    assert "total" in sistema and "tipo" in sistema and "zona" in sistema
+
+
+def test_resumen_con_llm_que_omite_los_totales_cae_a_la_plantilla(monkeypatch):
+    monkeypatch.setattr(svc.incidencia_model, "listar", lambda **kw: [FILA])
+    monkeypatch.setattr(svc.incidencia_model, "conteo_por_tipo",
+                        lambda **kw: [{"Tipo": "Sabotaje", "Total": 4}, {"Tipo": "Panico", "Total": 2}])
+    cliente = ClienteFalso(_texto("Fue un turno movido."))
+
+    resumen = svc.generar_resumen_turno(AHORA, None, cliente)
+
+    assert resumen == "Resumen del turno: 6 incidencias. Sabotaje 4, Panico 2."
+    assert "Total de incidencias del turno: 6" in cliente.llamadas[0][-1]["content"]
+
+
+def test_resumen_con_llm_que_cubre_los_totales_se_devuelve_tal_cual(monkeypatch):
+    monkeypatch.setattr(svc.incidencia_model, "listar", lambda **kw: [FILA])
+    monkeypatch.setattr(svc.incidencia_model, "conteo_por_tipo", lambda **kw: [{"Tipo": "Sabotaje", "Total": 4}])
+    cliente = ClienteFalso(_texto("Hubo 4 sabotajes en el turno."))
+
+    assert svc.generar_resumen_turno(AHORA, None, cliente) == "Hubo 4 sabotajes en el turno."
+
+
+def test_resumen_con_ollama_caido_responde_con_la_plantilla(monkeypatch):
+    class Caido:
+        def chat(self, mensajes):
+            raise svc.AsistenteNoDisponible("sin Ollama")
+
+    monkeypatch.setattr(svc.incidencia_model, "listar", lambda **kw: [FILA])
+    monkeypatch.setattr(svc.incidencia_model, "conteo_por_tipo", lambda **kw: [{"Tipo": "Sabotaje", "Total": 1}])
+
+    assert svc.generar_resumen_turno(AHORA, None, Caido()) == "Resumen del turno: 1 incidencias. Sabotaje 1."

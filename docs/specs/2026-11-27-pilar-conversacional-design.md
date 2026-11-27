@@ -264,3 +264,32 @@ casos con datos fijos.
 **Costo si esta decisión resulta mala:** las reglas no cubren fraseos
 inesperados (se ve en la cifra de prueba); el camino de salida es ampliar
 reglas o subir de modelo para volver al tool-calling.
+
+## Adenda 2: guardarrail de la narracion (medicion y decision)
+
+**Medicion (reglas + LLM, qwen2.5:1.5b, 8 casos con datos fijos).** Con
+una fila o con conteos el LLM redacta bien; con listas de varias filas omite
+filas, mezcla categorias o escribe basura (p. ej. "Los ultimos turnos d
+duraron 455 minutos", omitiendo un turno). Cobertura de hechos clave: 5/8.
+Fidelidad numerica 8/8 (no detecta omisiones ni atribuciones erroneas).
+
+**Decision del usuario:** guardarrail y merge.
+
+**Diseno.** `asistente_verificacion.py`: `problemas(respuesta, filas,
+herramienta, fuente)` rechaza una narracion con cifras/horas/fechas ajenas a
+los datos entregados o que no mencione los hechos clave (tipo y zona de las
+primeras 3 filas; el total si hay mas filas; cada categoria y total en los
+conteos; las duraciones en los turnos). Si la rechaza, o si el LLM falla o no
+esta disponible, `plantilla(herramienta, filas)` devuelve una respuesta
+determinista con los mismos datos. La plantilla pasa su propio verificador
+(test parametrizado sobre los casos de evaluacion). Aplica tambien al
+resumen de turno (`resumen_turno`).
+
+**Cambio de comportamiento.** Con Ollama caido ya no se avisa "no disponible"
+para preguntas: se responde con la plantilla.
+
+**Limites declarados.** No verifica la asociacion de cada hecho a su fila
+("dos videos y una foto" cuando es uno de cada), ni numeros escritos con
+letras fuera del total, ni la calidad de la prosa. La evaluacion reporta por
+separado cuantas veces el LLM pasa el guardarrail y la calidad de la respuesta
+final con metricas independientes del verificador.

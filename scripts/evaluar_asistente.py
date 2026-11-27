@@ -26,7 +26,7 @@ sys.path.insert(0, str(RAIZ_PROYECTO))
 from app.services.asistente_herramientas import sin_tildes  # noqa: E402
 from app.services.asistente_reglas import interpretar_pregunta  # noqa: E402
 from app.services.asistente_service import (  # noqa: E402
-    AsistenteNoDisponible, OllamaCliente, mensajes_de_narracion, narrar)
+    AsistenteNoDisponible, OllamaCliente, mensajes_de_narracion, narrar_verificado)
 
 DESARROLLO = RAIZ_PROYECTO / "scripts" / "data" / "preguntas_asistente.json"
 PRUEBA = RAIZ_PROYECTO / "scripts" / "data" / "preguntas_asistente_prueba.json"
@@ -87,19 +87,26 @@ def _plano(texto):
 
 
 def narrar_casos(casos, cliente, reloj=time.perf_counter):
+    """Evalua la respuesta FINAL (LLM verificado o plantilla de respaldo) con
+    metricas propias, independientes del verificador: la fidelidad numerica de
+    este archivo y los `debe_mencionar` escritos a mano en cada caso. Aparte
+    cuenta cuantas veces el LLM paso el guardarrail (`llm_validas`)."""
     detalle, latencias = [], []
     for caso in casos:
-        herramienta = caso.get("herramienta")
+        herramienta = caso["herramienta"]
         fuente = mensajes_de_narracion(caso["pregunta"], caso["filas"], herramienta)[1]["content"]
         inicio = reloj()
-        respuesta = narrar(caso["pregunta"], caso["filas"], cliente, herramienta)
+        narracion = narrar_verificado(caso["pregunta"], caso["filas"], cliente, herramienta)
         segundos = reloj() - inicio
         latencias.append(segundos)
+        respuesta = narracion.texto
         faltan = [h for h in caso.get("debe_mencionar", []) if _plano(h) not in _plano(respuesta)]
         detalle.append({"pregunta": caso["pregunta"], "respuesta": respuesta, "segundos": segundos,
-                        "inventados": numeros_inventados(respuesta, fuente), "faltan": faltan})
+                        "inventados": numeros_inventados(respuesta, fuente), "faltan": faltan,
+                        "origen": narracion.origen, "problemas": narracion.problemas})
     return {
         "total": len(casos),
+        "llm_validas": sum(d["origen"] == "llm" for d in detalle),
         "fieles": sum(not d["inventados"] for d in detalle),
         "completas": sum(not d["faltan"] for d in detalle),
         "latencia_mediana_seg": statistics.median(latencias) if latencias else 0.0,
@@ -216,27 +223,35 @@ def renderizar_reporte(desarrollo, prueba, narracion, modelo):
         "y cada respuesta termina con *\"(Consulta: ..., todas las zonas, ...)\"* para que se note.",
         "- Los conjuntos no incluyen preguntas escritas por terceros ni transcripciones reales de voz.",
         "",
-        "## 2. Narracion (LLM local, datos fijos)",
+        "## 2. Narracion (LLM local con guardarrail, datos fijos)",
         "",
-        "> Dos metricas automaticas, **ninguna prueba que la respuesta sea correcta**: *fidelidad numerica* (toda "
-        "cifra, hora o fecha que escribe el LLM existe tal cual en los datos o en la pregunta; no detecta cifras "
-        "escritas con letras ni una cifra real atribuida a lo que no corresponde) y *cobertura* (la respuesta "
-        "menciona los hechos clave del caso; no detecta que esten mal asociados). No detectan omisiones sutiles "
-        "ni atribuciones erroneas: la calidad de la prosa se juzga leyendo los ejemplos de abajo.",
+        "El LLM redacta la respuesta; el codigo la verifica (cifras ajenas a los datos y hechos clave de las "
+        "primeras filas) y, si falla o el LLM no esta, responde con una **plantilla** determinista. La tabla "
+        "separa dos cosas: cuantas veces el LLM pasa el guardarrail por si solo, y la calidad de la respuesta "
+        "**final** que recibe el usuario.",
+        "",
+        "> Las metricas de la respuesta final son independientes del verificador (implementacion propia de la "
+        "fidelidad numerica y hechos clave escritos a mano por caso). **Ninguna prueba que la respuesta sea "
+        "correcta**: no detectan atribuciones erroneas (una cifra real asignada a lo que no corresponde, p. ej. "
+        "*\"dos videos y una foto\"* cuando es uno de cada), ni omisiones sutiles, ni la calidad de la prosa; para eso estan los "
+        "ejemplos. La fidelidad no detecta cifras escritas con letras. Que la plantilla sea fiel por "
+        "construccion se verifica con un test, no con esta medicion.",
         "",
         "| Metrica | Resultado |", "|---|---|",
-        _fila_de_metrica("Fidelidad numerica", narracion["fieles"], narracion["total"]),
-        _fila_de_metrica("Cobertura de hechos clave", narracion["completas"], narracion["total"]),
-        f"| Latencia mediana | {narracion['latencia_mediana_seg']:.1f} s |",
+        _fila_de_metrica("Respuestas del LLM aceptadas por el guardarrail", narracion["llm_validas"], narracion["total"]),
+        _fila_de_metrica("Fidelidad numerica (respuesta final)", narracion["fieles"], narracion["total"]),
+        _fila_de_metrica("Cobertura de hechos clave (respuesta final)", narracion["completas"], narracion["total"]),
+        f"| Latencia mediana (incluye el intento del LLM) | {narracion['latencia_mediana_seg']:.1f} s |",
         f"| Latencia maxima | {narracion['latencia_maxima_seg']:.1f} s |",
         "",
-        "| Pregunta | Respuesta | Segundos | Cifras ajenas a los datos | Hechos clave que faltan |",
-        "|---|---|---|---|---|",
+        "| Pregunta | Respuesta final | Origen | Segundos | Cifras ajenas | Hechos que faltan | Por que se rechazo al LLM |",
+        "|---|---|---|---|---|---|---|",
     ]
     for d in narracion["detalle"]:
         respuesta = d["respuesta"].replace("|", "/").replace("\n", " ")
-        lineas.append(f"| {d['pregunta']} | {respuesta} | {d['segundos']:.1f} | "
-                      f"{', '.join(d['inventados']) or '-'} | {', '.join(d['faltan']) or '-'} |")
+        lineas.append(f"| {d['pregunta']} | {respuesta} | {d['origen']} | {d['segundos']:.1f} | "
+                      f"{', '.join(d['inventados']) or '-'} | {', '.join(d['faltan']) or '-'} | "
+                      f"{'; '.join(d['problemas']) or '-'} |")
     return "\n".join(lineas) + "\n"
 
 
@@ -244,10 +259,11 @@ def main():
     desarrollo = clasificar(json.loads(DESARROLLO.read_text(encoding="utf-8")), ZONAS_EVALUACION, AHORA_EVALUACION)
     prueba = clasificar(json.loads(PRUEBA.read_text(encoding="utf-8")), ZONAS_EVALUACION, AHORA_EVALUACION)
     cliente = OllamaCliente()
-    try:
-        narracion = narrar_casos(casos_narracion(), cliente)
+    try:  # con el guardarrail, un Ollama caido produciria un reporte 100% plantilla que parece bueno
+        cliente.chat([{"role": "user", "content": "Responde solo: ok"}])
     except AsistenteNoDisponible as exc:
         sys.exit(f"{exc}\nLa parte de narracion necesita Ollama corriendo con el modelo {cliente.modelo}.")
+    narracion = narrar_casos(casos_narracion(), cliente)
     REPORTE.parent.mkdir(parents=True, exist_ok=True)
     REPORTE.write_text(renderizar_reporte(desarrollo, prueba, narracion, cliente.modelo), encoding="utf-8")
     print(f"Reporte escrito en {REPORTE}")

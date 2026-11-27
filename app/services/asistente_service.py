@@ -1,3 +1,5 @@
+import traceback
+from collections import namedtuple
 from datetime import datetime
 
 import requests
@@ -7,6 +9,7 @@ from app.config import OLLAMA_MODELO, OLLAMA_TIMEOUT_SEG, OLLAMA_URL
 from app.models import incidencia_model, zona_model
 from app.services.asistente_herramientas import LIMITE_FILAS_HERRAMIENTA, ejecutar_herramienta, filas_a_json
 from app.services.asistente_reglas import interpretar_pregunta
+from app.services.asistente_verificacion import plantilla, problemas
 
 MENSAJE_NO_PUDE_RESPONDER = "No pude responder esa pregunta."
 MENSAJE_SIN_REGISTROS = "No encontré registros para esa consulta."
@@ -25,8 +28,9 @@ _LARGO_MAXIMO_TEXTO = 100
 
 _SISTEMA_NARRADOR = (
     "Eres el asistente de un sistema de videovigilancia (CAM). Responde en espanol, en 1 a 3 frases "
-    "cortas que se puedan leer en voz alta, usando SOLO los datos entregados. Si hay conteos, di los "
-    "numeros exactos. No inventes ni agregues datos que no estan en la informacion."
+    "cortas que se puedan leer en voz alta, usando SOLO los datos entregados. Di el total y, de cada "
+    "registro, su tipo y su zona. Si hay conteos, di los numeros exactos. No inventes ni agregues "
+    "datos que no estan en la informacion."
 )
 
 
@@ -93,10 +97,6 @@ def _encabezado_de_total(total, herramienta=None):
     return texto
 
 
-def _contenido(mensaje):
-    return (mensaje.get("content") or "").strip() or MENSAJE_NO_PUDE_RESPONDER
-
-
 def _ventana(minutos):
     if minutos is None:
         return "sin límite de tiempo"
@@ -133,13 +133,33 @@ def mensajes_de_narracion(texto, filas, herramienta=None):
     ]
 
 
-def narrar(texto, filas, cliente, herramienta=None):
-    """El LLM redacta la respuesta con datos ya obtenidos (no elige nada)."""
-    return _contenido(cliente.chat(mensajes_de_narracion(texto, filas, herramienta)))
+Narracion = namedtuple("Narracion", "texto origen problemas")
+
+
+def _narrar_con_guardarrail(mensajes, filas, herramienta, cliente):
+    """El LLM redacta; el codigo verifica (cifras ajenas, hechos clave). Si la
+    respuesta no pasa, o el LLM falla o no esta, se responde con la plantilla
+    determinista: el usuario nunca recibe una narracion que el codigo sabe mala."""
+    fuente = mensajes[-1]["content"]
+    try:
+        respuesta = (cliente.chat(mensajes).get("content") or "").strip()
+    except Exception as exc:  # AsistenteNoDisponible o un fallo inesperado del cliente
+        if not isinstance(exc, AsistenteNoDisponible):
+            traceback.print_exc()  # un bug no se traga en silencio: queda rastro
+        return Narracion(plantilla(herramienta, filas), "plantilla", [f"LLM no disponible: {exc}"])
+    razones = problemas(respuesta, filas, herramienta, fuente)
+    if razones:
+        return Narracion(plantilla(herramienta, filas), "plantilla", razones)
+    return Narracion(respuesta, "llm", [])
+
+
+def narrar_verificado(texto, filas, cliente, herramienta):
+    """Narra con el LLM y verifica; ver `_narrar_con_guardarrail`."""
+    return _narrar_con_guardarrail(mensajes_de_narracion(texto, filas, herramienta), filas, herramienta, cliente)
 
 
 def responder(texto, cliente=None, ahora=None):
-    """Las reglas deciden QUE consultar; el LLM solo redacta con los datos."""
+    """Las reglas deciden QUE consultar; el LLM redacta y el codigo lo verifica."""
     ahora = ahora or datetime.now()
     zonas = _nombres_de_zonas()
     if not zonas:
@@ -159,10 +179,8 @@ def responder(texto, cliente=None, ahora=None):
     if not filas:
         return f"{MENSAJE_SIN_REGISTROS} (Consulta: {consulta}.)"
 
-    respuesta = narrar(texto, filas, cliente or OllamaCliente(), nombre)
-    if respuesta == MENSAJE_NO_PUDE_RESPONDER:
-        return respuesta
-    return f"{respuesta} (Consulta: {consulta}.)"
+    narracion = narrar_verificado(texto, filas, cliente or OllamaCliente(), nombre)
+    return f"{narracion.texto} (Consulta: {consulta}.)"
 
 
 def generar_resumen_turno(desde, hasta, cliente=None):
@@ -170,16 +188,19 @@ def generar_resumen_turno(desde, hasta, cliente=None):
     if not incidencias:
         return MENSAJE_SIN_INCIDENCIAS_TURNO
     conteo = incidencia_model.conteo_por_tipo(desde=desde, hasta=hasta)
+    total = sum(c["Total"] for c in conteo)
     cliente = cliente or OllamaCliente()
     mensajes = [
         {"role": "system", "content": (
             "Eres el asistente de un sistema de videovigilancia. Redacta en espanol, en 2 o 3 frases "
-            "habladas, un reporte de entrega de turno a partir de los datos. No inventes nada.")},
+            "habladas, un reporte de entrega de turno a partir de los datos: di el total y, de cada tipo, "
+            "su cifra. No inventes nada.")},
         {"role": "user", "content": (
-            f"Incidencias más recientes del turno: {filas_a_json(_compactar(incidencias))}\n"
-            f"Conteo por tipo (total del turno): {filas_a_json(conteo)}")},
+            f"Total de incidencias del turno: {total}.\n"
+            f"Incidencias más recientes (hasta {LIMITE_FILAS_NARRACION}): {filas_a_json(_compactar(incidencias))}\n"
+            f"Conteo por tipo: {filas_a_json(conteo)}")},
     ]
-    return _contenido(cliente.chat(mensajes))
+    return _narrar_con_guardarrail(mensajes, conteo, "resumen_turno", cliente).texto
 
 
 class AsistenteThread(QThread):

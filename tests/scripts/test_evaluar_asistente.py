@@ -82,7 +82,7 @@ def test_numeros_inventados_compara_por_token_y_no_por_digito_suelto():
     assert ev.numeros_inventados("Ocurrió el 27/11 a las 11:21.", fuente) == ["11:21"]
 
 
-def test_narrar_casos_mide_latencia_fidelidad_y_cobertura():
+def test_narrar_casos_mide_la_aceptacion_del_guardarrail_y_la_calidad_de_la_respuesta_final():
     fila = {"Zona": "Patio", "Tipo": "Sabotaje", "FechaHora": datetime(2026, 11, 27, 11, 20)}
     casos = [
         {"pregunta": "¿qué pasó?", "herramienta": "listar_incidencias", "filas": [fila],
@@ -96,13 +96,24 @@ def test_narrar_casos_mide_latencia_fidelidad_y_cobertura():
     r = ev.narrar_casos(casos, cliente, reloj=lambda: next(relojes))
 
     assert r["total"] == 2
-    assert r["fieles"] == 1
-    assert r["completas"] == 1
+    assert r["llm_validas"] == 1           # la segunda invento el 7 y el guardarrail la reemplazo
+    assert r["fieles"] == 2 and r["completas"] == 2  # la respuesta FINAL (LLM o plantilla) es fiel y completa
     assert r["latencia_mediana_seg"] == 4.0
     assert r["latencia_maxima_seg"] == 6.0
-    assert r["detalle"][1]["inventados"] == ["7"]
-    assert r["detalle"][1]["faltan"] == ["11:20"]
-    assert r["detalle"][0]["respuesta"] == "Hubo 1 sabotaje en Patio a las 11:20."
+    assert (r["detalle"][0]["origen"], r["detalle"][1]["origen"]) == ("llm", "plantilla")
+    assert any("7" in p for p in r["detalle"][1]["problemas"])
+    assert r["detalle"][1]["respuesta"].startswith("Hay 1 incidencia")
+
+
+def test_la_evaluacion_mide_la_respuesta_final_con_hechos_escritos_a_mano_no_con_el_verificador():
+    """Si el verificador y la plantilla compartieran un error, la evaluacion lo
+    heredaria: `debe_mencionar` es independiente de los hechos que el verificador deriva."""
+    fila = {"Zona": "Patio", "Tipo": "Sabotaje", "FechaHora": datetime(2026, 11, 27, 11, 20)}
+    caso = {"pregunta": "p", "herramienta": "listar_incidencias", "filas": [fila], "debe_mencionar": ["amenaza"]}
+
+    r = ev.narrar_casos([caso], ClienteFalso("Hubo un sabotaje en Patio."))
+
+    assert r["completas"] == 0 and r["detalle"][0]["faltan"] == ["amenaza"]
 
 
 def test_la_cobertura_ignora_mayusculas_y_tildes():
@@ -140,9 +151,10 @@ def _resultado_clasificacion(total, herramienta, argumentos):
 
 
 def _narracion(**cambios):
-    base = {"total": 4, "fieles": 3, "completas": 2, "latencia_mediana_seg": 12.0, "latencia_maxima_seg": 30.0,
+    base = {"total": 4, "llm_validas": 1, "fieles": 3, "completas": 2, "latencia_mediana_seg": 12.0,
+            "latencia_maxima_seg": 30.0,
             "detalle": [{"pregunta": "¿qué pasó?", "respuesta": "Hubo 1 sabotaje.", "segundos": 12.0,
-                         "inventados": [], "faltan": []}]}
+                         "inventados": [], "faltan": [], "origen": "llm", "problemas": []}]}
     return {**base, **cambios}
 
 
@@ -159,6 +171,8 @@ def test_renderizar_reporte_separa_desarrollo_y_prueba_y_declara_limitaciones():
     assert "Limitaciones conocidas" in texto
     assert "3/4" in texto and "75%" in texto           # fidelidad numerica
     assert "2/4" in texto and "50%" in texto           # cobertura
+    assert "1/4" in texto and "25%" in texto           # respuestas del LLM aceptadas por el guardarrail
+    assert "guardarrail" in texto and "plantilla" in texto
     assert "Hubo 1 sabotaje." in texto                 # ejemplos de narracion
 
 
@@ -175,12 +189,14 @@ def test_renderizar_reporte_lista_las_preguntas_de_prueba_falladas_y_las_cifras_
              "argumentos_ok": False}
     prueba = {"total": 1, "herramienta_correcta": 0, "argumentos_correctos": 0, "detalle": [fallo]}
     narracion = _narracion(detalle=[{"pregunta": "¿turnos?", "respuesta": "Duraron 480.", "segundos": 5.0,
-                                     "inventados": [], "faltan": ["455"]}])
+                                     "inventados": [], "faltan": ["455"], "origen": "plantilla",
+                                     "problemas": ["falta mencionar la cifra 455"]}])
 
     texto = ev.renderizar_reporte(_resultado_clasificacion(1, 1, 1), prueba, narracion, "m")
 
     assert "pregunta rara" in texto and "listar_incidencias" in texto
     assert "455" in texto  # el reporte muestra que falto
+    assert "falta mencionar la cifra 455" in texto  # y por que el guardarrail rechazo al LLM
 
 
 def test_dataset_de_desarrollo_cubre_las_cinco_herramientas_y_tiene_al_menos_40_preguntas():
