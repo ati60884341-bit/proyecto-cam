@@ -29,24 +29,27 @@ Se responden con un limite explicito o no se responden, nunca con datos de mas:
 - Una zona que no existe en la BD (*"la cocina"*) no se detecta: la consulta sale sin filtro de zona, y cada respuesta termina con *"(Consulta: ..., todas las zonas, ...)"* para que se note.
 - Los conjuntos no incluyen preguntas escritas por terceros ni transcripciones reales de voz.
 
-## 2. Narracion (LLM local, datos fijos)
+## 2. Narracion (LLM local con guardarrail, datos fijos)
 
-> Dos metricas automaticas, **ninguna prueba que la respuesta sea correcta**: *fidelidad numerica* (toda cifra, hora o fecha que escribe el LLM existe tal cual en los datos o en la pregunta; no detecta cifras escritas con letras ni una cifra real atribuida a lo que no corresponde) y *cobertura* (la respuesta menciona los hechos clave del caso; no detecta que esten mal asociados). No detectan omisiones sutiles ni atribuciones erroneas: la calidad de la prosa se juzga leyendo los ejemplos de abajo.
+El LLM redacta la respuesta; el codigo la verifica (cifras ajenas a los datos y hechos clave de las primeras filas) y, si falla o el LLM no esta, responde con una **plantilla** determinista. La tabla separa dos cosas: cuantas veces el LLM pasa el guardarrail por si solo, y la calidad de la respuesta **final** que recibe el usuario.
+
+> Las metricas de la respuesta final son independientes del verificador (implementacion propia de la fidelidad numerica y hechos clave escritos a mano por caso). **Ninguna prueba que la respuesta sea correcta**: no detectan atribuciones erroneas (una cifra real asignada a lo que no corresponde, p. ej. *"dos videos y una foto"* cuando es uno de cada), ni omisiones sutiles, ni la calidad de la prosa; para eso estan los ejemplos. La fidelidad no detecta cifras escritas con letras. Que la plantilla sea fiel por construccion se verifica con un test, no con esta medicion.
 
 | Metrica | Resultado |
 |---|---|
-| Fidelidad numerica | 8/8 (100%) |
-| Cobertura de hechos clave | 5/8 (62%) |
-| Latencia mediana | 9.1 s |
-| Latencia maxima | 35.3 s |
+| Respuestas del LLM aceptadas por el guardarrail | 4/8 (50%) |
+| Fidelidad numerica (respuesta final) | 8/8 (100%) |
+| Cobertura de hechos clave (respuesta final) | 8/8 (100%) |
+| Latencia mediana (incluye el intento del LLM) | 9.2 s |
+| Latencia maxima | 14.4 s |
 
-| Pregunta | Respuesta | Segundos | Cifras ajenas a los datos | Hechos clave que faltan |
-|---|---|---|---|---|
-| ¿qué pasó en el patio en la última hora? | En la última hora, se detectó una amenaza con arma en el patio a las 11:50. Luego, un operador mostró signos de fatiga a las 11:40. Finalmente, una cámara fue tapada con tela a las 11:20. | 35.0 | - | sabotaje |
-| ¿hubo alguna incidencia en el ingreso? | Hubo una incidencia de panico en el ingreso. Un botón de panico fue presionado. | 10.0 | - | - |
-| ¿cuántas incidencias de cada tipo hubo hoy? | Habíamos 4 incidencias de sabotaje, 2 de panico y 1 de amenaza. | 9.1 | - | - |
-| ¿en qué zona hubo más incidencias? | En la categoría Patio hubo más incidencias, con un total de 5. | 7.7 | - | - |
-| ¿qué evidencias hay del patio? | Hay dos registros de video y una foto del patio. | 9.0 | - | - |
-| ¿cuánto duraron los últimos turnos? | Los últimos turnos d duraron 455 minutos. | 8.6 | - | 480 |
-| dame las últimas incidencias | Las últimas incidencias son: Sabotaje en el Patio, severidad normal, ocurrida el 27/11 a las 11:59. | 35.3 | - | Pasillo |
-| ¿cuántas incidencias hubo en cada zona? | En la zona del Patio hubo 1 incidencia. | 6.1 | - | - |
+| Pregunta | Respuesta final | Origen | Segundos | Cifras ajenas | Hechos que faltan | Por que se rechazo al LLM |
+|---|---|---|---|---|---|---|
+| ¿qué pasó en el patio en la última hora? | Hay 3 incidencias. Detalle: Amenaza en Patio el 27/11 11:50; Fatiga en Patio el 27/11 11:40; Sabotaje en Patio el 27/11 11:20. | plantilla | 9.0 | - | - | falta mencionar Sabotaje |
+| ¿hubo alguna incidencia en el ingreso? | Hubo un incidente de tipo Panico en el Ingreso. | llm | 9.4 | - | - | - |
+| ¿cuántas incidencias de cada tipo hubo hoy? | Habíamos 4 incidencias de sabotaje, 2 de panico y 1 de amenaza. | llm | 9.8 | - | - | - |
+| ¿en qué zona hubo más incidencias? | Incidencias por zona: Patio 5, Ingreso 3, Pasillo 1. | plantilla | 7.9 | - | - | falta mencionar Patio; falta mencionar Pasillo; falta mencionar la cifra 5; falta mencionar la cifra 3; falta mencionar la cifra 1 |
+| ¿qué evidencias hay del patio? | Hay 2 evidencias. Detalle: Video en Patio el 27/11 11:51; Foto en Patio el 27/11 11:22. | plantilla | 14.4 | - | - | cifras ajenas a los datos: 27 |
+| ¿cuánto duraron los últimos turnos? | Los últimos turnos duraron 455 minutos y 480 minutos respectivamente. | llm | 10.5 | - | - | - |
+| dame las últimas incidencias | Hay 15 incidencias. Las más recientes: Sabotaje en Patio el 27/11 11:59; Sabotaje en Pasillo el 27/11 11:56; Sabotaje en Patio el 27/11 11:53. | plantilla | 0.0 | - | - | lista larga: se responde sin LLM |
+| ¿cuántas incidencias hubo en cada zona? | En la zona del Patio hubo 1 incidencia. | llm | 6.8 | - | - | - |
