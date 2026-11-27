@@ -86,7 +86,11 @@ _PEDIDOS_DE_DATOS = re.compile(
     r"\b(hubo|resumen|dime|dame|cuentame|lista|listar|listame)\b"
     r"|\bmuestra(me)? (las|los) (fotos|evidencias|incidencias|alertas)\b"
 )
-_VERBO_DE_CAPTURA = re.compile(r"\b(captur\w*|tom\w*|sac\w*)")
+# El verbo debe llevar pegado el objeto a capturar: "toma nota de las evidencias" no es una
+# orden de captura (medido: ejecuto una captura real). Es la unica accion que escribe.
+_VERBO_DE_CAPTURA = re.compile(
+    r"\b(captur\w*|(?:tom|sac)\w*\s+(?:(?:una|la|el|un|otra|unas|las|los)\s+)?"
+    r"(?:foto|fotos|fotografia|fotografias|captura|capturas|imagen|imagenes|evidencia|evidencias)\b)")
 
 
 def sin_tildes(texto):

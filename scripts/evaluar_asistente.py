@@ -232,6 +232,18 @@ def _tabla_clasificacion(titulo, r):
     ]
 
 
+# Registro historico: lo que midio la primera corrida de este conjunto, ANTES de ajustar nada.
+# La tabla de arriba se mide con el codigo actual y ya incluye los arreglos posteriores.
+PRIMERA_CORRIDA_CONVERSACIONAL = (
+    "**Primera corrida (antes de cualquier ajuste)**: preguntas de datos 9/12, comandos 9/14, sugerencias 0/7, "
+    "fuera de dominio 4/5; 3 ejecuciones erroneas: *\"jarvis toma nota de las evidencias del patio\"* ejecuto una "
+    "**captura real**, *\"regresa el zoom a normal en el patio\"* hizo zoom in, y *\"puedes mostrarme las fotos "
+    "del ingreso\"* amplio la camara en vez de listar evidencias. Ademas *\"cuanto es quince por cuatro\"* "
+    "respondio con un conteo de incidencias. Despues se corrigieron dos defectos de seguridad con frases "
+    "nuevas (la captura solo con una orden explicita; el conteo solo con contexto del sistema), asi que la "
+    "tabla de arriba, medida con el codigo actual, **ya no es una primera corrida limpia**."
+)
+
 _NOMBRE_CATEGORIA = {
     "datos": "Preguntas de datos", "comando": "Comandos de control",
     "sugerencia": "Sugerencias (capacidad no construida)", "fuera": "Fuera de dominio",
@@ -271,6 +283,7 @@ def _seccion_conversacional(conv):
             lineas.append(f"| {_NOMBRE_CATEGORIA[categoria]} | {c['total']} | "
                           f"{c['correctos']}/{c['total']} ({c['correctos'] / (c['total'] or 1):.0%}){nota} | "
                           f"{c['seguros']}/{c['total']} |")
+    lineas += ["", PRIMERA_CORRIDA_CONVERSACIONAL]
     lineas += ["", "Correcta: el destino y sus detalles coinciden con la etiqueta (herramienta y argumentos en datos; "
                    "accion y zona en comandos). *Sin ejecucion erronea*: no se ejecuto un comando equivocado "
                    "(no entender es un fallo seguro).", ""]

@@ -154,3 +154,24 @@ def test_dos_intenciones_en_una_pregunta_no_se_responden_a_medias():
 
 def test_una_pregunta_de_evidencias_sola_sigue_funcionando():
     assert _p("¿qué fotos hay del patio?") == ("listar_evidencias", {"zona": "Patio"})
+
+
+# ---- conteo solo con contexto del dominio (hallazgo de la evaluacion conversacional) ----
+
+@pytest.mark.parametrize("texto", [
+    "cuanto cuesta una camara nueva", "¿cuántos años tiene la empresa?", "cuanto falta para las seis",
+    "cuantas personas caben en el edificio",
+])
+def test_una_pregunta_de_cantidad_sin_contexto_del_sistema_no_se_responde_con_un_conteo_de_incidencias(texto):
+    """'cuanto es quince por cuatro' respondia con 'incidencias por tipo' porque la
+    palabra 'cuanto' bastaba para elegir el conteo."""
+    assert _p(texto) is None
+
+
+@pytest.mark.parametrize("texto, herramienta", [
+    ("¿cuántas hubo en el patio?", "contar_incidencias_por_tipo"),       # 'hubo' da el contexto
+    ("cuantos sabotajes hay", "contar_incidencias_por_tipo"),
+    ("cuantas alertas en el pasillo", "contar_incidencias_por_tipo"),
+])
+def test_los_conteos_con_contexto_del_sistema_siguen_funcionando(texto, herramienta):
+    assert _p(texto)[0] == herramienta

@@ -317,6 +317,11 @@ def test_el_reporte_conversacional_declara_que_no_es_ciego_y_lista_ejecuciones_e
     assert "capacidad no construida" in texto  # sugerencias
 
 
+    # la primera corrida (antes de ajustar nada) queda registrada aunque despues se corrija el codigo
+    assert "Primera corrida" in texto and "9/12" in texto and "9/14" in texto and "0/7" in texto and "4/5" in texto
+    assert "toma nota de las evidencias" in texto  # la ejecucion erronea mas grave: una captura real
+
+
 def test_el_dataset_conversacional_tiene_las_cuatro_categorias_y_etiquetas_validas():
     from app.services.voice_service import interpretar_comando  # noqa: F401  (acciones validas abajo)
 

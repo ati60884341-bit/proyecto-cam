@@ -209,3 +209,28 @@ def test_evidencias_e_historial_ignoran_tipo(modelos):
 ])
 def test_debe_derivarse_al_asistente(texto, accion, va_al_asistente):
     assert h.debe_derivarse_al_asistente(texto, accion) is va_al_asistente
+
+
+# ---- captura solo con orden explicita (hallazgo de la evaluacion conversacional) ----
+
+@pytest.mark.parametrize("texto", [
+    "toma evidencia del ingreso", "tomar una captura del pasillo", "saca una imagen del patio",
+    "captura la imagen del patio", "saca una fotografia del estacionamiento", "toma la foto del ingreso",
+])
+def test_orden_explicita_de_captura_incluye_el_objeto_pegado_al_verbo(texto):
+    assert h.tiene_verbo_de_captura(texto)
+
+
+@pytest.mark.parametrize("texto", [
+    "toma nota de las evidencias del patio", "saca conclusiones de las evidencias del ingreso",
+    "toma en cuenta las fotos del pasillo", "oye toma las medidas y revisa la evidencia",
+])
+def test_un_verbo_de_captura_lejos_del_objeto_no_es_una_orden_de_capturar(texto):
+    """Medido: 'toma nota de las evidencias del patio' ejecuto una captura real
+    (archivo y fila en la BD): la unica accion que escribe no puede salir de una
+    frase ambigua."""
+    assert not h.tiene_verbo_de_captura(texto)
+
+
+def test_una_frase_ambigua_con_evidencias_va_al_asistente_y_no_captura():
+    assert h.debe_derivarse_al_asistente("jarvis toma nota de las evidencias del patio", "capturar")

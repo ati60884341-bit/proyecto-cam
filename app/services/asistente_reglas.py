@@ -128,7 +128,8 @@ def _herramienta(plano, zona):
         return "listar_evidencias"
     if zona is None and _POR_ZONA.search(plano):
         return "contar_incidencias_por_zona"
-    if _CONTEO.search(plano):
+    if _CONTEO.search(plano) and _DOMINIO.search(plano):
+        # "cuanto es quince por cuatro" no es un conteo de incidencias: hace falta contexto del sistema
         return "contar_incidencias_por_tipo"
     if _DOMINIO.search(plano):
         return "listar_incidencias"
