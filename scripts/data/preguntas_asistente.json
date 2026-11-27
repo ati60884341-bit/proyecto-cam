@@ -1,0 +1,306 @@
+[
+ {
+  "pregunta": "¿qué pasó en el patio en la última hora?",
+  "herramienta": "listar_incidencias",
+  "argumentos": {
+   "zona": "Patio",
+   "minutos_atras": 60
+  }
+ },
+ {
+  "pregunta": "¿hubo alguna incidencia en el ingreso en los últimos 30 minutos?",
+  "herramienta": "listar_incidencias",
+  "argumentos": {
+   "zona": "Ingreso",
+   "minutos_atras": 30
+  }
+ },
+ {
+  "pregunta": "muéstrame las incidencias del estacionamiento",
+  "herramienta": "listar_incidencias",
+  "argumentos": {
+   "zona": "Estacionamiento"
+  }
+ },
+ {
+  "pregunta": "¿qué pasó en el pasillo hace 2 horas?",
+  "herramienta": "listar_incidencias",
+  "argumentos": {
+   "zona": "Pasillo",
+   "minutos_atras": 120
+  }
+ },
+ {
+  "pregunta": "dame las últimas incidencias",
+  "herramienta": "listar_incidencias",
+  "argumentos": {}
+ },
+ {
+  "pregunta": "¿qué incidencias ocurrieron en el ingreso hace 15 minutos?",
+  "herramienta": "listar_incidencias",
+  "argumentos": {
+   "zona": "Ingreso",
+   "minutos_atras": 15
+  }
+ },
+ {
+  "pregunta": "que paso en el patio en la ultima hora",
+  "herramienta": "listar_incidencias",
+  "argumentos": {
+   "zona": "Patio",
+   "minutos_atras": 60
+  }
+ },
+ {
+  "pregunta": "¿hubo algo raro en el estacionamiento en las últimas 3 horas?",
+  "herramienta": "listar_incidencias",
+  "argumentos": {
+   "zona": "Estacionamiento",
+   "minutos_atras": 180
+  }
+ },
+ {
+  "pregunta": "lista las incidencias de las últimas 24 horas",
+  "herramienta": "listar_incidencias",
+  "argumentos": {
+   "minutos_atras": 1440
+  }
+ },
+ {
+  "pregunta": "¿qué alertas hubo en el pasillo?",
+  "herramienta": "listar_incidencias",
+  "argumentos": {
+   "zona": "Pasillo"
+  }
+ },
+ {
+  "pregunta": "¿ocurrió algo en el patio hace 45 minutos?",
+  "herramienta": "listar_incidencias",
+  "argumentos": {
+   "zona": "Patio",
+   "minutos_atras": 45
+  }
+ },
+ {
+  "pregunta": "cuéntame qué pasó en el ingreso",
+  "herramienta": "listar_incidencias",
+  "argumentos": {
+   "zona": "Ingreso"
+  }
+ },
+ {
+  "pregunta": "¿hubo sabotajes en el patio en la última hora?",
+  "herramienta": "listar_incidencias",
+  "argumentos": {
+   "zona": "Patio",
+   "minutos_atras": 60
+  }
+ },
+ {
+  "pregunta": "¿qué eventos hubo en total en los últimos 10 minutos?",
+  "herramienta": "listar_incidencias",
+  "argumentos": {
+   "minutos_atras": 10
+  }
+ },
+ {
+  "pregunta": "¿hubo amenazas en el ingreso en las últimas 2 horas?",
+  "herramienta": "listar_incidencias",
+  "argumentos": {
+   "zona": "Ingreso",
+   "minutos_atras": 120
+  }
+ },
+ {
+  "pregunta": "¿qué evidencias hay del patio?",
+  "herramienta": "listar_evidencias",
+  "argumentos": {
+   "zona": "Patio"
+  }
+ },
+ {
+  "pregunta": "muéstrame las fotos del ingreso de la última hora",
+  "herramienta": "listar_evidencias",
+  "argumentos": {
+   "zona": "Ingreso",
+   "minutos_atras": 60
+  }
+ },
+ {
+  "pregunta": "¿qué evidencias se capturaron en los últimos 30 minutos?",
+  "herramienta": "listar_evidencias",
+  "argumentos": {
+   "minutos_atras": 30
+  }
+ },
+ {
+  "pregunta": "dame las evidencias del estacionamiento",
+  "herramienta": "listar_evidencias",
+  "argumentos": {
+   "zona": "Estacionamiento"
+  }
+ },
+ {
+  "pregunta": "¿se guardó algún video en el pasillo hace 2 horas?",
+  "herramienta": "listar_evidencias",
+  "argumentos": {
+   "zona": "Pasillo",
+   "minutos_atras": 120
+  }
+ },
+ {
+  "pregunta": "lista las evidencias más recientes",
+  "herramienta": "listar_evidencias",
+  "argumentos": {}
+ },
+ {
+  "pregunta": "¿hay evidencias del patio en las últimas 3 horas?",
+  "herramienta": "listar_evidencias",
+  "argumentos": {
+   "zona": "Patio",
+   "minutos_atras": 180
+  }
+ },
+ {
+  "pregunta": "¿qué fotos se capturaron hace 20 minutos?",
+  "herramienta": "listar_evidencias",
+  "argumentos": {
+   "minutos_atras": 20
+  }
+ },
+ {
+  "pregunta": "¿cuántos sabotajes hubo en total?",
+  "herramienta": "contar_incidencias_por_tipo",
+  "argumentos": {}
+ },
+ {
+  "pregunta": "¿cuántas incidencias de cada tipo hubo en el patio?",
+  "herramienta": "contar_incidencias_por_tipo",
+  "argumentos": {
+   "zona": "Patio"
+  }
+ },
+ {
+  "pregunta": "cuenta las incidencias por tipo de la última hora",
+  "herramienta": "contar_incidencias_por_tipo",
+  "argumentos": {
+   "minutos_atras": 60
+  }
+ },
+ {
+  "pregunta": "¿cuántas amenazas y pánicos hubo en el ingreso?",
+  "herramienta": "contar_incidencias_por_tipo",
+  "argumentos": {
+   "zona": "Ingreso"
+  }
+ },
+ {
+  "pregunta": "resumen de incidencias por tipo en el estacionamiento",
+  "herramienta": "contar_incidencias_por_tipo",
+  "argumentos": {
+   "zona": "Estacionamiento"
+  }
+ },
+ {
+  "pregunta": "¿cuántas incidencias de cada tipo hubo en las últimas 2 horas?",
+  "herramienta": "contar_incidencias_por_tipo",
+  "argumentos": {
+   "minutos_atras": 120
+  }
+ },
+ {
+  "pregunta": "cuántos pánicos hubo en el pasillo en la última hora",
+  "herramienta": "contar_incidencias_por_tipo",
+  "argumentos": {
+   "zona": "Pasillo",
+   "minutos_atras": 60
+  }
+ },
+ {
+  "pregunta": "¿cuántos sabotajes hubo en los últimos 30 minutos?",
+  "herramienta": "contar_incidencias_por_tipo",
+  "argumentos": {
+   "minutos_atras": 30
+  }
+ },
+ {
+  "pregunta": "desglose por tipo de incidencia en el patio en las últimas 24 horas",
+  "herramienta": "contar_incidencias_por_tipo",
+  "argumentos": {
+   "zona": "Patio",
+   "minutos_atras": 1440
+  }
+ },
+ {
+  "pregunta": "¿en qué zona hubo más incidencias?",
+  "herramienta": "contar_incidencias_por_zona",
+  "argumentos": {}
+ },
+ {
+  "pregunta": "¿cuántas incidencias hubo en cada zona?",
+  "herramienta": "contar_incidencias_por_zona",
+  "argumentos": {}
+ },
+ {
+  "pregunta": "cuenta las incidencias por zona de la última hora",
+  "herramienta": "contar_incidencias_por_zona",
+  "argumentos": {
+   "minutos_atras": 60
+  }
+ },
+ {
+  "pregunta": "¿qué zona tuvo más alertas en las últimas 3 horas?",
+  "herramienta": "contar_incidencias_por_zona",
+  "argumentos": {
+   "minutos_atras": 180
+  }
+ },
+ {
+  "pregunta": "incidencias por zona en los últimos 30 minutos",
+  "herramienta": "contar_incidencias_por_zona",
+  "argumentos": {
+   "minutos_atras": 30
+  }
+ },
+ {
+  "pregunta": "¿cuál es la zona más problemática hoy en las últimas 24 horas?",
+  "herramienta": "contar_incidencias_por_zona",
+  "argumentos": {
+   "minutos_atras": 1440
+  }
+ },
+ {
+  "pregunta": "¿quién estuvo de turno?",
+  "herramienta": "listar_historial_turnos",
+  "argumentos": {}
+ },
+ {
+  "pregunta": "¿cuánto duraron los últimos turnos?",
+  "herramienta": "listar_historial_turnos",
+  "argumentos": {}
+ },
+ {
+  "pregunta": "muéstrame el historial de turnos",
+  "herramienta": "listar_historial_turnos",
+  "argumentos": {}
+ },
+ {
+  "pregunta": "¿qué turnos se cerraron en las últimas 12 horas?",
+  "herramienta": "listar_historial_turnos",
+  "argumentos": {
+   "minutos_atras": 720
+  }
+ },
+ {
+  "pregunta": "dame los turnos cerrados en las últimas 24 horas",
+  "herramienta": "listar_historial_turnos",
+  "argumentos": {
+   "minutos_atras": 1440
+  }
+ },
+ {
+  "pregunta": "¿cuándo terminó el último turno?",
+  "herramienta": "listar_historial_turnos",
+  "argumentos": {}
+ }
+]
