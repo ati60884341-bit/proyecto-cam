@@ -4,7 +4,7 @@ Enfoque: **reglas deterministas eligen la consulta; el LLM local solo redacta la
 
 ## 1. Clasificacion de preguntas (reglas, sin LLM)
 
-> **Desarrollo**: las preguntas que se miraron al escribir las reglas (no es una medida independiente). **Prueba**: conjunto congelado en git antes de implementar las reglas; **la cifra citable es la de Prueba**. Limitacion declarada: ambos conjuntos los redacto el mismo autor del clasificador, asi que la cifra de Prueba es optimista frente a preguntas escritas por terceros.
+> **Desarrollo**: las preguntas que se miraron al escribir las reglas (no es una medida independiente). **Prueba**: conjunto escrito y commiteado antes de las reglas; **es la cifra citable, con reservas**: lo redacto el mismo autor del clasificador en la misma sesion, asi que es optimista frente a preguntas escritas por terceros. Ademas, sus etiquetas se corrigieron (se agrego `tipo`) **despues de la revision** independiente: la primera corrida, con las etiquetas originales, fue 33/33, pero ya no es reproducible con los datos actuales.
 
 ### Desarrollo (44 preguntas)
 
@@ -20,23 +20,33 @@ Enfoque: **reglas deterministas eligen la consulta; el LLM local solo redacta la
 | Herramienta correcta | 33/33 (100%) |
 | Herramienta y argumentos correctos | 33/33 (100%) |
 
+### Limitaciones conocidas del clasificador
+
+Se responden con un limite explicito o no se responden, nunca con datos de mas:
+
+- No hay conteo de evidencias ni de turnos: *"cuantas fotos hay"* devuelve la lista (hasta 20) y la respuesta dice *"al menos N"* cuando llega al tope.
+- Un tiempo que no se sabe traducir (*ayer, esta tarde, el lunes, a las 3 pm, hace 3 dias, hace mas de una hora*), dos zonas, dos tipos en un listado o dos intenciones en una pregunta: se responde *"no entendi"*.
+- Una zona que no existe en la BD (*"la cocina"*) no se detecta: la consulta sale sin filtro de zona, y cada respuesta termina con *"(Consulta: ..., todas las zonas, ...)"* para que se note.
+- Los conjuntos no incluyen preguntas escritas por terceros ni transcripciones reales de voz.
+
 ## 2. Narracion (LLM local, datos fijos)
 
-> Mide **latencia** y **fidelidad numerica** (todo numero que el LLM escribe debe existir en los datos o en la pregunta; heuristica: no detecta cifras escritas con letras). La calidad de la prosa es subjetiva y se muestra con ejemplos, no con un porcentaje.
+> Dos metricas automaticas, **ninguna prueba que la respuesta sea correcta**: *fidelidad numerica* (toda cifra, hora o fecha que escribe el LLM existe tal cual en los datos o en la pregunta; no detecta cifras escritas con letras ni una cifra real atribuida a lo que no corresponde) y *cobertura* (la respuesta menciona los hechos clave del caso; no detecta que esten mal asociados). No detectan omisiones sutiles ni atribuciones erroneas: la calidad de la prosa se juzga leyendo los ejemplos de abajo.
 
 | Metrica | Resultado |
 |---|---|
 | Fidelidad numerica | 8/8 (100%) |
-| Latencia mediana | 9.5 s |
-| Latencia maxima | 44.7 s |
+| Cobertura de hechos clave | 5/8 (62%) |
+| Latencia mediana | 9.1 s |
+| Latencia maxima | 35.3 s |
 
-| Pregunta | Respuesta | Segundos | Cifras ajenas a los datos |
-|---|---|---|---|
-| ¿qué pasó en el patio en la última hora? | En la última hora, hubo un sabotaje en el patio a las 11:20, luego un panico en el ingreso a las 11:35 y finalmente una amenaza en el patio a las 11:50. | 29.9 | - |
-| ¿hubo alguna incidencia en el ingreso? | Hubo una incidencia de panico en el ingreso. Un botón de panico fue presionado. | 9.8 | - |
-| ¿cuántas incidencias de cada tipo hubo hoy? | Habíamos 4 incidencias de sabotaje, 2 de panico y 1 de amenaza hoy. | 8.9 | - |
-| ¿en qué zona hubo más incidencias? | En la zona del Patio hubo más incidencias, con un total de 5. | 7.6 | - |
-| ¿qué evidencias hay del patio? | Hay dos registros de la zona del patio. Uno es una foto capturada a las 11:22 y el otro es una video grabación a las 11:51, ambas realizadas por el operador uno. | 14.4 | - |
-| ¿cuánto duraron los últimos turnos? | Los últimos turnos d duraron 480 minutos. | 9.2 | - |
-| dame las últimas incidencias | Las últimas incidencias son: Sabotaje en el Patio, severidad normal, ocurrida el 27/11 a las 08:00, 08:07, 08:14, 08:21, 08:28, 08:35, 09:42, 09:49 y 09:56. | 44.7 | - |
-| ¿cuántas incidencias hubo en cada zona? | En la zona del Patio hubo 1 incidencia. | 6.1 | - |
+| Pregunta | Respuesta | Segundos | Cifras ajenas a los datos | Hechos clave que faltan |
+|---|---|---|---|---|
+| ¿qué pasó en el patio en la última hora? | En la última hora, se detectó una amenaza con arma en el patio a las 11:50. Luego, un operador mostró signos de fatiga a las 11:40. Finalmente, una cámara fue tapada con tela a las 11:20. | 35.0 | - | sabotaje |
+| ¿hubo alguna incidencia en el ingreso? | Hubo una incidencia de panico en el ingreso. Un botón de panico fue presionado. | 10.0 | - | - |
+| ¿cuántas incidencias de cada tipo hubo hoy? | Habíamos 4 incidencias de sabotaje, 2 de panico y 1 de amenaza. | 9.1 | - | - |
+| ¿en qué zona hubo más incidencias? | En la categoría Patio hubo más incidencias, con un total de 5. | 7.7 | - | - |
+| ¿qué evidencias hay del patio? | Hay dos registros de video y una foto del patio. | 9.0 | - | - |
+| ¿cuánto duraron los últimos turnos? | Los últimos turnos d duraron 455 minutos. | 8.6 | - | 480 |
+| dame las últimas incidencias | Las últimas incidencias son: Sabotaje en el Patio, severidad normal, ocurrida el 27/11 a las 11:59. | 35.3 | - | Pasillo |
+| ¿cuántas incidencias hubo en cada zona? | En la zona del Patio hubo 1 incidencia. | 6.1 | - | - |
