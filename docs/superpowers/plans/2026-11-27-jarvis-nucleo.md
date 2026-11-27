@@ -61,7 +61,7 @@ Entradas que el spec implica y los tests de cada tarea ejercitan a propósito:
 - Produces: `normalizar(texto: str) -> str` — minúsculas, sin tildes ni puntuación (`¿?¡!,.;:`), espacios simples; quita cortesías y muletillas; **solo el primer verbo** (la cabeza) pasa a infinitivo y pierde sus clíticos.
 
 - [ ] **Step 1: tests (rojo).** Tabla `entrada → salida` exacta:
-  - "Hola Jarvis, ¿puedes acercar el ingreso?" → `jarvis acercar el ingreso`  *(el normalizador NO quita "jarvis": lo hace la activación)*
+  - "Hola, ¿puedes acercar el ingreso?" → `acercar el ingreso`  *(el normalizador no conoce la palabra de activación: el núcleo la quita antes con `quitar_palabra`, Tarea 8)*
   - "puedes alejar un poco el estacionamiento por favor" → `alejar un poco el estacionamiento`
   - "mueve la cámara del pasillo a la derecha" → `mover la camara del pasillo a la derecha`
   - "voltea la cámara del ingreso a la izquierda" → `voltear la camara del ingreso a la izquierda`
