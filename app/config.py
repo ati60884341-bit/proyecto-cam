@@ -34,3 +34,7 @@ HILOS_TORCH_AMENAZA = 2
 # "blunt object" se excluyen a proposito: cualquier persona frente a la
 # camara no deberia disparar una incidencia critica.
 CLASES_AMENAZA = {"pistol", "knife", "Rifle", "shot-gun", "submachine-gun", "Gunmen", "knife_attacker"}
+
+OLLAMA_URL = "http://localhost:11434"
+OLLAMA_MODELO = "qwen2.5:1.5b-instruct"
+OLLAMA_TIMEOUT_SEG = 60

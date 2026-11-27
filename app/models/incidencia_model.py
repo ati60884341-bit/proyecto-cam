@@ -17,13 +17,29 @@ def crear(id_zona, tipo, descripcion, id_camara=None, id_turno=None, severidad="
     )
 
 
-def listar(limite=200):
+def _filtros(zona, desde, hasta):
+    condiciones, params = [], []
+    if zona is not None:
+        condiciones.append("z.Nombre = ?")
+        params.append(zona)
+    if desde is not None:
+        condiciones.append("i.FechaHora >= ?")
+        params.append(desde)
+    if hasta is not None:
+        condiciones.append("i.FechaHora <= ?")
+        params.append(hasta)
+    where = (" WHERE " + " AND ".join(condiciones)) if condiciones else ""
+    return where, params
+
+
+def listar(limite=200, zona=None, desde=None, hasta=None):
+    where, params = _filtros(zona, desde, hasta)
     return query(
         "SELECT TOP (?) i.IdIncidencia, z.Nombre AS Zona, i.Tipo, i.Severidad, i.Descripcion, "
         "i.FechaHora, i.Atendida "
-        "FROM cam.Incidencias i JOIN cam.Zonas z ON z.IdZona = i.IdZona "
-        "ORDER BY i.FechaHora DESC",
-        (limite,),
+        "FROM cam.Incidencias i JOIN cam.Zonas z ON z.IdZona = i.IdZona"
+        + where + " ORDER BY i.FechaHora DESC",
+        (limite, *params),
     )
 
 
@@ -34,12 +50,21 @@ def atender(id_incidencia):
     )
 
 
-def conteo_por_tipo():
-    return query("SELECT Tipo, COUNT(*) AS Total FROM cam.Incidencias GROUP BY Tipo ORDER BY Total DESC")
+def conteo_por_tipo(zona=None, desde=None, hasta=None):
+    where, params = _filtros(zona, desde, hasta)
+    return query(
+        "SELECT i.Tipo, COUNT(*) AS Total FROM cam.Incidencias i "
+        "JOIN cam.Zonas z ON z.IdZona = i.IdZona"
+        + where + " GROUP BY i.Tipo ORDER BY Total DESC",
+        tuple(params),
+    )
 
 
-def conteo_por_zona():
+def conteo_por_zona(desde=None, hasta=None):
+    where, params = _filtros(None, desde, hasta)
     return query(
         "SELECT z.Nombre AS Zona, COUNT(*) AS Total FROM cam.Incidencias i "
-        "JOIN cam.Zonas z ON z.IdZona = i.IdZona GROUP BY z.Nombre ORDER BY Total DESC"
+        "JOIN cam.Zonas z ON z.IdZona = i.IdZona"
+        + where + " GROUP BY z.Nombre ORDER BY Total DESC",
+        tuple(params),
     )

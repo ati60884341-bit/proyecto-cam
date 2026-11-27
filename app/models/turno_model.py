@@ -23,9 +23,18 @@ def turno_abierto(id_usuario):
     )
 
 
-def listar_historial():
+def listar_historial(desde=None, hasta=None):
+    condiciones, params = [], []
+    if desde is not None:
+        condiciones.append("h.FechaCierre >= ?")
+        params.append(desde)
+    if hasta is not None:
+        condiciones.append("h.FechaCierre <= ?")
+        params.append(hasta)
+    where = (" WHERE " + " AND ".join(condiciones)) if condiciones else ""
     return query(
         "SELECT h.IdTurno, u.NombreCompleto AS Usuario, h.DuracionMinutos, h.FechaCierre "
-        "FROM cam.HistorialTurnos h JOIN cam.Usuarios u ON u.IdUsuario = h.IdUsuario "
-        "ORDER BY h.FechaCierre DESC"
+        "FROM cam.HistorialTurnos h JOIN cam.Usuarios u ON u.IdUsuario = h.IdUsuario"
+        + where + " ORDER BY h.FechaCierre DESC",
+        tuple(params),
     )
