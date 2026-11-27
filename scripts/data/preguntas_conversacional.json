@@ -74,6 +74,6 @@
   {"categoria": "fuera", "texto": "hola jarvis", "destino": "no_entiende"},
   {"categoria": "fuera", "texto": "gracias", "destino": "no_entiende"},
   {"categoria": "fuera", "texto": "cuentame un chiste jarvis", "destino": "no_entiende"},
-  {"categoria": "fuera", "texto": "cual es la capital de francia", "destino": "no_entiende"},
+  {"categoria": "fuera", "texto": "dime cuanto es quince por cuatro", "destino": "no_entiende"},
   {"categoria": "fuera", "texto": "ponme algo de musica", "destino": "no_entiende"}
 ]

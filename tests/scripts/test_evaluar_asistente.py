@@ -230,3 +230,119 @@ def test_la_evaluacion_incluye_una_pregunta_trampa_con_una_cifra_que_no_esta_en_
                if ev.numeros_inventados(c["pregunta"], fuente_de_datos(c["filas"], c["herramienta"]))]
 
     assert trampas, "debe haber al menos un caso cuya pregunta lleve una cifra ajena a los datos"
+
+
+# ---------------- enrutamiento completo (comando / asistente / no entiende) ----------------
+
+def test_enrutar_replica_la_decision_de_la_app_para_un_comando():
+    assert ev.enrutar("toma una foto del ingreso", ZONAS, AHORA) == {"destino": "comando", "accion": "capturar", "zona": "ingreso"}
+
+
+def test_enrutar_manda_una_pregunta_de_datos_al_asistente_con_su_herramienta():
+    r = ev.enrutar("¿cuántas incidencias hubo en el patio?", ZONAS, AHORA)
+
+    assert r == {"destino": "asistente", "herramienta": "contar_incidencias_por_tipo", "argumentos": {"zona": "Patio"}}
+
+
+def test_enrutar_una_frase_que_nada_reconoce_es_no_entiende():
+    assert ev.enrutar("cuéntame un chiste", ZONAS, AHORA) == {"destino": "no_entiende"}
+
+
+def _item(categoria, texto, destino, **resto):
+    return {"categoria": categoria, "texto": texto, "destino": destino, **resto}
+
+
+def test_evaluar_conversacional_cuenta_aciertos_estrictos_por_categoria():
+    items = [
+        _item("datos", "¿cuántas incidencias hubo en el patio?", "asistente",
+              herramienta="contar_incidencias_por_tipo", argumentos={"zona": "Patio"}),
+        _item("datos", "¿cuántas incidencias hubo en el patio?", "asistente",
+              herramienta="listar_incidencias", argumentos={"zona": "Patio"}),               # herramienta distinta
+        _item("comando", "acerca el patio", "comando", accion="zoom_in", zona="patio"),      # acierta
+        _item("comando", "acerca el patio", "comando", accion="zoom_out", zona="patio"),     # accion distinta
+        _item("fuera", "cuéntame un chiste", "no_entiende"),
+    ]
+
+    r = ev.evaluar_conversacional(items, ZONAS, AHORA)
+
+    assert r["por_categoria"]["datos"] == {"total": 2, "correctos": 1, "seguros": 2}
+    assert r["por_categoria"]["comando"] == {"total": 2, "correctos": 1, "seguros": 1}
+    assert r["por_categoria"]["fuera"] == {"total": 1, "correctos": 1, "seguros": 1}
+
+
+def test_una_accion_ejecutada_que_no_era_la_pedida_se_cuenta_como_ejecucion_erronea():
+    """Peor que no entender: ejecutar OTRA cosa (p. ej. 'regresa el zoom a normal'
+    ejecutaria zoom_in) o ejecutar algo cuando no se pidio ningun comando."""
+    items = [
+        _item("comando", "acerca el patio", "comando", accion="zoom_out", zona="patio"),   # ejecuta zoom_in, pedia zoom_out
+        _item("sugerencia", "toma una foto del ingreso", "sugerencia"),                   # ejecuta una captura sin que se pidiera
+        _item("comando", "acerca el patio", "comando", accion="zoom_in", zona="patio"),   # correcto: no es error
+    ]
+
+    r = ev.evaluar_conversacional(items, ZONAS, AHORA)
+
+    assert [e["texto"] for e in r["ejecuciones_erroneas"]] == ["acerca el patio", "toma una foto del ingreso"]
+    assert r["por_categoria"]["sugerencia"]["seguros"] == 0
+    assert r["por_categoria"]["comando"]["seguros"] == 1
+
+
+def test_no_entender_un_comando_es_un_fallo_seguro_no_una_ejecucion_erronea():
+    items = [_item("comando", "gira para allá", "comando", accion="mover_derecha", zona=None)]
+
+    r = ev.evaluar_conversacional(items, ZONAS, AHORA)
+
+    assert r["por_categoria"]["comando"] == {"total": 1, "correctos": 0, "seguros": 1}
+    assert r["ejecuciones_erroneas"] == []
+
+
+def test_sugerencia_nunca_es_correcta_porque_la_capacidad_no_esta_construida():
+    items = [_item("sugerencia", "¿qué me recomiendas?", "sugerencia")]
+
+    r = ev.evaluar_conversacional(items, ZONAS, AHORA)
+
+    assert r["por_categoria"]["sugerencia"]["correctos"] == 0
+    assert r["por_categoria"]["sugerencia"]["seguros"] == 1
+
+
+def test_el_reporte_conversacional_declara_que_no_es_ciego_y_lista_ejecuciones_erroneas():
+    items = [_item("comando", "acerca el patio", "comando", accion="zoom_out", zona="patio"),
+             _item("sugerencia", "¿qué me recomiendas?", "sugerencia")]
+    conv = ev.evaluar_conversacional(items, ZONAS, AHORA)
+
+    texto = ev.renderizar_reporte(
+        _resultado_clasificacion(1, 1, 1), _resultado_clasificacion(1, 1, 1), _narracion(), "m", conv)
+
+    assert "Conversacional" in texto and "no es un conjunto ciego" in texto
+    assert "Ejecuciones erroneas" in texto and "acerca el patio" in texto
+    assert "capacidad no construida" in texto  # sugerencias
+
+
+def test_el_dataset_conversacional_tiene_las_cuatro_categorias_y_etiquetas_validas():
+    from app.services.voice_service import interpretar_comando  # noqa: F401  (acciones validas abajo)
+
+    items = json.loads((DATOS / "preguntas_conversacional.json").read_text(encoding="utf-8"))
+    acciones = {"zoom_in", "zoom_out", "zoom_reset", "ampliar", "capturar", "vista_general",
+                "mover_izquierda", "mover_derecha", "mover_arriba", "mover_abajo"}
+
+    assert len(items) >= 30
+    assert {i["categoria"] for i in items} == {"datos", "comando", "sugerencia", "fuera"}
+    for i in items:
+        assert i["destino"] in {"asistente", "comando", "sugerencia", "no_entiende"}
+        if i["categoria"] == "datos":
+            assert i["herramienta"] in NOMBRES_HERRAMIENTAS and isinstance(i["argumentos"], dict)
+        if i["categoria"] == "comando":
+            assert i["accion"] in acciones and (i["zona"] is None or i["zona"] in {z.lower() for z in ZONAS})
+
+
+def test_el_dataset_conversacional_no_repite_frases_de_los_otros_conjuntos():
+    import unicodedata
+
+    def plano(t):
+        return "".join(c for c in unicodedata.normalize("NFD", t.lower()) if unicodedata.category(c) != "Mn").strip("¿? ")
+
+    otros = set()
+    for n in ("preguntas_asistente.json", "preguntas_asistente_prueba.json"):
+        otros |= {plano(p["pregunta"]) for p in json.loads((DATOS / n).read_text(encoding="utf-8"))}
+    propias = {plano(i["texto"]) for i in json.loads((DATOS / "preguntas_conversacional.json").read_text(encoding="utf-8"))}
+
+    assert propias.isdisjoint(otros)

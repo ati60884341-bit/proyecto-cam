@@ -23,13 +23,15 @@ from pathlib import Path
 RAIZ_PROYECTO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ_PROYECTO))
 
-from app.services.asistente_herramientas import sin_tildes  # noqa: E402
+from app.services.asistente_herramientas import debe_derivarse_al_asistente, sin_tildes  # noqa: E402
 from app.services.asistente_reglas import interpretar_pregunta  # noqa: E402
 from app.services.asistente_service import (  # noqa: E402
     AsistenteNoDisponible, OllamaCliente, fuente_de_datos, narrar_verificado)
+from app.services.voice_service import interpretar_comando  # noqa: E402
 
 DESARROLLO = RAIZ_PROYECTO / "scripts" / "data" / "preguntas_asistente.json"
 PRUEBA = RAIZ_PROYECTO / "scripts" / "data" / "preguntas_asistente_prueba.json"
+CONVERSACIONAL = RAIZ_PROYECTO / "scripts" / "data" / "preguntas_conversacional.json"
 REPORTE = RAIZ_PROYECTO / "docs" / "resultados" / "evaluacion_asistente.md"
 ARGUMENTOS_EVALUADOS = ("zona", "tipo", "minutos_atras")
 ZONAS_EVALUACION = ["Ingreso", "Patio", "Estacionamiento", "Pasillo"]
@@ -168,6 +170,52 @@ def casos_narracion():
     ]
 
 
+# ---------------- 3. enrutamiento completo (hablarle al Jarvis) ----------------
+
+def enrutar(texto, zonas, ahora):
+    """Replica la decision de la app para una frase: ejecutarla como comando,
+    mandarla al asistente de datos, o no entenderla. Usa las mismas funciones que
+    el controlador (`interpretar_comando`, `debe_derivarse_al_asistente`)."""
+    accion, zona, _ = interpretar_comando(texto)
+    if debe_derivarse_al_asistente(texto, accion):
+        eleccion = interpretar_pregunta(texto, zonas, ahora)
+        if eleccion is None:
+            return {"destino": "no_entiende"}
+        return {"destino": "asistente", "herramienta": eleccion[0], "argumentos": eleccion[1]}
+    return {"destino": "comando", "accion": accion, "zona": zona}
+
+
+def _correcto(item, obtenido):
+    if item["destino"] != obtenido["destino"]:
+        return False
+    if item["destino"] == "asistente":
+        return obtenido["herramienta"] == item["herramienta"] and _argumentos_ok(item["argumentos"], obtenido["argumentos"])
+    if item["destino"] == "comando":
+        return obtenido["accion"] == item["accion"] and obtenido["zona"] == item["zona"]
+    return True
+
+
+def evaluar_conversacional(items, zonas, ahora):
+    """Por categoria: `correctos` (estricto: el destino y sus detalles) y `seguros`
+    (no se ejecuto un comando equivocado). Una `ejecucion_erronea` es peor que no
+    entender: se ejecuto un comando que no era el pedido, o sin que se pidiera."""
+    por_categoria, detalle, erroneas = {}, [], []
+    for item in items:
+        obtenido = enrutar(item["texto"], zonas, ahora)
+        correcto = _correcto(item, obtenido)
+        ejecucion_erronea = obtenido["destino"] == "comando" and not correcto
+        cat = por_categoria.setdefault(item["categoria"], {"total": 0, "correctos": 0, "seguros": 0})
+        cat["total"] += 1
+        cat["correctos"] += correcto
+        cat["seguros"] += not ejecucion_erronea
+        registro = {"categoria": item["categoria"], "texto": item["texto"], "esperado": item,
+                    "obtenido": obtenido, "correcto": correcto}
+        detalle.append(registro)
+        if ejecucion_erronea:
+            erroneas.append(registro)
+    return {"por_categoria": por_categoria, "detalle": detalle, "ejecuciones_erroneas": erroneas}
+
+
 # ---------------- reporte ----------------
 
 def _fila_de_metrica(nombre, ok, total):
@@ -184,7 +232,72 @@ def _tabla_clasificacion(titulo, r):
     ]
 
 
-def renderizar_reporte(desarrollo, prueba, narracion, modelo):
+_NOMBRE_CATEGORIA = {
+    "datos": "Preguntas de datos", "comando": "Comandos de control",
+    "sugerencia": "Sugerencias (capacidad no construida)", "fuera": "Fuera de dominio",
+}
+
+
+def _describir_esperado(item):
+    if item["destino"] == "asistente":
+        return f"asistente: {item['herramienta']} {json.dumps(item['argumentos'], ensure_ascii=False)}"
+    if item["destino"] == "comando":
+        return f"comando: {item['accion']} ({item['zona'] or 'sin zona'})"
+    return item["destino"]
+
+
+def _describir_obtenido(obtenido):
+    if obtenido["destino"] == "asistente":
+        return f"asistente: {obtenido['herramienta']} {json.dumps(obtenido['argumentos'], ensure_ascii=False)}"
+    if obtenido["destino"] == "comando":
+        return f"comando: {obtenido['accion']} ({obtenido['zona'] or 'sin zona'})"
+    return obtenido["destino"]
+
+
+def _seccion_conversacional(conv):
+    lineas = [
+        "", "## 3. Conversacional: enrutamiento completo (hablarle al Jarvis)", "",
+        "> **Este conjunto no es un conjunto ciego**: lo redacto quien construyo el sistema, a partir del escenario "
+        "descrito por el usuario (hablar como a una persona, controlar el programa por voz, pedir sugerencias). "
+        "Se congelo en git y se etiqueto **antes** de medir; se reporta la primera corrida y no se ajusto nada "
+        "contra el. Mide la decision completa: ejecutar un comando, consultar datos o no entender.",
+        "",
+        "| Categoria | Frases | Correctas (estricto) | Sin ejecucion erronea |", "|---|---|---|---|",
+    ]
+    for categoria in ("datos", "comando", "sugerencia", "fuera"):
+        c = conv["por_categoria"].get(categoria)
+        if c:
+            nota = " (0 por diseno: capacidad no construida)" if categoria == "sugerencia" else ""
+            lineas.append(f"| {_NOMBRE_CATEGORIA[categoria]} | {c['total']} | "
+                          f"{c['correctos']}/{c['total']} ({c['correctos'] / (c['total'] or 1):.0%}){nota} | "
+                          f"{c['seguros']}/{c['total']} |")
+    lineas += ["", "Correcta: el destino y sus detalles coinciden con la etiqueta (herramienta y argumentos en datos; "
+                   "accion y zona en comandos). *Sin ejecucion erronea*: no se ejecuto un comando equivocado "
+                   "(no entender es un fallo seguro).", ""]
+    erroneas = conv["ejecuciones_erroneas"]
+    lineas += ["#### Ejecuciones erroneas (peor que no entender)", ""]
+    if erroneas:
+        lineas += ["| Frase | Se esperaba | Se ejecuto |", "|---|---|---|"]
+        lineas += [f"| {e['texto']} | {_describir_esperado(e['esperado'])} | {_describir_obtenido(e['obtenido'])} |"
+                   for e in erroneas]
+    else:
+        lineas.append("Ninguna.")
+    fallos = [d for d in conv["detalle"] if not d["correcto"] and d["categoria"] != "sugerencia"
+              and d not in erroneas]
+    if fallos:
+        lineas += ["", "#### Otros fallos (no entendio o respondio otra cosa)", "",
+                   "| Frase | Se esperaba | Obtenido |", "|---|---|---|"]
+        lineas += [f"| {d['texto']} | {_describir_esperado(d['esperado'])} | {_describir_obtenido(d['obtenido'])} |"
+                   for d in fallos]
+    sugerencias = [d for d in conv["detalle"] if d["categoria"] == "sugerencia"]
+    if sugerencias:
+        lineas += ["", "#### Sugerencias: que hace hoy el sistema (capacidad no construida)", "",
+                   "| Frase | Obtenido |", "|---|---|"]
+        lineas += [f"| {d['texto']} | {_describir_obtenido(d['obtenido'])} |" for d in sugerencias]
+    return lineas
+
+
+def renderizar_reporte(desarrollo, prueba, narracion, modelo, conversacional=None):
     lineas = [
         "# Evaluacion del asistente conversacional (Pilar 2)",
         "",
@@ -256,6 +369,8 @@ def renderizar_reporte(desarrollo, prueba, narracion, modelo):
         lineas.append(f"| {d['pregunta']} | {respuesta} | {d['origen']} | {d['segundos']:.1f} | "
                       f"{', '.join(d['inventados']) or '-'} | {', '.join(d['faltan']) or '-'} | "
                       f"{'; '.join(d['problemas']) or '-'} |")
+    if conversacional is not None:
+        lineas += _seccion_conversacional(conversacional)
     return "\n".join(lineas) + "\n"
 
 
@@ -268,8 +383,11 @@ def main():
     except AsistenteNoDisponible as exc:
         sys.exit(f"{exc}\nLa parte de narracion necesita Ollama corriendo con el modelo {cliente.modelo}.")
     narracion = narrar_casos(casos_narracion(), cliente)
+    conversacional = evaluar_conversacional(
+        json.loads(CONVERSACIONAL.read_text(encoding="utf-8")), ZONAS_EVALUACION, AHORA_EVALUACION)
     REPORTE.parent.mkdir(parents=True, exist_ok=True)
-    REPORTE.write_text(renderizar_reporte(desarrollo, prueba, narracion, cliente.modelo), encoding="utf-8")
+    REPORTE.write_text(renderizar_reporte(desarrollo, prueba, narracion, cliente.modelo, conversacional),
+                         encoding="utf-8")
     print(f"Reporte escrito en {REPORTE}")
 
 
