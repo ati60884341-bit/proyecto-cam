@@ -1014,3 +1014,59 @@ def test_si_una_accion_de_una_pendiente_de_dos_desaparece_no_se_ejecuta_ninguna(
     r = texto(jarvis, "sí")
 
     assert r.tipo == "error" and entorno.llamadas == []          # ni siquiera la primera
+
+
+# ---------------- Fase 3, Tarea 1: contexto de dialogo ----------------
+
+def test_tras_una_accion_directa_el_contexto_recuerda_la_zona_y_la_accion(jarvis):
+    texto(jarvis, "acerca el patio")
+
+    assert jarvis.contexto.zona == "Patio" and jarvis.contexto.accion.accion == "zoom_in"
+    assert jarvis.contexto.accion.zona == "Patio"
+
+
+def test_tras_una_consulta_de_datos_el_contexto_guarda_el_texto_y_la_zona(jarvis):
+    texto(jarvis, "que paso en el patio en la ultima hora")
+
+    assert jarvis.contexto.consulta == "que paso en el patio en la ultima hora"
+    assert jarvis.contexto.consulta_zona == "Patio"
+
+
+def test_una_consulta_sin_zona_guarda_el_texto_sin_zona(jarvis):
+    texto(jarvis, "cuantas incidencias hubo hoy")
+
+    assert jarvis.contexto.consulta == "cuantas incidencias hubo hoy" and jarvis.contexto.consulta_zona is None
+
+
+def test_lo_que_no_se_ejecuto_no_entra_al_contexto(jarvis, entorno):
+    texto(jarvis, "elimina las evidencias")                       # prohibida
+    texto(jarvis, "acerca la camara de la cocina")                # zona que no existe: no hay camara ni zona
+    texto(jarvis, "acerca")                                       # faltante
+
+    assert jarvis.contexto.zona is None and jarvis.contexto.accion is None and entorno.llamadas == []
+
+
+def test_una_zona_sin_camara_no_entra_al_contexto(reloj):
+    j = Jarvis(EntornoFalso(zonas=("Ingreso",)), lambda: ZONAS, ahora=reloj)
+
+    assert texto(j, "acerca el patio").tipo == "faltante"
+    assert j.contexto.zona is None
+
+
+def test_el_contexto_se_olvida_a_los_6_minutos(jarvis, reloj):
+    texto(jarvis, "acerca el patio")
+    reloj.avanzar(360)
+
+    assert jarvis.contexto.zona is None and jarvis.contexto.accion is None
+
+
+def test_recordar_incidencias_alimenta_el_contexto(jarvis):
+    jarvis.recordar_incidencias([{"IdIncidencia": 4, "Zona": "Patio", "Tipo": "Sabotaje", "FechaHora": "x"}])
+
+    assert [f["IdIncidencia"] for f in jarvis.contexto.incidencias] == [4]
+
+
+def test_una_propuesta_que_no_se_confirma_no_entra_al_contexto(jarvis):
+    texto(jarvis, "apaga la deteccion de amenazas")               # queda pendiente: todavia no se hizo
+
+    assert jarvis.contexto.accion is None

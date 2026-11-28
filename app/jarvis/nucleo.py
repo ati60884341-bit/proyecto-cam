@@ -13,8 +13,10 @@ from typing import Callable, Iterable, Optional, Sequence
 from app.jarvis.acciones import REGISTRO, Entorno, Riesgo
 from app.jarvis.activacion import contiene_palabra, elegir_hipotesis, menciona_la_palabra, quitar_palabra
 from app.jarvis.confirmacion import GestorDeConfirmacion, Pendiente, clasificar_respuesta
+from app.jarvis.contexto import Contexto
 from app.jarvis.interprete import interpretar
 from app.jarvis.normalizador import normalizar
+from app.services.asistente_reglas import zonas_mencionadas
 from app.services.asistente_sensibilidad import MENSAJE_SENSIBLE_VOZ
 
 MENSAJE_PROHIBIDA = "Eso se hace a mano en pantalla."
@@ -25,6 +27,9 @@ MENSAJE_POSICION = "Di «jarvis» al principio o al final de la frase."
 _CONECTORES = frozenset({"y", "e", "luego", "despues", "ademas", "tambien", "pero", "inmediatamente", "enseguida",
                          "mientras", "antes"})
 _ESCRITURA = (Riesgo.ESCRIBIR_BAJO, Riesgo.ESCRIBIR_ALTO, Riesgo.EXTERNO)
+# lo que "otra vez" puede repetir y de lo que "acercalo mas" puede hablar: solo acciones YA ejecutadas
+_REPETIBLES = frozenset({"zoom_in", "zoom_out", "zoom_reset", "mover", "ampliar", "capturar", "reconectar",
+                         "abrir_pantalla"})
 _FALTANTE = {"zona": "Indica en qué zona.", "direccion": "Indica hacia dónde.",
              "numero": "Indica el número de la evidencia.", "pantalla": "Indica qué pantalla abrir.",
              "referencia": "Indica cuáles: «todas», una zona o un tipo, o «la última del patio»."}
@@ -78,8 +83,20 @@ class Jarvis:
         self._alias = list(alias)
         self._texto_usado = ""
         self._gestor = GestorDeConfirmacion(ahora)
+        self._contexto = Contexto(ahora)
 
     # ---------------- API ----------------
+    @property
+    def contexto(self) -> Contexto:
+        return self._contexto
+
+    def recordar_incidencias(self, filas) -> None:
+        """El controlador avisa de las incidencias que mostro (respuesta del asistente o pantalla abierta por voz)."""
+        try:
+            self._contexto.recordar_incidencias(filas)
+        except Exception:
+            traceback.print_exc()
+
     def actualizar_alias(self, alias: Iterable[str]) -> None:
         """Cambia los alias de la palabra de activacion sin recrear a Jarvis (p. ej. tras calibrar)."""
         self._alias = list(alias)
@@ -188,6 +205,7 @@ class Jarvis:
         if self._son_dos_ordenes(sin_palabra, intencion):
             return _resultado_fijo("faltante", MENSAJE_UNA_ORDEN)
         if intencion.tipo == "datos":
+            self._recordar_consulta(sin_palabra)
             return Resultado("datos", consulta=sin_palabra)
         return self._comando(intencion, principal)
 
@@ -264,6 +282,7 @@ class Jarvis:
             accion.riesgo is Riesgo.ESCRIBIR_BAJO and intencion.orden_explicita and zona is not None)
         if directa:
             texto, sensible = _texto_y_sensible(accion.ejecutar(self._entorno, ranuras))
+            self._recordar_accion(accion, intencion, zona)       # solo lo que SE EJECUTO (si lanzo, no se llega aqui)
             return _con_sensibilidad("ejecutado", texto, sensible, accion=etiqueta, zona=zona,
                                      confirmada_por="directa")
         if accion.preparar is not None and accion.riesgo in (Riesgo.ESCRIBIR_ALTO, Riesgo.EXTERNO):
@@ -273,6 +292,17 @@ class Jarvis:
             ranuras = preparadas
         origen = "ambigua" if accion.riesgo is Riesgo.ESCRIBIR_BAJO else "alto_impacto"
         return self.proponer(((accion.nombre, ranuras),), origen, accion.describir(ranuras))
+
+    def _recordar_accion(self, accion, intencion, zona):
+        if accion.nombre not in _REPETIBLES:
+            return
+        if zona is not None:
+            self._contexto.recordar_zona(zona)
+        self._contexto.recordar_accion(replace(intencion, zona=zona))
+
+    def _recordar_consulta(self, texto):
+        zonas = zonas_mencionadas(normalizar(texto), self._zonas())
+        self._contexto.recordar_consulta(texto, zonas[0] if len(zonas) == 1 else None)
 
     def _zona_con_camara(self, zona):
         if zona is None:
