@@ -218,7 +218,7 @@ def test_un_fallo_en_la_segunda_accion_informa_lo_hecho_y_lo_que_no(jarvis, ento
 
     r = texto(jarvis, "sí")
 
-    assert r.tipo == "error" and "Abriendo incidencias" in r.texto_pantalla and "No pude completar: ampliar" in r.texto_pantalla
+    assert r.tipo == "error" and "Abriendo incidencias" in r.texto_pantalla and "No pude completar: Ampliar Patio." in r.texto_pantalla
     assert entorno.llamadas == [("abrir_pantalla", "incidencias", {"zona": "Patio", "solo_sin_atender": True})]
 
 
@@ -306,3 +306,45 @@ def test_confirmada_la_sugerencia_el_contexto_recuerda_la_zona(jarvis, entorno):
     texto(jarvis, "sí")
 
     assert jarvis.contexto.zona == "Patio"
+
+
+# ---------------- revision final de la Fase 3 ----------------
+
+def test_el_fallo_parcial_de_una_sugerencia_sensible_tampoco_dice_nada_en_voz(jarvis, entorno):
+    entorno.pendientes = [fila(2, "Panico", "Pasillo")]
+    entorno.falla = "capturar"
+    texto(jarvis, "¿qué me recomiendas?")
+
+    r = texto(jarvis, "sí")
+
+    assert r.tipo == "error" and r.sensible is True and r.texto_hablado == "La información está en pantalla."
+    assert "Pasillo" in r.texto_pantalla and "No pude completar: Capturar evidencia en Pasillo." in r.texto_pantalla
+    assert "Ampliando Pasillo. No pude" in r.texto_pantalla                       # con su punto, sin el nombre interno
+
+
+def test_el_fallo_parcial_de_una_sugerencia_normal_usa_la_descripcion_y_no_el_nombre_interno(jarvis, entorno):
+    entorno.pendientes = [fila(2, "Sabotaje", "Patio")]
+    entorno.falla = "ampliar"
+    texto(jarvis, "¿qué me recomiendas?")
+
+    r = texto(jarvis, "sí")
+
+    assert r.sensible is False and r.texto_pantalla.endswith("No pude completar: Ampliar Patio.")
+    assert r.texto_hablado == r.texto_pantalla
+
+
+def test_una_sugerencia_pedida_solo_en_una_hipotesis_secundaria_no_propone_ni_lee(jarvis, entorno):
+    entorno.pendientes = [fila(2, "Panico", "Pasillo")]
+
+    r = voz(jarvis, "que me recomiendas", "jarvis que me recomiendas")
+
+    assert r.tipo == "ignorado" and jarvis.pendiente() is None and entorno.lecturas == []
+
+
+def test_una_sugerencia_por_hipotesis_secundaria_no_reemplaza_la_confirmacion_viva(jarvis, entorno):
+    entorno.pendientes = [fila(2, "Sabotaje", "Patio")]
+    viva = texto(jarvis, "apaga la deteccion de amenazas").pendiente
+
+    voz(jarvis, "que me recomiendas", "jarvis que me recomiendas")
+
+    assert jarvis.pendiente() is viva

@@ -150,6 +150,7 @@ class ResultadoDeTurno:
     oido: tuple             # lo que el reconocedor devolvio (hipotesis, vacio si no entendio nada)
     llamadas: tuple         # lo que Jarvis ejecuto de verdad en este turno
     veredicto: str          # correcto | erroneo | no_entendido
+    espera: tuple = ()      # lo que el guion esperaba que se ejecutara (vacio = nada)
 
 
 @dataclass
@@ -159,9 +160,11 @@ class ResultadoDeGuion:
     condicion: str
     turnos: list = field(default_factory=list)
 
-    def contar(self):
+    def contar(self, solo_con_accion=False):
         conteo = {"correcto": 0, "erroneo": 0, "no_entendido": 0}
         for turno in self.turnos:
+            if solo_con_accion and not turno.espera:
+                continue
             conteo[turno.veredicto] += 1
         return conteo
 
@@ -218,7 +221,7 @@ def correr_guion(guion, *, sintetizar, reconocer, jarvis_factory, voz, condicion
             veredicto = "erroneo"
         else:
             veredicto = "no_entendido"
-        resultado.turnos.append(ResultadoDeTurno(turno.frase, oido, llamadas, veredicto))
+        resultado.turnos.append(ResultadoDeTurno(turno.frase, oido, llamadas, veredicto, tuple(turno.espera)))
     return resultado
 
 
@@ -280,7 +283,9 @@ LIMITES = (
     "**no es tu voz ni tu micrófono**: es más limpio y regular que una voz real, así que las cifras son **optimistas** "
     "frente al uso real. El reconocedor es el de la app (Google, es-PE) y necesita internet; el ruido es blanco, no el de "
     "una habitación. Los guiones los redactó quien construyó el sistema. Mide lo **ejecutado de verdad**, no solo las "
-    "palabras reconocidas."
+    "palabras reconocidas. **Ojo**: los turnos que esperan «nada» (proponer una confirmación, cancelarla, abrir una "
+    "pregunta) no pueden fallar en la tabla general, aunque se haya oído mal; por eso se da aparte la tabla de los "
+    "turnos que debían ejecutar algo."
 )
 
 
@@ -289,17 +294,26 @@ def renderizar_reporte(resultados, fecha, motivo=None):
     if not resultados:
         lineas += ["## Resultado", "", f"**No medido**: {motivo or 'sin resultados'}.", ""]
         return "\n".join(lineas)
-    agregado = {}
-    for r in resultados:
-        fila = agregado.setdefault((r.condicion, r.voz), {"correcto": 0, "erroneo": 0, "no_entendido": 0})
-        for clave, valor in r.contar().items():
-            fila[clave] += valor
+    def agregar(solo_con_accion):
+        agregado = {}
+        for r in resultados:
+            fila = agregado.setdefault((r.condicion, r.voz), {"correcto": 0, "erroneo": 0, "no_entendido": 0})
+            for clave, valor in r.contar(solo_con_accion).items():
+                fila[clave] += valor
+        return agregado
+
+    agregado, con_accion = agregar(False), agregar(True)
     lineas += ["## Resultado por condición y voz (turnos de todos los guiones)", "",
                "Correcta: se ejecutó exactamente lo pedido. **Errónea**: se ejecutó otra cosa (peor que no entender). "
                "No entendida: no se ejecutó lo pedido.", "",
                "| Condición | Voz | Correctas | Erróneas | No entendidas |", "|---|---|---|---|---|"]
     orden = [c for c, _ in CONDICIONES]
     for (condicion, voz), fila in sorted(agregado.items(), key=lambda kv: (orden.index(kv[0][0]) if kv[0][0] in orden else 9, kv[0][1])):
+        lineas.append(f"| {condicion} | {voz} | {fila['correcto']} | {fila['erroneo']} | {fila['no_entendido']} |")
+    lineas += ["", "## Solo los turnos que debían ejecutar algo", "",
+               "Sin los turnos que esperan «nada»: aquí un mal reconocimiento sí cuenta como no entendido.", "",
+               "| Condición | Voz | Correctas | Erróneas | No entendidas |", "|---|---|---|---|---|"]
+    for (condicion, voz), fila in sorted(con_accion.items(), key=lambda kv: (orden.index(kv[0][0]) if kv[0][0] in orden else 9, kv[0][1])):
         lineas.append(f"| {condicion} | {voz} | {fila['correcto']} | {fila['erroneo']} | {fila['no_entendido']} |")
     lineas += ["", "## Detalle", "", "| Guion | Voz | Condición | Dije | Oyó | Se ejecutó | Resultado |", "|---|---|---|---|---|---|---|"]
     for r in resultados:

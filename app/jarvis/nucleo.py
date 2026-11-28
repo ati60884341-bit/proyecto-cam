@@ -346,10 +346,14 @@ class Jarvis:
 
     def _comando(self, intencion, principal=True):
         if intencion.accion == "sugerir":
+            if not principal:
+                return _resultado_fijo("ignorado", MENSAJE_REPETIR)    # una pendiente nueva no sale de una hipotesis secundaria
             return self._sugerir()
         if intencion.faltantes:
             faltante = intencion.faltantes[0]
             if faltante == "referencia" and "referencia" in intencion.ranuras:
+                if not principal:
+                    return _resultado_fijo("ignorado", MENSAJE_REPETIR)  # propondria atender: la palabra va en la principal
                 return self._resolver_referencia(intencion)
             if faltante in _ACLARABLES:
                 self._aclaraciones.abrir(intencion, faltante)
@@ -520,8 +524,12 @@ class Jarvis:
             except Exception:
                 traceback.print_exc()
                 # fallo parcial: se informa lo que SI se hizo y lo que no (no se ejecutan las siguientes)
-                hecho = " ".join(textos)
-                return _resultado_fijo("error", f"{hecho} No pude completar: {nombre}.".strip() if hecho else MENSAJE_ERROR)
+                if not textos:
+                    return _resultado_fijo("error", MENSAJE_ERROR)
+                hecho = " ".join(t if t.rstrip().endswith((".", "!", "?")) else t.rstrip() + "." for t in textos)
+                faltante = REGISTRO[nombre].describir(ranuras)
+                # lo sensible (sugerencia de la regla 1) sigue siendo sensible aunque falle a medias: la voz calla
+                return _con_sensibilidad("error", f"{hecho} No pude completar: {faltante}.", sensible)
         self._recordar_confirmada(pendiente.acciones)
         nombre, ranuras = pendiente.acciones[0]
         texto = " ".join(textos)

@@ -265,3 +265,11 @@ def test_preparar_descarta_lo_que_el_entorno_devuelva_fuera_de_los_ids_pedidos(e
     preparadas = REGISTRO["atender_incidencias"].preparar(entorno, {"filtros": {"alcance": "una", "ids": [7]}})
 
     assert preparadas["ids"] == [7]
+
+
+def test_atender_esa_solo_en_una_hipotesis_secundaria_no_propone_nada(jarvis, entorno):
+    mostrar(jarvis, entorno, SABOTAJE)
+
+    r = voz(jarvis, "atiende esa", "jarvis atiende esa")
+
+    assert r.tipo == "ignorado" and jarvis.pendiente() is None and entorno.lecturas == []

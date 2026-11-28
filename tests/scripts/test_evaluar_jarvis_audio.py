@@ -123,3 +123,23 @@ def test_el_reporte_sin_resultados_dice_que_no_se_midio():
     texto = ev.renderizar_reporte([], "2026-11-28", motivo="sin red")
 
     assert "no medido" in texto.lower() and "sin red" in texto
+
+
+def test_el_reporte_declara_que_los_turnos_que_esperan_nada_no_pueden_fallar_y_separa_los_que_ejecutan():
+    oido = {"jarvis apaga la detección de amenazas": ["jarvis apaga la detección de amenazas"],
+            "jarvis sí": ["jarvis"]}                                       # el «sí» no se oyó: la confirmación no ocurrió
+    r = correr(GUION_CONFIRMAR, oido, condicion="SNR5")
+
+    texto = ev.renderizar_reporte([r], "2026-11-28")
+
+    assert "esperan «nada»" in texto and "no pueden fallar" in texto
+    assert "solo los turnos que debían ejecutar algo" in texto.lower()
+    # el primer turno (esperaba nada) cuenta como correcto en la tabla general, pero NO en la de turnos con accion
+    assert "| SNR5 | es | 1 | 0 | 1 |" in texto            # general: 1 correcto + 1 no entendido
+    assert "| SNR5 | es | 0 | 0 | 1 |" in texto            # solo con accion: el unico turno con accion no se entendio
+
+
+def test_cada_turno_guarda_lo_que_esperaba():
+    r = correr(GUION_ZOOM, {"jarvis acerca la cámara del patio": ["jarvis acerca la cámara del patio"]})
+
+    assert r.turnos[0].espera == ZOOM_PATIO

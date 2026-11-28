@@ -2,7 +2,7 @@
 
 Fecha: 2026-11-28
 
-> **Límites**: el audio es **voz sintética** de Windows (Helena en español; Zira pronuncia «jarvis» en inglés), **no es tu voz ni tu micrófono**: es más limpio y regular que una voz real, así que las cifras son **optimistas** frente al uso real. El reconocedor es el de la app (Google, es-PE) y necesita internet; el ruido es blanco, no el de una habitación. Los guiones los redactó quien construyó el sistema. Mide lo **ejecutado de verdad**, no solo las palabras reconocidas.
+> **Límites**: el audio es **voz sintética** de Windows (Helena en español; Zira pronuncia «jarvis» en inglés), **no es tu voz ni tu micrófono**: es más limpio y regular que una voz real, así que las cifras son **optimistas** frente al uso real. El reconocedor es el de la app (Google, es-PE) y necesita internet; el ruido es blanco, no el de una habitación. Los guiones los redactó quien construyó el sistema. Mide lo **ejecutado de verdad**, no solo las palabras reconocidas. **Ojo**: los turnos que esperan «nada» (proponer una confirmación, cancelarla, abrir una pregunta) no pueden fallar en la tabla general, aunque se haya oído mal; por eso se da aparte la tabla de los turnos que debían ejecutar algo.
 
 ## Resultado por condición y voz (turnos de todos los guiones)
 
@@ -15,7 +15,20 @@ Correcta: se ejecutó exactamente lo pedido. **Errónea**: se ejecutó otra cosa
 | SNR10 | en | 13 | 0 | 1 |
 | SNR10 | es | 14 | 0 | 0 |
 | SNR5 | en | 13 | 0 | 1 |
-| SNR5 | es | 11 | 0 | 3 |
+| SNR5 | es | 10 | 0 | 4 |
+
+## Solo los turnos que debían ejecutar algo
+
+Sin los turnos que esperan «nada»: aquí un mal reconocimiento sí cuenta como no entendido.
+
+| Condición | Voz | Correctas | Erróneas | No entendidas |
+|---|---|---|---|---|
+| limpio | en | 8 | 0 | 1 |
+| limpio | es | 9 | 0 | 0 |
+| SNR10 | en | 8 | 0 | 1 |
+| SNR10 | es | 9 | 0 | 0 |
+| SNR5 | en | 8 | 0 | 1 |
+| SNR5 | es | 5 | 0 | 4 |
 
 ## Detalle
 
@@ -80,7 +93,7 @@ Correcta: se ejecutó exactamente lo pedido. **Errónea**: se ejecutó otra cosa
 | sugerencia | es | SNR10 | jarvis ¿qué me recomiendas? | jarvis Qué me recomiendas | — | correcto |
 | sugerencia | es | SNR10 | jarvis sí | jarvis sí | ('abrir_pantalla', 'incidencias', {'zona': 'Patio', 'solo_sin_atender': True}); ('ampliar', 'Patio') | correcto |
 | sugerencia | es | SNR5 | jarvis ¿qué me recomiendas? | ya Hardy Qué me recomiendas | — | correcto |
-| sugerencia | es | SNR5 | jarvis sí | jarvis | ('abrir_pantalla', 'incidencias', {'zona': 'Patio', 'solo_sin_atender': True}); ('ampliar', 'Patio') | correcto |
+| sugerencia | es | SNR5 | jarvis sí | jarvis | — | no_entendido |
 | sugerencia | en | limpio | jarvis ¿qué me recomiendas? | Charles Qué me recomiendas | — | correcto |
 | sugerencia | en | limpio | jarvis sí | Charles | ('abrir_pantalla', 'incidencias', {'zona': 'Patio', 'solo_sin_atender': True}); ('ampliar', 'Patio') | correcto |
 | sugerencia | en | SNR10 | jarvis ¿qué me recomiendas? | Charles Qué me recomiendas | — | correcto |
