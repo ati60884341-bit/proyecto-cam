@@ -1217,3 +1217,168 @@ def test_si_la_zona_del_contexto_ya_no_tiene_camara_no_se_ejecuta(reloj):
     r = texto(j, "acércalo más")
 
     assert r.tipo == "faltante" and len(entorno.llamadas) == 1
+
+
+# ---------------- Fase 3, Tarea 3: aclaraciones ----------------
+
+def test_aclarar_la_zona_de_una_camara_por_voz_no_exige_la_palabra(jarvis, entorno):
+    assert voz(jarvis, "jarvis acerca").tipo == "faltante"
+    r = voz(jarvis, "patio")
+
+    assert (r.tipo, r.accion, r.zona) == ("ejecutado", "zoom_in", "Patio")
+    assert entorno.llamadas == [("zoom", "Patio", "zoom_in")]
+
+
+def test_aclarar_la_zona_de_una_captura_por_voz_sin_la_palabra_no_ejecuta_nada_Review_Focus_2(jarvis, entorno):
+    assert voz(jarvis, "jarvis toma una foto").tipo == "faltante"
+    r = voz(jarvis, "patio")
+
+    assert r.tipo == "ignorado" and entorno.llamadas == []
+
+
+def test_aclarar_una_captura_con_la_palabra_la_deja_pendiente_de_confirmacion(jarvis, entorno):
+    assert voz(jarvis, "jarvis toma una foto").tipo == "faltante"
+    r = voz(jarvis, "jarvis patio")
+
+    assert r.tipo == "pendiente" and "Patio" in r.texto_pantalla and entorno.llamadas == []
+    assert texto(jarvis, "sí").tipo == "confirmada" and entorno.llamadas == [("capturar", "Patio")]
+
+
+def test_aclarar_una_captura_con_la_palabra_solo_en_una_hipotesis_secundaria_no_ejecuta(jarvis, entorno):
+    texto(jarvis, "toma una foto")
+    r = voz(jarvis, "patio", "jarvis patio")
+
+    assert r.tipo == "ignorado" and entorno.llamadas == [] and jarvis.pendiente() is None
+
+
+def test_aclarar_por_texto_escrito_no_exige_la_palabra(jarvis, entorno):
+    texto(jarvis, "acerca")
+    r = texto(jarvis, "el patio")
+
+    assert r.tipo == "ejecutado" and entorno.llamadas == [("zoom", "Patio", "zoom_in")]
+
+
+def test_aclarar_una_captura_por_texto_tambien_pide_confirmacion(jarvis, entorno):
+    texto(jarvis, "toma una foto")
+    r = texto(jarvis, "patio")
+
+    assert r.tipo == "pendiente" and entorno.llamadas == []
+
+
+def test_aclarar_la_direccion(jarvis, entorno):
+    assert texto(jarvis, "mueve la camara del patio").texto_pantalla == "Indica hacia dónde."
+    r = voz(jarvis, "a la derecha")
+
+    assert (r.tipo, r.accion, r.zona) == ("ejecutado", "mover_derecha", "Patio")
+    assert entorno.llamadas == [("mover", "Patio", "derecha")]
+
+
+def test_aclarar_la_zona_y_luego_la_direccion(jarvis, entorno):
+    assert texto(jarvis, "mueve la camara").texto_pantalla == "Indica en qué zona."
+    assert texto(jarvis, "pasillo").texto_pantalla == "Indica hacia dónde."
+    r = texto(jarvis, "arriba")
+
+    assert r.tipo == "ejecutado" and entorno.llamadas == [("mover", "Pasillo", "arriba")]
+
+
+def test_aclarar_el_numero_de_una_evidencia_por_voz_sin_la_palabra(jarvis, entorno):
+    assert voz(jarvis, "jarvis verifica la evidencia").tipo == "faltante"
+    r = voz(jarvis, "5")
+
+    assert r.tipo == "ejecutado" and entorno.llamadas == [("verificar_evidencia", 5)]
+
+
+def test_la_aclaracion_vence_a_los_10_segundos_y_la_respuesta_tardia_no_ejecuta(jarvis, entorno, reloj):
+    texto(jarvis, "acerca")
+    reloj.avanzar(11)
+
+    assert texto(jarvis, "patio").tipo == "datos" and voz(jarvis, "patio").tipo == "ignorado"
+    assert entorno.llamadas == []
+
+
+def test_una_respuesta_a_los_9_segundos_todavia_vale(jarvis, entorno, reloj):
+    texto(jarvis, "acerca")
+    reloj.avanzar(9)
+
+    assert texto(jarvis, "patio").tipo == "ejecutado"
+
+
+def test_una_orden_completa_nueva_cancela_la_aclaracion(jarvis, entorno):
+    texto(jarvis, "acerca")
+    assert texto(jarvis, "vista general").tipo == "ejecutado"
+
+    assert texto(jarvis, "patio").tipo == "datos" and entorno.llamadas == [("vista_general",)]
+
+
+def test_una_pregunta_de_datos_larga_cancela_la_aclaracion_y_sigue_su_camino(jarvis, entorno):
+    texto(jarvis, "acerca")
+    r = texto(jarvis, "cuantas incidencias hubo hoy en el patio")
+
+    assert r.tipo == "datos" and texto(jarvis, "patio").tipo == "datos" and entorno.llamadas == []
+
+
+def test_si_y_no_no_cuentan_como_respuesta_y_siguen_resolviendo_la_confirmacion(jarvis, entorno):
+    texto(jarvis, "apaga la deteccion de amenazas")                 # pendiente
+    texto(jarvis, "acerca")                                          # aclaracion abierta
+    r = texto(jarvis, "sí")
+
+    assert r.tipo == "confirmada" and entorno.llamadas == [("amenaza", False)]
+
+
+def test_un_si_sin_pendiente_no_completa_una_aclaracion(jarvis, entorno):
+    texto(jarvis, "acerca")
+
+    assert texto(jarvis, "sí").tipo == "ignorado" and entorno.llamadas == []
+
+
+def test_un_no_cierra_la_aclaracion(jarvis, entorno):
+    texto(jarvis, "acerca")
+    assert texto(jarvis, "no").tipo == "cancelada"
+
+    assert texto(jarvis, "patio").tipo == "datos" and entorno.llamadas == []
+
+
+def test_una_respuesta_que_no_se_entiende_repite_la_pregunta_una_vez_y_a_la_segunda_cancela(jarvis, entorno):
+    texto(jarvis, "acerca")
+    primera = texto(jarvis, "cocina")
+    segunda = texto(jarvis, "cocina")
+
+    assert primera.tipo == "faltante" and primera.texto_pantalla == "Indica en qué zona."
+    assert segunda.tipo == "ignorado" and "cancel" in segunda.texto_pantalla.lower()
+    assert texto(jarvis, "patio").tipo == "datos" and entorno.llamadas == []
+
+
+def test_una_respuesta_ambigua_con_dos_zonas_se_repregunta(jarvis, entorno):
+    texto(jarvis, "acerca")
+
+    r = texto(jarvis, "el patio y el ingreso")
+
+    assert r.tipo == "faltante" and entorno.llamadas == []
+    assert texto(jarvis, "patio").tipo == "ejecutado"
+
+
+def test_una_hipotesis_ajena_por_voz_sin_la_palabra_no_gasta_el_reintento(jarvis, entorno):
+    voz(jarvis, "jarvis acerca")
+    assert voz(jarvis, "que calor hace hoy").tipo == "ignorado"          # charla ajena: ni responde ni repregunta
+
+    assert voz(jarvis, "patio").tipo == "ejecutado"
+
+
+def test_la_aclaracion_se_completa_con_una_hipotesis_secundaria_si_la_accion_es_de_camara(jarvis, entorno):
+    voz(jarvis, "jarvis acerca")
+
+    assert voz(jarvis, "patios", "patio").tipo == "ejecutado" and entorno.llamadas == [("zoom", "Patio", "zoom_in")]
+
+
+def test_una_zona_sin_camara_no_se_ejecuta_al_aclarar(reloj):
+    j = Jarvis(EntornoFalso(zonas=("Ingreso",)), lambda: ZONAS, ahora=reloj)
+    texto(j, "acerca")
+
+    assert texto(j, "patio").tipo == "faltante"
+
+
+def test_al_aclarar_la_zona_se_recuerda_en_el_contexto(jarvis, entorno):
+    texto(jarvis, "acerca")
+    texto(jarvis, "patio")
+
+    assert jarvis.contexto.zona == "Patio" and jarvis.contexto.accion.accion == "zoom_in"

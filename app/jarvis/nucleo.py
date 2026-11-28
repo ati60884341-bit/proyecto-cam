@@ -14,6 +14,7 @@ from app.jarvis.acciones import REGISTRO, Entorno, Riesgo
 from app.jarvis.activacion import contiene_palabra, elegir_hipotesis, menciona_la_palabra, quitar_palabra
 from app.jarvis.confirmacion import GestorDeConfirmacion, Pendiente, clasificar_respuesta
 from app.jarvis import dialogo
+from app.jarvis.aclaracion import GestorDeAclaracion, completar
 from app.jarvis.contexto import Contexto
 from app.jarvis.interprete import Intencion, interpretar
 from app.jarvis.normalizador import normalizar
@@ -25,6 +26,9 @@ MENSAJE_ERROR = "No pude ejecutar eso."
 MENSAJE_REPETIR = "No lo escuché con claridad; repítelo."
 MENSAJE_UNA_ORDEN = "Dime una orden a la vez."
 MENSAJE_POSICION = "Di «jarvis» al principio o al final de la frase."
+MENSAJE_ACLARACION_CANCELADA = "No entendí; cancelo la pregunta."
+_ACLARABLES = ("zona", "direccion", "numero")          # faltantes que Jarvis pregunta y espera 10 s
+_SIN_PALABRA = (Riesgo.LEER, Riesgo.MOSTRAR, Riesgo.CAMARA)   # solo estas se aclaran por voz sin decir "jarvis"
 _CONECTORES = frozenset({"y", "e", "luego", "despues", "ademas", "tambien", "pero", "inmediatamente", "enseguida",
                          "mientras", "antes"})
 _ESCRITURA = (Riesgo.ESCRIBIR_BAJO, Riesgo.ESCRIBIR_ALTO, Riesgo.EXTERNO)
@@ -86,6 +90,7 @@ class Jarvis:
         self._texto_usado = ""
         self._gestor = GestorDeConfirmacion(ahora)
         self._contexto = Contexto(ahora)
+        self._aclaraciones = GestorDeAclaracion(ahora)
 
     # ---------------- API ----------------
     @property
@@ -172,6 +177,9 @@ class Jarvis:
                 return decision
             texto = elegir_hipotesis(hipotesis, self._alias)
             if texto is None:
+                aclarada = self._aclarar_sin_palabra(hipotesis)
+                if aclarada is not None:
+                    return aclarada
                 if any(menciona_la_palabra(h, self._alias) for h in hipotesis):
                     return Resultado("ignorado", texto_pantalla=MENSAJE_POSICION)    # solo pantalla: no se dice
                 return Resultado("ignorado")
@@ -199,9 +207,17 @@ class Jarvis:
         if respuesta == "cancelar":
             return self._cancelar()
         if clasificar_respuesta(normal) is not None:
-            return Resultado("ignorado")   # un si/no sin pendiente no significa nada
+            return self._si_o_no_sin_pendiente(clasificar_respuesta(normal))
 
         intencion = interpretar(sin_palabra, self._zonas(), ahora=self._ahora())
+        aclaracion = self._aclaraciones.vigente()
+        if aclaracion is not None:
+            if intencion.tipo == "datos":
+                respondida = self._responder_aclaracion(aclaracion, normal, principal)
+                if respondida is not None:
+                    return respondida
+            else:
+                self._aclaraciones.cerrar()            # una orden nueva cancela la pregunta pendiente
         if intencion.tipo == "prohibida":
             return _resultado_fijo("prohibida", MENSAJE_PROHIBIDA)
         if self._son_dos_ordenes(sin_palabra, intencion):
@@ -263,7 +279,9 @@ class Jarvis:
             return None
         principal = hipotesis[0]
         if self._gestor.pendiente() is None:
-            return Resultado("ignorado") if self._es_respuesta_corta(principal) else None
+            if not self._es_respuesta_corta(principal):
+                return None
+            return self._si_o_no_sin_pendiente("cancelar" if any(c == "cancelar" for _, c in clases) else "aceptar")
         cancelan = [h for h, clase in clases if clase == "cancelar"]
         aceptan = [h for h, clase in clases if clase == "aceptar" and "?" not in h and "¿" not in h]
         if cancelan and not self._es_orden(principal):
@@ -276,7 +294,10 @@ class Jarvis:
 
     def _comando(self, intencion, principal=True):
         if intencion.faltantes:
-            return _resultado_fijo("faltante", _FALTANTE[intencion.faltantes[0]], accion=intencion.accion)
+            faltante = intencion.faltantes[0]
+            if faltante in _ACLARABLES:
+                self._aclaraciones.abrir(intencion, faltante)
+            return _resultado_fijo("faltante", _FALTANTE[faltante], accion=intencion.accion)
         zona = self._zona_con_camara(intencion.zona)
         if intencion.zona is not None and zona is None:
             return _resultado_fijo("faltante", "No hay cámara en esa zona.", accion=intencion.accion)
@@ -304,6 +325,61 @@ class Jarvis:
             ranuras = preparadas
         origen = "ambigua" if accion.riesgo is Riesgo.ESCRIBIR_BAJO else "alto_impacto"
         return self.proponer(((accion.nombre, ranuras),), origen, accion.describir(ranuras))
+
+    # ---------------- aclaraciones ----------------
+    def _si_o_no_sin_pendiente(self, clase):
+        """Un 'si' sin nada pendiente no significa nada; un 'no' cierra la pregunta abierta, si la hay."""
+        if clase == "cancelar" and self._aclaraciones.vigente() is not None:
+            self._aclaraciones.cerrar()
+            return _resultado_fijo("cancelada", "Cancelado.")
+        return Resultado("ignorado")
+
+    def _responder_aclaracion(self, aclaracion, normal, principal):
+        """La frase es candidata a RESPUESTA de la pregunta abierta. None = no lo es (sigue su camino normal)."""
+        completada = completar(aclaracion, normal, self._zonas())
+        if completada is not None:
+            registro = REGISTRO.get(completada.accion)
+            if not principal and registro is not None and registro.riesgo in _ESCRITURA:
+                return _resultado_fijo("ignorado", MENSAJE_REPETIR)    # escribir exige "jarvis" en la principal
+            self._aclaraciones.cerrar()
+            return self._comando(completada, principal)
+        if not self._parece_respuesta(aclaracion, normal):
+            self._aclaraciones.cerrar()
+            return None                                               # otra cosa: la pregunta se abandona
+        if self._aclaraciones.reintento():
+            return _resultado_fijo("faltante", _FALTANTE[aclaracion.faltante], accion=aclaracion.intencion.accion)
+        self._aclaraciones.cerrar()
+        return _resultado_fijo("ignorado", MENSAJE_ACLARACION_CANCELADA)
+
+    def _parece_respuesta(self, aclaracion, normal):
+        """Una frase corta, o una que nombra de mas (dos zonas, dos direcciones), es una respuesta mal dada; una
+        pregunta larga de datos no."""
+        tokens = normal.split()
+        if len(tokens) <= 4:
+            return True
+        if aclaracion.faltante == "zona":
+            return len(zonas_mencionadas(normal, self._zonas())) > 1
+        if aclaracion.faltante == "direccion":
+            return len({t for t in tokens if t in ("izquierda", "derecha", "arriba", "abajo")}) > 1
+        return False
+
+    def _aclarar_sin_palabra(self, hipotesis):
+        """Por voz SIN 'jarvis', la respuesta a una pregunta de LEER/MOSTRAR/CAMARA se acepta (un tercero que diga
+        'patio' no puede escribir nada: para ESCRIBIR_* se exige la palabra). None si no aplica."""
+        aclaracion = self._aclaraciones.vigente()
+        registro = REGISTRO.get(aclaracion.intencion.accion) if aclaracion is not None else None
+        if registro is None or registro.riesgo not in _SIN_PALABRA:
+            return None
+        for i, h in enumerate(hipotesis):
+            normal = normalizar(quitar_palabra(h, self._alias))
+            if not normal or interpretar(h, self._zonas(), ahora=self._ahora()).tipo != "datos":
+                continue
+            completada = completar(aclaracion, normal, self._zonas())
+            if completada is not None:
+                self._texto_usado = h
+                self._aclaraciones.cerrar()
+                return self._comando(completada, i == 0)
+        return None
 
     def _recordar_accion(self, accion, intencion, zona):
         if accion.nombre not in _REPETIBLES:
