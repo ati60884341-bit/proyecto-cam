@@ -474,3 +474,47 @@ def test_pendiente_devuelve_la_viva_y_none_al_resolverse_o_vencer(jarvis, reloj)
     _con_pendiente(jarvis)
     reloj.avanzar(15)
     assert jarvis.pendiente() is None
+
+
+# ---------------- plan 1C: deteccion de amenazas por Jarvis (Review Focus 2) ----------------
+
+def test_apagar_la_deteccion_de_amenazas_pide_confirmacion_y_no_apaga_directo(jarvis, entorno):
+    r = texto(jarvis, "apaga la detección de amenazas")
+
+    assert r.tipo == "pendiente" and r.pendiente.origen == "alto_impacto"
+    assert "Apagar la detección de amenazas" in r.texto_pantalla
+    assert entorno.llamadas == []
+
+
+def test_confirmar_apaga_y_cancelar_no(jarvis, entorno):
+    texto(jarvis, "apaga la detección de amenazas")
+    r = texto(jarvis, "sí")
+
+    assert (r.tipo, r.confirmada_por) == ("confirmada", "texto")
+    assert entorno.llamadas == [("amenaza", False)]
+
+    texto(jarvis, "apaga la detección de amenazas")
+    assert texto(jarvis, "no").tipo == "cancelada"
+    assert entorno.llamadas == [("amenaza", False)]
+
+
+def test_apagar_desde_una_hipotesis_secundaria_no_crea_ni_ejecuta_nada(jarvis, entorno):
+    r = voz(jarvis, "apaga la detección de amenazas", "jarvis apaga la detección de amenazas")
+
+    assert r.tipo == "ignorado"
+    assert entorno.llamadas == [] and jarvis.pendiente() is None
+
+
+def test_apagar_por_voz_con_la_palabra_en_la_principal_si_propone(jarvis, entorno):
+    r = voz(jarvis, "jarvis apaga la detección de amenazas")
+
+    assert r.tipo == "pendiente" and entorno.llamadas == []
+    assert voz(jarvis, "jarvis y", "jarvis sí").tipo == "confirmada"
+    assert entorno.llamadas == [("amenaza", False)]
+
+
+def test_activar_la_deteccion_es_directo(jarvis, entorno):
+    r = texto(jarvis, "activa la detección de amenazas")
+
+    assert (r.tipo, r.confirmada_por) == ("ejecutado", "directa")
+    assert entorno.llamadas == [("amenaza", True)]

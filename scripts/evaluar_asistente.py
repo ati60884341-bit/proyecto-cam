@@ -193,6 +193,9 @@ class _EntornoDeEvaluacion:
     def capturar(self, zona):
         return "ok"
 
+    def amenaza(self, activar):
+        return "ok"
+
     def zonas_con_camara(self):
         return self._zonas
 

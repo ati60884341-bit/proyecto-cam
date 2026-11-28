@@ -31,5 +31,9 @@ class EntornoFalso:
         self._registrar("capturar", zona)
         return f"Evidencia capturada en {zona}"
 
+    def amenaza(self, activar):
+        self._registrar("amenaza", activar)
+        return "Detección de amenazas activada" if activar else "Detección de amenazas apagada"
+
     def zonas_con_camara(self):
         return list(self.zonas)

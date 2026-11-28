@@ -104,3 +104,26 @@ def test_las_ordenes_de_captura_en_singular_siguen_funcionando(texto, zona):
     i = interpretar(texto, ZONAS)
 
     assert (i.tipo, i.accion, i.zona, i.orden_explicita) == ("comando", "capturar", zona, True)
+
+
+@pytest.mark.parametrize("texto, accion", [
+    ("apaga la deteccion de amenazas", "amenaza_off"), ("desactiva las amenazas", "amenaza_off"),
+    ("por favor apaga la deteccion de amenazas", "amenaza_off"),
+    ("activa la deteccion de amenazas", "amenaza_on"), ("enciende las amenazas", "amenaza_on"),
+    ("prende la deteccion de amenazas", "amenaza_on"),
+])
+def test_activar_y_apagar_la_deteccion_de_amenazas(texto, accion):
+    assert _t(texto) == ("comando", accion, None, None, False, ())
+
+
+@pytest.mark.parametrize("texto", [
+    "¿se apagó la detección de amenazas?", "¿cuántas amenazas hubo hoy?", "apaga la deteccion", "apaga la luz",
+    "las amenazas de hoy",
+])
+def test_lo_que_no_es_una_orden_de_amenazas_no_es_amenaza_on_ni_off(texto):
+    assert _t(texto)[1] not in ("amenaza_on", "amenaza_off")
+
+
+@pytest.mark.parametrize("texto", ["apaga el gesto", "desactiva la deteccion de gestos", "enciende el panico"])
+def test_el_gesto_y_el_panico_siguen_prohibidos(texto):
+    assert _t(texto)[0] == "prohibida"

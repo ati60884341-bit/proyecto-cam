@@ -8,6 +8,7 @@ def test_cada_accion_declara_su_nivel_de_riesgo():
     assert {n: REGISTRO[n].riesgo for n in REGISTRO} == {
         "zoom_in": Riesgo.CAMARA, "zoom_out": Riesgo.CAMARA, "zoom_reset": Riesgo.CAMARA, "mover": Riesgo.CAMARA,
         "ampliar": Riesgo.MOSTRAR, "vista_general": Riesgo.MOSTRAR, "capturar": Riesgo.ESCRIBIR_BAJO,
+        "amenaza_on": Riesgo.CAMARA, "amenaza_off": Riesgo.ESCRIBIR_ALTO,
     }
 
 
@@ -69,3 +70,48 @@ def test_las_acciones_prohibidas_se_detectan(texto):
 ])
 def test_lo_que_no_es_una_orden_prohibida_no_se_bloquea(texto):
     assert not es_prohibida(texto)
+
+
+# ---------------- plan 1C: activar y apagar la deteccion de amenazas ----------------
+
+def test_amenaza_on_es_de_camara_y_amenaza_off_exige_confirmacion():
+    assert REGISTRO["amenaza_on"].riesgo is Riesgo.CAMARA
+    assert REGISTRO["amenaza_off"].riesgo is Riesgo.ESCRIBIR_ALTO
+    assert REGISTRO["amenaza_on"].ranuras_obligatorias == REGISTRO["amenaza_off"].ranuras_obligatorias == ()
+
+
+def test_amenaza_describir_y_delegar():
+    assert REGISTRO["amenaza_on"].describir({}) == "Activar la detección de amenazas"
+    assert REGISTRO["amenaza_off"].describir({}) == "Apagar la detección de amenazas"
+    entorno = EntornoFalso()
+
+    REGISTRO["amenaza_on"].ejecutar(entorno, {})
+    REGISTRO["amenaza_off"].ejecutar(entorno, {})
+
+    assert entorno.llamadas == [("amenaza", True), ("amenaza", False)]
+
+
+@pytest.mark.parametrize("texto", ["apaga la deteccion de amenazas", "activa la deteccion de amenazas"])
+def test_las_amenazas_no_son_prohibidas_pero_el_gesto_y_el_panico_siguen_siendolo(texto):
+    assert not es_prohibida(texto)
+
+
+def test_ningun_par_prohibido_deja_de_serlo_tras_normalizar_Review_Focus_2():
+    """Los verbos nuevos del normalizador (activar, desactivar, apagar, encender, prender) cambian la CABEZA de la
+    frase; cada verbo x objeto de cada regla debe seguir siendo prohibido ya normalizado."""
+    from app.jarvis.acciones import _REGLAS_PROHIBIDAS
+    from app.jarvis.normalizador import normalizar
+
+    for verbos, objetos, *_ in _REGLAS_PROHIBIDAS:
+        for verbo in verbos:
+            for objeto in objetos:
+                assert es_prohibida(normalizar(f"{verbo} el {objeto}")), (verbo, objeto)
+                assert es_prohibida(normalizar(f"por favor {verbo} el {objeto}")), (verbo, objeto)
+
+
+@pytest.mark.parametrize("texto", ["enciende el panico", "prende la alarma", "enciende el gesto", "prende las manos",
+                                   "apaga el gesto", "desactiva los gestos", "activa el panico silencioso"])
+def test_los_verbos_nuevos_no_abren_el_panico_ni_el_gesto(texto):
+    from app.jarvis.normalizador import normalizar
+
+    assert es_prohibida(normalizar(texto))
