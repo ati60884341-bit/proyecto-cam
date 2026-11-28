@@ -18,7 +18,7 @@ from app.services.amenaza_service import DetectorAmenazaThread
 from app.services.asistente_service import (
     AsistenteThread, responder_detallado, generar_resumen_turno_detallado, iniciar_calentamiento,
 )
-from app.services.asistente_sensibilidad import MENSAJE_SENSIBLE_VOZ
+from app.services.asistente_sensibilidad import MENSAJE_RESUMEN_SENSIBLE_VOZ, MENSAJE_SENSIBLE_VOZ
 from app.services.ptz_service import MovimientoPTZThread
 from app.services import telegram_service
 from app.views.UI.zona_ampliada_dialog import ZonaAmpliadaDialog
@@ -127,6 +127,7 @@ class MonitoreoController:
         # por defecto (es proteccion central, no un gesto secundario); la
         # casilla "Desactivar deteccion de amenazas" es la valvula de escape
         # si en un equipo sin GPU genera lag perceptible
+        self._arranque_amenaza_pendiente = True   # la deteccion ya esta 'activa' aunque el hilo arranque despues
         self._programar_arranque_nativo(self._iniciar_detector_amenaza, paso_seg=self.PASO_ARRANQUE_AMENAZA_SEG)
 
         self.fatiga = AuditorFatiga()
@@ -208,6 +209,9 @@ class MonitoreoController:
         self._conexiones_amenaza.clear()
 
     def _iniciar_detector_amenaza(self):
+        if not self._arranque_amenaza_pendiente:
+            return                         # se pidio apagarla antes de que el arranque diferido corriera
+        self._arranque_amenaza_pendiente = False
         self.detector_amenaza = DetectorAmenazaThread()
         self.detector_amenaza.amenaza_detectada.connect(self._on_amenaza_detectada)
         self.detector_amenaza.detecciones_actualizadas.connect(self._on_detecciones_actualizadas)
@@ -226,7 +230,7 @@ class MonitoreoController:
 
     @property
     def deteccion_amenaza_activa(self):
-        return self.detector_amenaza is not None
+        return self.detector_amenaza is not None or self._arranque_amenaza_pendiente
 
     def establecer_deteccion_amenaza(self, activar):
         """Activa o apaga la deteccion y deja la casilla de la vista en el mismo estado (la usa Jarvis)."""
@@ -235,10 +239,15 @@ class MonitoreoController:
 
     def _alternar_deteccion_amenaza(self, activar):
         if activar:
-            if self.detector_amenaza is not None:
+            if self.detector_amenaza is not None or self._arranque_amenaza_pendiente:
                 return  # ya esta activa (o activandose)
+            self._arranque_amenaza_pendiente = True
             self._iniciar_detector_amenaza()
         else:
+            if self._arranque_amenaza_pendiente:
+                self._arranque_amenaza_pendiente = False        # el arranque diferido ya no arranca nada
+                self.view.lbl_estado_amenaza.setText("Deteccion de amenazas: desactivada")
+                return
             if self.detector_amenaza is None:
                 return
             self._desconectar_camaras_del_detector()
@@ -453,7 +462,15 @@ class MonitoreoController:
 
     # ---------------- captura manual de evidencia ----------------
     def capturar_evidencia(self, zona):
-        """True si guardo la foto; False si no hay camara, zona o imagen (Jarvis lo necesita para informar)."""
+        """True si guardo la foto; False si no hay camara, zona o imagen (Jarvis lo necesita para informar).
+        Tambien es el slot del boton: nunca deja salir una excepcion."""
+        try:
+            return self._capturar_evidencia(zona)
+        except Exception as exc:
+            self.view.registrar_evento(f"[EVIDENCIA] No se pudo capturar en {zona}: {exc}")
+            return False
+
+    def _capturar_evidencia(self, zona):
         hilo = self.hilos_camara.get(zona)
         zona_info = self.zonas_por_nombre.get(zona)
         if not hilo or not zona_info:
@@ -493,7 +510,20 @@ class MonitoreoController:
         self._atender(Entrada(texto, "texto"))
 
     def _atender(self, entrada, origen=None):
-        self._aplicar(entrada, self.jarvis.procesar(entrada), origen or entrada.origen)
+        """Procesa y aplica una entrada. Nunca propaga (se llama desde slots de Qt) y devuelve el Resultado."""
+        resultado = None
+        try:
+            resultado = self.jarvis.procesar(entrada)
+            self._aplicar(entrada, resultado, origen or entrada.origen)
+        except Exception as exc:
+            self.view.registrar_evento(f"[ERROR] {exc}")
+        return resultado
+
+    def _aplicar_de_un_boton(self, texto, obtener_resultado):
+        try:
+            self._aplicar(Entrada(texto, "texto"), obtener_resultado(), "boton")
+        except Exception as exc:
+            self.view.registrar_evento(f"[ERROR] {exc}")
 
     def _aplicar(self, entrada, resultado, origen):
         if resultado.tipo != "vencida":
@@ -514,13 +544,14 @@ class MonitoreoController:
         if resultado.tipo == "ignorado" and not texto:
             return
         etiqueta = {"voz": "VOZ", "boton": "BOTON"}.get(origen, "COMANDO")
-        self.view.registrar_evento(f'[{etiqueta}] "{entrada.texto}" -> {texto}')
+        dicho = resultado.texto or entrada.texto          # lo que Jarvis realmente uso (puede ser otra hipotesis)
+        self.view.registrar_evento(f'[{etiqueta}] "{dicho}" -> {texto}')
         if origen == "voz" and resultado.texto_hablado:
             # lo sensible se ve completo en pantalla pero la voz solo dice el mensaje neutro (segunda defensa: el
             # nucleo ya lo deja asi en texto_hablado)
             self._decir(MENSAJE_SENSIBLE_VOZ if resultado.sensible else resultado.texto_hablado)
         if resultado.tipo in self._AUDITADOS:
-            self._auditar(entrada.texto, texto, origen, resultado.confirmada_por)
+            self._auditar(dicho, texto, origen, resultado.confirmada_por)
 
     def _auditar(self, comando, resultado, origen, confirmada_por):
         """ComandosVoz: Comando y Resultado son NVARCHAR(200). Una BD caida no debe abortar el slot de Qt."""
@@ -533,10 +564,10 @@ class MonitoreoController:
 
     # ---------------- confirmacion pendiente: tarjeta, cuenta regresiva y botones ----------------
     def _aceptar_por_boton(self):
-        self._aplicar(Entrada("[botón] Aceptar", "texto"), self.jarvis.aceptar_por_boton(), "boton")
+        self._aplicar_de_un_boton("[botón] Aceptar", lambda: self.jarvis.aceptar_por_boton())
 
     def _cancelar_por_boton(self):
-        self._aplicar(Entrada("[botón] Cancelar", "texto"), self.jarvis.cancelar_por_boton(), "boton")
+        self._aplicar_de_un_boton("[botón] Cancelar", lambda: self.jarvis.cancelar_por_boton())
 
     def _tick_confirmacion(self):
         self._sincronizar_tarjeta()
@@ -593,12 +624,15 @@ class MonitoreoController:
             self.hilo_asistente = None
         hilo.deleteLater()
 
-    def _on_respuesta_asistente(self, comando, etiqueta, respuesta, sensible=False, origen=None):
+    def _on_respuesta_asistente(self, comando, etiqueta, respuesta, sensible=True, origen=None):
         # ComandosVoz.Resultado es NVARCHAR(200): _auditar lo trunca solo al guardar
         self._auditar(comando, respuesta, origen, "directa")
         self.view.registrar_evento(f"[{etiqueta}] \"{comando}\" -> {respuesta}")
         # lo sensible (panico, amenazas) se ve completo en pantalla pero no se dice en voz alta
-        self._decir(MENSAJE_SENSIBLE_VOZ if sensible else respuesta)
+        if sensible:
+            self._decir(MENSAJE_RESUMEN_SENSIBLE_VOZ if etiqueta == "RESUMEN" else MENSAJE_SENSIBLE_VOZ)
+        else:
+            self._decir(respuesta)
 
     def _on_asistente_no_disponible(self, comando, mensaje, origen=None):
         self._auditar(comando, mensaje, origen, None)
@@ -654,6 +688,7 @@ class MonitoreoController:
             self.hilo_voz.start()
         else:
             self._cancelar_calibracion("micrófono apagado")
+            self._desconectar_hilo_voz()
             if self.hilo_voz:
                 # no se bloquea la UI esperando: puede tardar unos segundos en
                 # terminar el listen() en curso; se limpia sola al finalizar
@@ -661,6 +696,19 @@ class MonitoreoController:
                 self.hilo_voz.finished.connect(self.hilo_voz.deleteLater)
                 self.hilo_voz = None
             self.view.lbl_estado_voz.setText("Asistente apagado")
+
+    def _desconectar_hilo_voz(self):
+        """Una frase que el hilo termine de transcribir DESPUES de apagar el microfono (o cerrar la sesion) no debe
+        ejecutarse ni escribir en una vista que ya no escucha."""
+        hilo = self.hilo_voz
+        if hilo is None:
+            return
+        for senal in (hilo.hipotesis_reconocidas, hilo.error_reconocimiento, hilo.escuchando, hilo.no_entendido,
+                      hilo.descartado_por_voz_propia):
+            try:
+                senal.disconnect()
+            except TypeError:
+                pass
 
     def _on_no_entendido(self):
         self.view.lbl_estado_voz.setText("Asistente activo (no se entendio el ultimo audio)")
@@ -720,7 +768,10 @@ class MonitoreoController:
         if self._sesion_calibracion is not None:
             self._alimentar_calibracion(list(hipotesis))     # calibrando: ninguna frase se ejecuta
             return
-        self._atender(Entrada(hipotesis[0], "voz", tuple(hipotesis)))
+        resultado = self._atender(Entrada(hipotesis[0], "voz", tuple(hipotesis)))
+        if resultado is not None and resultado.texto and resultado.texto != hipotesis[0]:
+            # Jarvis uso otra hipotesis (la primera que traia la palabra de activacion): se dice cual
+            self.view.lbl_escucho.setText(f"Escuché: «{hipotesis[0]}» (usé: «{resultado.texto}»)")
 
     def _mover_camara(self, zona, direccion):
         camara = self.camaras_por_zona.get(zona)
@@ -826,6 +877,7 @@ class MonitoreoController:
     # ---------------- apagado ----------------
     def detener(self):
         self._cortar_asistente()
+        self._desconectar_hilo_voz()
         self._timer_confirmacion.stop()
         self._sesion_calibracion = None
         self._timer_calibracion.stop()

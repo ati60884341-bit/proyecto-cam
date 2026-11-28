@@ -194,3 +194,77 @@ def test_un_resultado_sensible_solo_se_dice_neutro_y_la_pantalla_lleva_el_texto_
     assert ctx.voz.dichas == [MENSAJE_SENSIBLE_VOZ]
     assert any("de pánico está íntegra" in e for e in ctx.v.eventos)
     assert ctx.registros[-1][2] == "La evidencia 5 de pánico está íntegra"
+
+
+# ---------------- menores 1B/1C: el controlador falla cerrado y no deja excepciones en slots ----------------
+
+def test_una_respuesta_sin_declarar_su_sensibilidad_se_dice_neutra(ctx):
+    ctx.c._procesar_comando_manual(PREGUNTA)
+
+    ctx.c._on_respuesta_asistente(PREGUNTA, "ASISTENTE", "Hubo 1 pánico")          # sin el 4.º argumento
+
+    assert ctx.voz.dichas == [MENSAJE_SENSIBLE_VOZ]
+
+
+def test_el_resumen_sensible_se_dice_con_su_mensaje_propio(ctx):
+    ctx.c._on_respuesta_asistente("[resumen de turno]", "RESUMEN", "Hubo 1 pánico", True)
+    ctx.c._on_respuesta_asistente(PREGUNTA, "ASISTENTE", "Hubo 1 pánico", True)
+
+    assert ctx.voz.dichas == ["El resumen está en pantalla.", MENSAJE_SENSIBLE_VOZ]
+
+
+def test_un_resumen_no_sensible_se_dice_completo(ctx):
+    ctx.c._on_respuesta_asistente("[resumen de turno]", "RESUMEN", "Sin novedades", False)
+
+    assert ctx.voz.dichas == ["Sin novedades"]
+
+
+def test_capturar_evidencia_con_una_camara_que_lanza_no_propaga_y_devuelve_False(ctx):
+    class CamaraRota(CamaraFalsa):
+        def capturar_snapshot(self):
+            raise RuntimeError("camara rota")
+
+    ctx.c.hilos_camara["Patio"] = CamaraRota()
+    del ctx.c.capturar_evidencia          # se quita el registrador del fixture: se prueba el metodo real
+
+    assert ctx.c.capturar_evidencia("Patio") is False
+    assert any("camara rota" in e for e in ctx.v.eventos)
+
+
+def test_un_Jarvis_que_lanza_no_propaga_desde_ningun_slot(ctx, monkeypatch):
+    def lanza(*a, **k):
+        raise RuntimeError("bug")
+
+    monkeypatch.setattr(ctx.c.jarvis, "procesar", lanza)
+    monkeypatch.setattr(ctx.c.jarvis, "aceptar_por_boton", lanza)
+    monkeypatch.setattr(ctx.c.jarvis, "cancelar_por_boton", lanza)
+
+    ctx.c._procesar_comando_manual("acerca el patio")
+    ctx.c._on_hipotesis_voz(["jarvis acerca el patio"])
+    ctx.c._aceptar_por_boton()
+    ctx.c._cancelar_por_boton()
+
+    assert sum("[ERROR]" in e for e in ctx.v.eventos) == 4
+
+
+def test_un_aplicar_que_lanza_tampoco_propaga(ctx, monkeypatch):
+    monkeypatch.setattr(ctx.c, "_mostrar_resultado", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("vista rota")))
+
+    ctx.c._procesar_comando_manual("acerca el patio")
+
+    assert any("[ERROR]" in e and "vista rota" in e for e in ctx.v.eventos)
+
+
+def test_el_escuche_y_la_auditoria_usan_la_hipotesis_que_se_ejecuto(ctx):
+    ctx.c._on_hipotesis_voz(["ya Hardy acerca el patio", "jarvis acerca el patio"])
+
+    assert ctx.c.factor_zoom["Patio"] == 1.5
+    assert ctx.registros[-1][1] == "jarvis acerca el patio"
+    assert any('"jarvis acerca el patio"' in e for e in ctx.v.eventos)
+    assert ctx.v.lbl_escucho.texto == "Escuché: «ya Hardy acerca el patio» (usé: «jarvis acerca el patio»)"
+
+
+def test_el_escuche_no_agrega_nada_si_la_hipotesis_usada_es_la_primera(ctx):
+    ctx.c._on_hipotesis_voz(["jarvis acerca el patio"])
+
+    assert ctx.v.lbl_escucho.texto == "Escuché: «jarvis acerca el patio»"

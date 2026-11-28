@@ -277,8 +277,9 @@ def _correr(tarea):
     return respuestas, caidas
 
 
-def test_asistente_thread_emite_respuesta_lista_como_no_sensible():
-    assert _correr(lambda: "listo") == ([("listo", False)], [])
+def test_asistente_thread_trata_un_str_como_sensible_porque_no_se_sabe_Review_1B():
+    """Una tarea que devuelve un str (p. ej. el viejo `responder`) no declara su sensibilidad: falla CERRADO."""
+    assert _correr(lambda: "listo") == ([("listo", True)], [])
 
 
 def test_asistente_thread_pasa_la_bandera_de_una_RespuestaAsistente():

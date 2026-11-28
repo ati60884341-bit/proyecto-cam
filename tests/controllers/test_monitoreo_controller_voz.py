@@ -116,3 +116,20 @@ def test_si_se_descarta_el_audio_por_la_voz_propia_la_interfaz_lo_dice(ctx):
     ctx.hilo.descartado_por_voz_propia.emit()
 
     assert "descarté" in ctx.v.lbl_estado_voz.texto and "Jarvis estaba hablando" in ctx.v.lbl_estado_voz.texto
+
+
+def test_tras_apagar_el_microfono_una_frase_en_vuelo_ya_no_se_ejecuta(ctx):
+    ctx.v.asistente_voz_alternado.emit(False, None)
+
+    ctx.hilo.hipotesis_reconocidas.emit(["jarvis acerca el patio"])
+
+    assert ctx.c.factor_zoom.get("Patio", 1.0) == 1.0 and ctx.voz.dichas == []
+
+
+def test_tras_detener_una_frase_en_vuelo_ya_no_se_ejecuta(ctx):
+    ctx.c.hilos_camara.clear()
+    ctx.c.detener()
+
+    ctx.hilo.hipotesis_reconocidas.emit(["jarvis acerca el patio"])
+
+    assert ctx.c.factor_zoom.get("Patio", 1.0) == 1.0 and ctx.registros == []

@@ -10,6 +10,8 @@ NO cuenta un conteo por zona: 'Patio 5' no nombra ningun tipo."""
 import os
 
 MENSAJE_SENSIBLE_VOZ = "La información está en pantalla."
+# spec 6.2(b): el resumen automatico de cierre de turno dice su propio mensaje
+MENSAJE_RESUMEN_SENSIBLE_VOZ = "El resumen está en pantalla."
 
 _TIPOS_SENSIBLES = frozenset({"panico", "amenaza"})
 _PREFIJOS_EVIDENCIA = ("panico_", "amenaza_")

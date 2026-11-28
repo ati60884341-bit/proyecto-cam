@@ -114,3 +114,10 @@ def test_una_evidencia_ligada_por_IdIncidencia_a_un_panico_es_sensible_aunque_el
 def test_el_nombre_del_archivo_sigue_marcando_lo_sensible_sin_tipo_de_incidencia():
     assert _es_sensible("listar_evidencias", [{"RutaArchivo": "C:/ev/panico_1.jpg"}]) is True
     assert _es_sensible("listar_evidencias", [{"RutaArchivo": "C:/ev/manual_1.jpg"}]) is False
+
+
+def test_el_resumen_sensible_tiene_su_propio_mensaje_de_voz():
+    from app.services.asistente_sensibilidad import MENSAJE_RESUMEN_SENSIBLE_VOZ, MENSAJE_SENSIBLE_VOZ
+
+    assert MENSAJE_RESUMEN_SENSIBLE_VOZ == "El resumen está en pantalla."
+    assert MENSAJE_RESUMEN_SENSIBLE_VOZ != MENSAJE_SENSIBLE_VOZ

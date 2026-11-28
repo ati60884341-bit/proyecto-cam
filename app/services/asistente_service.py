@@ -281,7 +281,7 @@ class AsistenteThread(QThread):
             if isinstance(resultado, RespuestaAsistente):
                 self.respuesta_lista.emit(resultado.texto, resultado.sensible)
             else:
-                self.respuesta_lista.emit(str(resultado), False)
+                self.respuesta_lista.emit(str(resultado), True)     # sin declarar su sensibilidad: falla cerrado
         except AsistenteNoDisponible as exc:
             self.no_disponible.emit(str(exc))
         except Exception as exc:
