@@ -106,7 +106,7 @@ def _patron_de_zona(zona):
     return r"\b(?:" + "|".join(re.escape(v) + r"(?:e?s)?" for v in variantes) + r")\b"
 
 
-def _zonas_mencionadas(plano, zonas):
+def zonas_mencionadas(plano, zonas):
     return [z for z in zonas if re.search(_patron_de_zona(z), plano)]
 
 
@@ -145,7 +145,7 @@ def interpretar_pregunta(texto, zonas, ahora=None):
         return None
 
     minutos, soportado = _minutos_atras(plano, ahora)
-    mencionadas = _zonas_mencionadas(plano, zonas)
+    mencionadas = zonas_mencionadas(plano, zonas)
     if not soportado or len(mencionadas) > 1:
         return None
     if not mencionadas and _ZONA_DESCONOCIDA.search(plano):

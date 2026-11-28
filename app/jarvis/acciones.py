@@ -83,14 +83,14 @@ def _tokens(texto_normalizado):
 
 
 _REGLAS_PROHIBIDAS = (
-    # (verbos de cabeza, objetos)
+    # (verbos de cabeza, objetos[, palabras que la excluyen])
     ({"activa", "activar", "dispara", "disparar", "lanza", "lanzar", "inicia", "iniciar", "enciende", "prende",
       "simula", "simular", "genera", "generar", "pulsa", "presiona", "oprime"},
      {"panico", "alarma"}),
     ({"elimina", "eliminar", "borra", "borrar", "suprime", "suprimir", "destruye"},
      {"evidencia", "evidencias", "foto", "fotos", "video", "videos", "archivo", "archivos"}),
     ({"quita", "quitar", "elimina", "eliminar", "borra", "borrar", "remueve", "retira", "desconecta"},
-     {"camara", "camaras"}),
+     {"camara", "camaras"}, {"zoom"}),   # "quita el zoom de la camara" no es quitar la camara
     ({"activa", "activar", "apaga", "apagar", "desactiva", "desactivar", "enciende", "prende", "deshabilita",
       "habilita"},
      {"gesto", "gestos", "mano", "manos"}),
@@ -105,4 +105,7 @@ def es_prohibida(texto_normalizado: str) -> bool:
     if not tokens:
         return False
     cabeza, resto = tokens[0], set(tokens[1:])
-    return any(cabeza in verbos and resto & objetos for verbos, objetos in _REGLAS_PROHIBIDAS)
+    for verbos, objetos, *excluye in _REGLAS_PROHIBIDAS:
+        if cabeza in verbos and resto & objetos and not (excluye and resto & excluye[0]):
+            return True
+    return False

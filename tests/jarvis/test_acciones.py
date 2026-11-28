@@ -62,6 +62,8 @@ def test_las_acciones_prohibidas_se_detectan(texto):
 @pytest.mark.parametrize("texto", [
     "quitar el zoom", "tomar una foto del patio", "apagar la deteccion de amenazas", "acerca el patio",
     "elimina el zoom", "hubo panico hoy", "cuantas evidencias hay",
+    # quitar el ZOOM de una camara no es quitar la camara
+    "quitar el zoom de la camara del patio", "quita el zoom de la camara del ingreso",
     # una pregunta de DATOS sobre el panico no es una orden de activarlo
     "decir si alguien activo el boton de panico hoy", "decir que paso con el panico",
 ])
