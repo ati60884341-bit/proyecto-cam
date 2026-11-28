@@ -63,7 +63,11 @@ _PALABRAS_DE_TIEMPO = {"ultima", "ultimo", "ultimas", "ultimos", "hora", "horas"
 _SIN_ATENDER = re.compile(r"\b(sin atender|pendientes?|no atendidas?)\b")
 _PALABRAS_SIN_ATENDER = {"sin", "atender", "pendiente", "pendientes", "no", "atendida", "atendidas"}
 _FRASES_DE_FATIGA = {"sigo atento", "sigo atenta", "estoy atento", "estoy atenta", "sigo aqui", "aqui sigo"}
-_CAMARAS_CAIDAS = re.compile(r"\bcamaras?\b.*\b(caidas?|desconectadas?|sin senal|sin conexion)\b")
+_CAMARAS = re.compile(r"\bcamaras?\b")
+_CAMARA_CAIDA = re.compile(r"\b(caidas?|desconectadas?|sin senal|sin conexion)\b")
+# el estado es el de AHORA: una pregunta historica ('cayeron ayer', 'cuantas veces') no se responde con el estado actual
+_HISTORIA_DE_CAMARAS = {"ayer", "anteayer", "hoy", "anoche", "antes", "semana", "semanas", "mes", "meses", "veces",
+                        "cayo", "cayeron", "desconecto", "desconectaron", "historial"}
 _LLEVO_DE_TURNO = re.compile(r"\bcuanto (tiempo )?llevo\b.*\bturno\b|\bhace cuanto (abri|abrio|inicie)\b.*\bturno\b")
 
 
@@ -262,6 +266,9 @@ def interpretar(texto: str, zonas: Sequence[str], ahora=None) -> Intencion:
 
     if _LLEVO_DE_TURNO.search(norma):
         return Intencion("comando", accion="estado_turno")
-    if _CAMARAS_CAIDAS.search(norma):
-        return Intencion("comando", accion="estado_camaras")
+    if _CAMARAS.search(norma) and _CAMARA_CAIDA.search(norma):
+        minutos, soportado = ventana_minutos(norma, ahora or datetime.now())
+        mencionadas = zonas_mencionadas(norma, zonas)
+        if not (palabras & _HISTORIA_DE_CAMARAS or minutos or not soportado or len(mencionadas) > 1):
+            return Intencion("comando", accion="estado_camaras", ranuras={"zona": mencionadas[0]} if mencionadas else {})
     return Intencion("datos")

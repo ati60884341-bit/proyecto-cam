@@ -4,7 +4,7 @@ del resultado. No decide nada: solo traduce. Unica excepcion: la verificacion de
 incidencias atendibles LEEN de los modelos (sin efectos), y atender_varias escribe con el seguro del modelo."""
 from datetime import datetime, timedelta
 
-from app.jarvis.acciones import MENSAJE_NADA_QUE_ATENDER
+from app.jarvis.acciones import LIMITE_ATENDER, MENSAJE_NADA_QUE_ATENDER
 from app.models import evidencia_model, incidencia_model
 from app.services import hash_service
 from app.services.asistente_herramientas import sin_tildes
@@ -64,7 +64,15 @@ class EntornoMonitoreo:
         self._c._confirmar_fatiga()
         return "Gracias, confirmado."
 
-    def estado_camaras(self):
+    def estado_camaras(self, zona=None):
+        if zona:
+            if zona not in self._c.hilos_camara:
+                return f"No hay cámara activa en {zona}."
+            return {
+                "sin_senal": f"La cámara de {zona} está caída.",
+                "sabotaje": f"La cámara de {zona} reportó un posible sabotaje.",
+                "conectada": f"La cámara de {zona} está conectada.",
+            }.get(self._c.estado_por_zona.get(zona), f"La cámara de {zona} se está conectando.")
         zonas = list(self._c.hilos_camara)
         if not zonas:
             return "No hay cámaras activas."
@@ -125,7 +133,8 @@ class EntornoMonitoreo:
     # ---------------- incidencias y evidencias ----------------
     def incidencias_atendibles(self, filtros):
         """Sin atender y NUNCA Panico/Amenaza (se piden asi al modelo y se descartan de nuevo aqui)."""
-        consulta = {"atendida": False, "excluir_tipos": _NO_ATENDIBLES}
+        # una fila de mas que el tope: basta para saber si son 'mas de 50' sin traer cientos
+        consulta = {"atendida": False, "excluir_tipos": _NO_ATENDIBLES, "limite": LIMITE_ATENDER + 1}
         if filtros.get("zona"):
             consulta["zona"] = filtros["zona"]
         if filtros.get("tipo"):
@@ -134,7 +143,7 @@ class EntornoMonitoreo:
             consulta["desde"] = self._ahora() - timedelta(minutes=filtros["minutos"])
         filas = incidencia_model.listar(**consulta)
         prohibidos = {sin_tildes(t.lower()) for t in _NO_ATENDIBLES}
-        return [f for f in filas if sin_tildes(str(f.get("Tipo", "")).lower()) not in prohibidos]
+        return [f for f in filas if sin_tildes(str(f.get("Tipo", "")).strip().lower()) not in prohibidos]
 
     def atender_incidencias(self, ids):
         if not ids:

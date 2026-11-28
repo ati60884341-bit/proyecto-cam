@@ -33,7 +33,7 @@ class Entorno(Protocol):
     def amenaza(self, activar: bool) -> str: ...   # activa o apaga la deteccion de amenazas
     def reconectar(self, zona: str) -> str: ...
     def confirmar_fatiga(self) -> str: ...         # solo si hay una solicitud de fatiga activa
-    def estado_camaras(self) -> str: ...
+    def estado_camaras(self, zona: Optional[str] = None) -> str: ...   # de una zona o de todas
     def estado_turno(self) -> str: ...
     def abrir_pantalla(self, pantalla: str, filtros: dict) -> Union[str, tuple]: ...   # str o (str, sensible)
     def turno_abierto(self) -> Optional[bool]: ...   # lectura; None = no se sabe
@@ -78,7 +78,7 @@ def _preparar_atender(entorno, ranuras):
     Panico/Amenaza aunque el entorno las entregue (defensa en profundidad)."""
     filtros = dict(ranuras.get("filtros", {}))
     filas = [f for f in entorno.incidencias_atendibles(filtros)
-             if sin_tildes(str(f.get("Tipo", "")).lower()) not in _TIPOS_QUE_NO_SE_ATIENDEN_POR_VOZ]
+             if sin_tildes(str(f.get("Tipo", "")).strip().lower()) not in _TIPOS_QUE_NO_SE_ATIENDEN_POR_VOZ]
     if not filas:
         return MENSAJE_NADA_QUE_ATENDER
     alcance = filtros.get("alcance", "todas")
@@ -87,7 +87,8 @@ def _preparar_atender(entorno, ranuras):
     elif alcance == "una" and len(filas) > 1:
         return (f"Hay {len(filas)} incidencias que coinciden; di «todas» o «la última», o filtra por tipo.")
     if len(filas) > LIMITE_ATENDER:
-        return f"Son {len(filas)} incidencias; filtra por zona o tipo para atender hasta {LIMITE_ATENDER} a la vez."
+        # el entorno pide solo LIMITE+1 filas: 'mas de 50' es lo unico que se sabe con certeza
+        return f"Hay más de {LIMITE_ATENDER} incidencias; filtra por zona o tipo para atender hasta {LIMITE_ATENDER} a la vez."
     if len(filas) == 1:
         # una sola: la tarjeta dice CUAL (id, tipo, zona y hora), sobre todo con 'la ultima' que salta un panico
         f = filas[0]
@@ -144,7 +145,7 @@ REGISTRO = {
     ),
     "estado_camaras": Accion(
         nombre="estado_camaras", riesgo=Riesgo.LEER, ranuras_obligatorias=(),
-        ejecutar=lambda e, r: e.estado_camaras(),
+        ejecutar=lambda e, r: e.estado_camaras(r.get("zona")),
         describir=lambda r: "Ver el estado de las cámaras",
     ),
     "estado_turno": Accion(

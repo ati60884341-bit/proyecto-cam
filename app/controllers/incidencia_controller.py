@@ -7,11 +7,23 @@ class IncidenciaController:
     def __init__(self, view, ahora=datetime.now):
         self.view = view
         self._ahora = ahora
-        self.view.refrescar_solicitado.connect(self.cargar)
+        self.view.refrescar_solicitado.connect(self.refrescar)
         self.view.filtros_cambiados.connect(self.cargar)
         self.view.atender_solicitado.connect(self.atender)
-        self.view.set_zonas([z["Nombre"] for z in zona_model.listar()])
+        self.refrescar_zonas()
         self.cargar()
+
+    def _zonas(self):
+        return [z["Nombre"] for z in zona_model.listar()]
+
+    def refrescar_zonas(self):
+        """Las zonas se crean en vivo al agregar una camara: el combo se vuelve a llenar al actualizar y al aplicar
+        filtros (no cuando el usuario toca el filtro, para no rehacer el combo mientras lo usa)."""
+        self.view.set_zonas(self._zonas())
+
+    def refrescar(self):
+        self.refrescar_zonas()
+        return self.cargar()
 
     def _consulta(self):
         """Solo los filtros puestos: sin ninguno, la consulta es la de siempre."""
@@ -35,6 +47,7 @@ class IncidenciaController:
     def aplicar_filtros(self, zona=None, tipo=None, solo_sin_atender=False, minutos=None, seleccionar=None):
         """Deja los filtros en la vista (sin recargar dos veces), carga y devuelve cuantas filas quedaron; con
         seleccionar='ultima' marca la primera fila, que es la mas reciente."""
+        self.refrescar_zonas()
         self.view.set_filtros(zona=zona, tipo=tipo, solo_sin_atender=solo_sin_atender, minutos=minutos)
         filas = self.cargar()
         if seleccionar == "ultima":

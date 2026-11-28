@@ -305,3 +305,27 @@ def test_un_numero_suelto_al_atender_pide_aclarar(texto):
 def test_los_numeros_de_un_tiempo_si_se_entienden():
     assert _r("abre incidencias de hace 30 minutos") == _nav("incidencias", minutos=30)
     assert _r("atiende todas las de hace una hora") == _atender(minutos=60, alcance="todas")
+
+
+# ---------------- pendientes: estado de camaras solo en presente ----------------
+
+@pytest.mark.parametrize("texto", [
+    "¿cuántas cámaras cayeron ayer?", "cámaras desconectadas ayer en el patio", "¿cuántas veces se cayó la cámara del patio?",
+    "¿qué cámaras se desconectaron hoy?", "cámaras caídas en la última hora", "¿hubo cámaras caídas esta semana?",
+    "cámaras caídas en el patio y en el ingreso",
+])
+def test_una_pregunta_historica_o_ambigua_de_camaras_no_es_el_estado_actual(texto):
+    assert _r(texto)[1] != "estado_camaras"
+
+
+@pytest.mark.parametrize("texto, zona", [
+    ("¿está caída la cámara del patio?", "Patio"), ("¿está desconectada la cámara del ingreso?", "Ingreso"),
+    ("¿la cámara del pasillo está sin señal?", "Pasillo"),
+])
+def test_el_estado_de_la_camara_de_una_zona(texto, zona):
+    assert _r(texto) == ("comando", "estado_camaras", None, (), {"zona": zona})
+
+
+@pytest.mark.parametrize("texto", ["¿qué cámaras están caídas?", "¿cuántas cámaras están caídas?", "cámaras desconectadas"])
+def test_el_estado_de_todas_las_camaras_sigue_igual(texto):
+    assert _r(texto) == ("comando", "estado_camaras", None, (), {})

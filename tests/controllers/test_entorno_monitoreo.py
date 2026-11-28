@@ -207,7 +207,7 @@ def test_incidencias_atendibles_pide_al_modelo_sin_panico_ni_amenaza_Review_Focu
 
     assert resultado == [{"IdIncidencia": 1, "Tipo": "Sabotaje"}]            # el modelo falso devolvio Panico: se descarta
     assert pedidas == [{"zona": "Patio", "tipo": "Sabotaje", "desde": amp.reloj.t - timedelta(minutes=60),
-                        "atendida": False, "excluir_tipos": ("Panico", "Amenaza")}]
+                        "atendida": False, "excluir_tipos": ("Panico", "Amenaza"), "limite": 51}]
 
 
 def test_incidencias_atendibles_sin_filtros_solo_pide_lo_basico(amp, monkeypatch):
@@ -216,7 +216,7 @@ def test_incidencias_atendibles_sin_filtros_solo_pide_lo_basico(amp, monkeypatch
 
     amp.e.incidencias_atendibles({"alcance": "todas"})
 
-    assert pedidas == [{"atendida": False, "excluir_tipos": ("Panico", "Amenaza")}]
+    assert pedidas == [{"atendida": False, "excluir_tipos": ("Panico", "Amenaza"), "limite": 51}]
 
 
 @pytest.mark.parametrize("devueltos, esperado", [
@@ -289,3 +289,33 @@ def test_turno_abierto_sin_controlador_de_turnos_es_desconocido(construir_contro
     sin_turnos, _ = construir_controlador()
 
     assert sin_turnos.entorno.turno_abierto() is None
+
+
+# ---------------- pendientes ----------------
+
+def test_estado_de_la_camara_de_una_zona(amp):
+    amp.c.estado_por_zona.update({"Patio": "sin_senal", "Ingreso": "sabotaje", "Pasillo": "conectada"})
+
+    assert amp.e.estado_camaras("Patio") == "La cámara de Patio está caída."
+    assert amp.e.estado_camaras("Ingreso") == "La cámara de Ingreso reportó un posible sabotaje."
+    assert amp.e.estado_camaras("Pasillo") == "La cámara de Pasillo está conectada."
+    assert amp.e.estado_camaras("Estacionamiento") == "No hay cámara activa en Estacionamiento."
+    amp.c.estado_por_zona.clear()
+    assert amp.e.estado_camaras("Patio") == "La cámara de Patio se está conectando."
+
+
+def test_incidencias_atendibles_pide_solo_una_mas_que_el_tope_para_saber_si_hay_demasiadas(amp, monkeypatch):
+    pedidas = []
+    monkeypatch.setattr("app.models.incidencia_model.listar", lambda **kw: pedidas.append(kw) or [])
+
+    amp.e.incidencias_atendibles({})
+
+    assert pedidas[0]["limite"] == 51
+
+
+@pytest.mark.parametrize("tipo", [" Amenaza ", "\tPanico\n", " pánico", "AMENAZA  "])
+def test_el_filtro_defensivo_ignora_espacios_alrededor_del_tipo(amp, monkeypatch, tipo):
+    monkeypatch.setattr("app.models.incidencia_model.listar",
+                        lambda **kw: [{"IdIncidencia": 1, "Tipo": tipo}, {"IdIncidencia": 2, "Tipo": "Sabotaje"}])
+
+    assert [f["IdIncidencia"] for f in amp.e.incidencias_atendibles({})] == [2]

@@ -83,3 +83,12 @@ def test_evidencias_tiene_zona_y_minutos_y_selecciona():
     v.cargar([_evidencia(4), _evidencia(5)])
     assert v.seleccionar_fila_por_id(5) is True and v.tabla.currentRow() == 1
     assert v.seleccionar_primera_fila() is True and v.tabla.currentRow() == 0
+
+
+def test_las_vistas_no_dejan_instrucciones_pass_sueltas():
+    import inspect
+
+    from app.views import evidencias_view, incidencias_view
+
+    assert "        pass\n" not in inspect.getsource(evidencias_view)
+    assert "        pass\n" not in inspect.getsource(incidencias_view)

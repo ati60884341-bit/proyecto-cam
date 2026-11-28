@@ -29,8 +29,6 @@ class EvidenciasView(QWidget):
         self._filtros = FiltrosPantalla()
         self.combo_zona = self._filtros.combo_zona
         self.spin_minutos = self._filtros.spin_minutos
-        pass
-        pass
         self._filtros.cambiado.connect(self.filtros_cambiados.emit)
         layout.addWidget(self._filtros)
 
