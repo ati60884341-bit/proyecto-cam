@@ -1,3 +1,4 @@
+import threading
 import traceback
 from collections import namedtuple
 from datetime import datetime
@@ -5,7 +6,7 @@ from datetime import datetime
 import requests
 from PyQt6.QtCore import QThread, pyqtSignal
 
-from app.config import OLLAMA_MODELO, OLLAMA_TIMEOUT_SEG, OLLAMA_URL
+from app.config import OLLAMA_KEEP_ALIVE, OLLAMA_MODELO, OLLAMA_TIMEOUT_SEG, OLLAMA_URL
 from app.models import incidencia_model, zona_model
 from app.services.asistente_herramientas import LIMITE_FILAS_HERRAMIENTA, ejecutar_herramienta, filas_a_json
 from app.services.asistente_reglas import interpretar_pregunta
@@ -47,13 +48,31 @@ class OllamaCliente:
         self.timeout = timeout
 
     def chat(self, mensajes):
-        cuerpo = {"model": self.modelo, "messages": mensajes, "stream": False, "options": {"temperature": 0}}
+        cuerpo = {"model": self.modelo, "messages": mensajes, "stream": False, "options": {"temperature": 0},
+                  "keep_alive": OLLAMA_KEEP_ALIVE}
         try:
             respuesta = requests.post(f"{self.url}/api/chat", json=cuerpo, timeout=self.timeout)
             respuesta.raise_for_status()
             return respuesta.json()["message"]
         except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
             raise AsistenteNoDisponible(f"Asistente no disponible: {exc}") from exc
+
+
+def calentar(cliente=None):
+    """Una llamada minima para que Ollama deje el modelo cargado en memoria: la primera pregunta real no
+    paga el arranque en frio (medido: 28.9 s). Nunca lanza: un calentamiento fallido no es un error."""
+    try:
+        (cliente or OllamaCliente()).chat([{"role": "user", "content": "Responde solo: ok"}])
+        return True
+    except Exception:
+        return False
+
+
+def iniciar_calentamiento(cliente=None):
+    """Calienta el LLM en un hilo aparte (la UI no espera) y devuelve el hilo ya iniciado."""
+    hilo = threading.Thread(target=lambda: calentar(cliente), daemon=True)
+    hilo.start()
+    return hilo
 
 
 def _nombres_de_zonas():
@@ -249,7 +268,7 @@ class AsistenteThread(QThread):
     escapar una excepcion: en un hilo, un fallo no atrapado cae al
     excepthook de PyQt y puede abortar el proceso entero sin traceback."""
 
-    respuesta_lista = pyqtSignal(str)
+    respuesta_lista = pyqtSignal(str, bool)   # texto, sensible (la voz no debe leer lo sensible)
     no_disponible = pyqtSignal(str)
 
     def __init__(self, tarea, parent=None):
@@ -258,7 +277,11 @@ class AsistenteThread(QThread):
 
     def run(self):
         try:
-            self.respuesta_lista.emit(self._tarea())
+            resultado = self._tarea()
+            if isinstance(resultado, RespuestaAsistente):
+                self.respuesta_lista.emit(resultado.texto, resultado.sensible)
+            else:
+                self.respuesta_lista.emit(str(resultado), False)
         except AsistenteNoDisponible as exc:
             self.no_disponible.emit(str(exc))
         except Exception as exc:

@@ -94,6 +94,15 @@ def test_se_usa_un_alias_de_calibracion(entorno, reloj):
     assert voz(j, "Oye ya Hardy acerca el patio").tipo == "ejecutado"
 
 
+def test_actualizar_alias_surte_efecto_sin_recrear_a_jarvis(entorno, reloj):
+    j = Jarvis(entorno, lambda: ZONAS, ahora=reloj)
+    assert voz(j, "Oye ya Hardy acerca el patio").tipo == "ignorado"
+
+    j.actualizar_alias(["ya hardy"])
+
+    assert voz(j, "Oye ya Hardy acerca el patio").tipo == "ejecutado"
+
+
 def test_la_hipotesis_elegida_es_la_unica_que_se_ejecuta_Review_Focus_5(jarvis, entorno):
     """Para un comando de camara (reversible) se acepta la primera hipotesis que trae la palabra aunque no
     sea la principal, y se ejecuta SOLO su texto: nunca el de la que no la tiene."""

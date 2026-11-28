@@ -271,14 +271,19 @@ def test_el_resumen_limita_las_filas_enviadas_y_declara_el_total_del_conteo(monk
 def _correr(tarea):
     hilo = svc.AsistenteThread(tarea)
     respuestas, caidas = [], []
-    hilo.respuesta_lista.connect(respuestas.append)
+    hilo.respuesta_lista.connect(lambda texto, sensible: respuestas.append((texto, sensible)))
     hilo.no_disponible.connect(caidas.append)
     hilo.run()
     return respuestas, caidas
 
 
-def test_asistente_thread_emite_respuesta_lista():
-    assert _correr(lambda: "listo") == (["listo"], [])
+def test_asistente_thread_emite_respuesta_lista_como_no_sensible():
+    assert _correr(lambda: "listo") == ([("listo", False)], [])
+
+
+def test_asistente_thread_pasa_la_bandera_de_una_RespuestaAsistente():
+    assert _correr(lambda: svc.RespuestaAsistente("x", True)) == ([("x", True)], [])
+    assert _correr(lambda: svc.RespuestaAsistente("y", False)) == ([("y", False)], [])
 
 
 def test_asistente_thread_emite_no_disponible_ante_AsistenteNoDisponible():
@@ -672,3 +677,52 @@ def test_sin_registros_de_otro_tipo_no_es_sensible(herramienta):
     herramienta([])
 
     assert svc.responder_detallado("hubo sabotajes hoy", ClienteFalso(), AHORA).sensible is False
+
+
+# ---------------- keep_alive y calentamiento del LLM (arranque en frio medido: 28.9 s) ----------------
+
+def test_el_cuerpo_de_chat_lleva_keep_alive_y_conserva_el_resto(monkeypatch):
+    enviados = {}
+
+    def _post(url, json=None, timeout=None):
+        enviados.update(json=json)
+        return RespuestaFalsa(cuerpo={"message": {"role": "assistant", "content": "x"}})
+
+    monkeypatch.setattr(svc.requests, "post", _post)
+
+    svc.OllamaCliente().chat([{"role": "user", "content": "hola"}])
+
+    assert svc.OLLAMA_KEEP_ALIVE == "30m"
+    assert enviados["json"]["keep_alive"] == "30m"
+    assert enviados["json"]["stream"] is False and "tools" not in enviados["json"]
+    assert enviados["json"]["options"]["temperature"] == 0
+
+
+def test_calentar_hace_una_sola_llamada_corta_y_devuelve_True():
+    cliente = ClienteFalso(_texto("ok"))
+
+    assert svc.calentar(cliente) is True
+    assert len(cliente.llamadas) == 1
+    assert len(cliente.llamadas[0][-1]["content"]) < 40
+
+
+@pytest.mark.parametrize("excepcion", [svc.AsistenteNoDisponible("sin Ollama"), RuntimeError("bug"), KeyError("x")])
+def test_calentar_nunca_lanza_si_el_llm_falla(excepcion):
+    class Roto:
+        def chat(self, mensajes):
+            raise excepcion
+
+    assert svc.calentar(Roto()) is False
+
+
+def test_iniciar_calentamiento_corre_en_otro_hilo_y_no_bloquea(monkeypatch):
+    import threading
+
+    hilos = []
+    monkeypatch.setattr(svc, "calentar", lambda cliente=None: hilos.append(threading.get_ident()))
+
+    hilo = svc.iniciar_calentamiento()
+    hilo.join(3)
+
+    assert hilos and hilos[0] != threading.get_ident()
+    assert hilo.daemon is True and not hilo.is_alive()

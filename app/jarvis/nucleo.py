@@ -55,6 +55,10 @@ class Jarvis:
         self._gestor = GestorDeConfirmacion(ahora)
 
     # ---------------- API ----------------
+    def actualizar_alias(self, alias: Iterable[str]) -> None:
+        """Cambia los alias de la palabra de activacion sin recrear a Jarvis (p. ej. tras calibrar)."""
+        self._alias = list(alias)
+
     def procesar(self, entrada: Entrada) -> Resultado:
         try:
             return self._procesar(entrada)

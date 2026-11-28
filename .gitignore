@@ -10,3 +10,4 @@ dataset/
 runs/
 *.pt
 .superpowers/
+jarvis_config.json

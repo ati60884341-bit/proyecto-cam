@@ -15,7 +15,8 @@ from app.services.voice_service import AsistenteVozThread, interpretar_comando, 
 from app.services.panic_service import DetectorPanicoThread
 from app.services.amenaza_service import DetectorAmenazaThread
 from app.services.asistente_herramientas import debe_derivarse_al_asistente
-from app.services.asistente_service import AsistenteThread, responder, generar_resumen_turno
+from app.services.asistente_service import AsistenteThread, responder_detallado, generar_resumen_turno_detallado
+from app.services.asistente_sensibilidad import MENSAJE_SENSIBLE_VOZ
 from app.services.ptz_service import MovimientoPTZThread
 from app.services import telegram_service
 from app.views.UI.zona_ampliada_dialog import ZonaAmpliadaDialog
@@ -447,7 +448,7 @@ class MonitoreoController:
         evaluarla sin la UI."""
         if not debe_derivarse_al_asistente(texto, accion):
             return False
-        self._iniciar_asistente(lambda: responder(texto), texto, "ASISTENTE")
+        self._iniciar_asistente(lambda: responder_detallado(texto), texto, "ASISTENTE")
         return True
 
     def _iniciar_asistente(self, tarea, comando, etiqueta):
@@ -455,7 +456,8 @@ class MonitoreoController:
             self.view.registrar_evento("[ASISTENTE] Asistente ocupado, espera la respuesta anterior.")
             return
         hilo = AsistenteThread(tarea)
-        hilo.respuesta_lista.connect(lambda respuesta: self._on_respuesta_asistente(comando, etiqueta, respuesta))
+        hilo.respuesta_lista.connect(
+            lambda respuesta, sensible: self._on_respuesta_asistente(comando, etiqueta, respuesta, sensible))
         hilo.no_disponible.connect(lambda mensaje: self._on_asistente_no_disponible(comando, mensaje))
         hilo.finished.connect(lambda h=hilo: self._asistente_terminado(h))
         self.hilo_asistente = hilo
@@ -466,11 +468,12 @@ class MonitoreoController:
             self.hilo_asistente = None
         hilo.deleteLater()
 
-    def _on_respuesta_asistente(self, comando, etiqueta, respuesta):
+    def _on_respuesta_asistente(self, comando, etiqueta, respuesta, sensible=False):
         # ComandosVoz.Resultado es NVARCHAR(200): se trunca solo al guardar
         comando_model.registrar(self.usuario["IdUsuario"], comando[:200], respuesta[:200])
         self.view.registrar_evento(f"[{etiqueta}] \"{comando}\" -> {respuesta}")
-        self._decir(respuesta)
+        # lo sensible (panico, amenazas) se ve completo en pantalla pero no se dice en voz alta
+        self._decir(MENSAJE_SENSIBLE_VOZ if sensible else respuesta)
 
     def _on_asistente_no_disponible(self, comando, mensaje):
         comando_model.registrar(self.usuario["IdUsuario"], comando[:200], mensaje[:200])
@@ -497,7 +500,7 @@ class MonitoreoController:
         self.generar_resumen(desde)
 
     def generar_resumen(self, desde, hasta=None):
-        self._iniciar_asistente(lambda: generar_resumen_turno(desde, hasta), "[resumen de turno]", "RESUMEN")
+        self._iniciar_asistente(lambda: generar_resumen_turno_detallado(desde, hasta), "[resumen de turno]", "RESUMEN")
 
     def _alternar_voz(self, activar, indice_microfono=None):
         if activar:

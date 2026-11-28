@@ -1,4 +1,5 @@
 import re
+import time
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
@@ -56,23 +57,70 @@ def interpretar_comando(texto):
     return "desconocido", zona_encontrada, texto
 
 
+def transcribir(reconocedor, audio, idioma):
+    """Todas las hipotesis del reconocedor, en orden y sin duplicados ni vacias. Medido: con ruido la primera
+    pasa a 'ya Hardy' pero la lista aun contiene 'jarvis'; mirar solo la primera perderia esos casos.
+    Un audio ininteligible da []; los errores reales (sin internet...) se propagan."""
+    import speech_recognition as sr
+
+    try:
+        resultado = reconocedor.recognize_google(audio, language=idioma, show_all=True)
+    except sr.UnknownValueError:
+        return []
+    if not isinstance(resultado, dict):
+        return []
+    vistas, hipotesis = set(), []
+    for alternativa in resultado.get("alternative", []):
+        texto = (alternativa.get("transcript") or "").strip()
+        if texto and texto.lower() not in vistas:
+            vistas.add(texto.lower())
+            hipotesis.append(texto)
+    return hipotesis
+
+
 class AsistenteVozThread(QThread):
     """Escucha el microfono en un hilo aparte para no congelar la UI (QThread)."""
 
-    comando_reconocido = pyqtSignal(str, object, str)  # accion, zona, texto_original
+    comando_reconocido = pyqtSignal(str, object, str)  # accion, zona, texto_original (camino anterior, hasta el plan 1C)
+    hipotesis_reconocidas = pyqtSignal(object)         # lista de str: todas las hipotesis del reconocedor, en orden
     error_reconocimiento = pyqtSignal(str)
     escuchando = pyqtSignal(bool)
     no_entendido = pyqtSignal()
 
     IDIOMA_RECONOCIMIENTO = "es-PE"  # espanol latino: mejor precision que es-ES segun el acento
 
-    def __init__(self, device_index=None, parent=None):
+    def __init__(self, device_index=None, esta_hablando=None, hablo_desde=None, parent=None):
         super().__init__(parent)
         self._activo = True
         self.device_index = device_index
+        # callable sin argumentos (la propiedad `hablando` del GestorDeVoz): mientras es True no se escucha
+        self._esta_hablando = esta_hablando or (lambda: False)
+        # callable(t0) -> bool (GestorDeVoz.hablo_desde): Jarvis hablo en algun momento desde t0 (reloj monotonico)
+        self._hablo_desde = hablo_desde or (lambda t0: False)
 
     def detener(self):
         self._activo = False
+
+    def _jarvis_hablo(self, desde):
+        if self._esta_hablando():
+            return True
+        return desde is not None and self._hablo_desde(desde)
+
+    def _atender(self, audio, reconocedor, desde=None):
+        """Transcribe un audio y emite el resultado; lo descarta si Jarvis hablo mientras se grababa (`desde` = hora
+        monotonica en que empezo a escuchar) o mientras se transcribe: eso seria su propia voz, no una orden.
+        listen() vuelve 0,8 s despues del ultimo sonido, asi que mirar solo si habla AHORA no alcanza."""
+        if self._jarvis_hablo(desde):
+            return
+        hipotesis = transcribir(reconocedor, audio, self.IDIOMA_RECONOCIMIENTO)
+        if self._jarvis_hablo(desde):
+            return
+        if not hipotesis:
+            self.no_entendido.emit()
+            return
+        self.hipotesis_reconocidas.emit(hipotesis)
+        accion, zona, _ = interpretar_comando(hipotesis[0])
+        self.comando_reconocido.emit(accion, zona, hipotesis[0])
 
     def run(self):
         try:
@@ -101,14 +149,16 @@ class AsistenteVozThread(QThread):
 
         while self._activo:
             try:
+                if self._esta_hablando():
+                    self.msleep(200)   # no se escucha mientras Jarvis habla: captaria su propia voz
+                    continue
                 self.escuchando.emit(True)
+                desde = time.monotonic()
                 with microfono as fuente:
                     audio = reconocedor.listen(fuente, timeout=5, phrase_time_limit=6)
                 self.escuchando.emit(False)
 
-                texto = reconocedor.recognize_google(audio, language=self.IDIOMA_RECONOCIMIENTO)
-                accion, zona, _ = interpretar_comando(texto)
-                self.comando_reconocido.emit(accion, zona, texto)
+                self._atender(audio, reconocedor, desde)
             except sr.WaitTimeoutError:
                 continue
             except sr.UnknownValueError:
