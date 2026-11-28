@@ -211,6 +211,12 @@ class DashboardView(QWidget):
 
         layout_raiz.addWidget(panel_derecho_widget, stretch=0)
 
+    def set_deteccion_amenaza(self, activo):
+        """Deja la casilla en `activo` sin emitir la senal (el cambio ya lo hizo quien llama)."""
+        bloqueado = self.chk_amenaza.blockSignals(True)
+        self.chk_amenaza.setChecked(bool(activo))
+        self.chk_amenaza.blockSignals(bloqueado)
+
     # ---------------- zonas / camaras ----------------
     def _agregar_tile(self, camara):
         zf = ZonaFrame(camara["Zona"], camara["Nombre"])

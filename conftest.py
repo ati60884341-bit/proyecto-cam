@@ -45,9 +45,13 @@ class VistaFalsa(QObject):
         super().__init__()
         self.eventos = []
         self.lbl_estado_amenaza = types.SimpleNamespace(setText=lambda texto: None)
+        self.deteccion_amenaza_marcada = []
 
     def registrar_evento(self, texto):
         self.eventos.append(texto)
+
+    def set_deteccion_amenaza(self, activo):
+        self.deteccion_amenaza_marcada.append(activo)
 
     def zona_widget(self, zona):
         return None

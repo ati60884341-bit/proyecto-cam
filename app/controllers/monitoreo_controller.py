@@ -187,6 +187,15 @@ class MonitoreoController:
         self.view.lbl_estado_amenaza.setText(f"Deteccion de amenazas: {mensaje}")
         self.detector_amenaza = None
 
+    @property
+    def deteccion_amenaza_activa(self):
+        return self.detector_amenaza is not None
+
+    def establecer_deteccion_amenaza(self, activar):
+        """Activa o apaga la deteccion y deja la casilla de la vista en el mismo estado (la usa Jarvis)."""
+        self._alternar_deteccion_amenaza(activar)
+        self.view.set_deteccion_amenaza(activar)
+
     def _alternar_deteccion_amenaza(self, activar):
         if activar:
             if self.detector_amenaza is not None:
@@ -405,14 +414,15 @@ class MonitoreoController:
 
     # ---------------- captura manual de evidencia ----------------
     def capturar_evidencia(self, zona):
+        """True si guardo la foto; False si no hay camara, zona o imagen (Jarvis lo necesita para informar)."""
         hilo = self.hilos_camara.get(zona)
         zona_info = self.zonas_por_nombre.get(zona)
         if not hilo or not zona_info:
-            return
+            return False
         frame = hilo.capturar_snapshot()
         if frame is None:
             self.view.registrar_evento(f"No hay imagen disponible en {zona} para capturar evidencia.")
-            return
+            return False
 
         marca_tiempo = time.strftime("%Y%m%d_%H%M%S")
         ruta = os.path.join(EVIDENCIAS_DIR, f"manual_{zona}_{marca_tiempo}.jpg".replace(" ", "_"))
@@ -422,8 +432,13 @@ class MonitoreoController:
             zona_info["IdZona"], ruta, "Foto", hash_archivo, id_usuario=self.usuario["IdUsuario"],
         )
         self.view.registrar_evento(f"[EVIDENCIA] Captura manual en {zona} firmada SHA-256: {hash_archivo[:16]}...")
+        return True
 
     # ---------------- ampliar zona ----------------
+    def cerrar_ventanas_ampliadas(self):
+        for dialogo in self.dialogos_ampliados.values():
+            dialogo.close()
+
     def ampliar_zona(self, zona):
         dialogo = self.dialogos_ampliados.get(zona)
         if dialogo is None:

@@ -17,3 +17,17 @@ def test_dashboard_view_se_construye_con_una_camara():
     vista = DashboardView([camara])
 
     assert "Patio" in vista.zona_frames
+
+
+def test_set_deteccion_amenaza_marca_la_casilla_sin_emitir_la_senal():
+    vista = DashboardView([])
+    emitidas = []
+    vista.deteccion_amenaza_alternada.connect(emitidas.append)
+    assert vista.chk_amenaza.isChecked() is True
+
+    vista.set_deteccion_amenaza(False)
+    assert vista.chk_amenaza.isChecked() is False
+    vista.set_deteccion_amenaza(True)
+    assert vista.chk_amenaza.isChecked() is True
+
+    assert emitidas == []
