@@ -73,12 +73,20 @@ LIMITE_ATENDER = 50
 _TIPOS_QUE_NO_SE_ATIENDEN_POR_VOZ = frozenset({"panico", "amenaza"})
 
 
+def solo_atendibles_por_voz(filas):
+    """Quita Panico/Amenaza aunque el entorno los entregue (defensa en profundidad: eso se atiende a mano)."""
+    return [f for f in filas
+            if sin_tildes(str(f.get("Tipo", "")).strip().lower()) not in _TIPOS_QUE_NO_SE_ATIENDEN_POR_VOZ]
+
+
 def _preparar_atender(entorno, ranuras):
     """Resuelve QUE se va a atender antes de pedir confirmacion (la tarjeta dice cuantas y de que tipos). Descarta
     Panico/Amenaza aunque el entorno las entregue (defensa en profundidad)."""
     filtros = dict(ranuras.get("filtros", {}))
-    filas = [f for f in entorno.incidencias_atendibles(filtros)
-             if sin_tildes(str(f.get("Tipo", "")).strip().lower()) not in _TIPOS_QUE_NO_SE_ATIENDEN_POR_VOZ]
+    filas = solo_atendibles_por_voz(entorno.incidencias_atendibles(filtros))
+    if "ids" in filtros:                                  # 'atiende esa': solo las que el contexto nombro
+        pedidos = {int(i) for i in filtros["ids"]}
+        filas = [f for f in filas if int(f["IdIncidencia"]) in pedidos]
     if not filas:
         return MENSAJE_NADA_QUE_ATENDER
     alcance = filtros.get("alcance", "todas")

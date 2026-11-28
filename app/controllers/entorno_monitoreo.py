@@ -11,6 +11,7 @@ from app.services.asistente_herramientas import sin_tildes
 from app.services.asistente_sensibilidad import es_sensible
 
 _NO_ATENDIBLES = ("Panico", "Amenaza")
+LIMITE_PARA_IDS = 500            # al buscar incidencias NOMBRADAS (por id) se mira mas atras que el tope de atender
 
 
 class EntornoMonitoreo:
@@ -134,7 +135,10 @@ class EntornoMonitoreo:
     def incidencias_atendibles(self, filtros):
         """Sin atender y NUNCA Panico/Amenaza (se piden asi al modelo y se descartan de nuevo aqui)."""
         # una fila de mas que el tope: basta para saber si son 'mas de 50' sin traer cientos
-        consulta = {"atendida": False, "excluir_tipos": _NO_ATENDIBLES, "limite": LIMITE_ATENDER + 1}
+        ids = filtros.get("ids")
+        # con ids se piden mas filas: la incidencia nombrada puede no estar entre las 51 mas recientes
+        consulta = {"atendida": False, "excluir_tipos": _NO_ATENDIBLES,
+                    "limite": LIMITE_PARA_IDS if ids is not None else LIMITE_ATENDER + 1}
         if filtros.get("zona"):
             consulta["zona"] = filtros["zona"]
         if filtros.get("tipo"):
@@ -143,7 +147,11 @@ class EntornoMonitoreo:
             consulta["desde"] = self._ahora() - timedelta(minutes=filtros["minutos"])
         filas = incidencia_model.listar(**consulta)
         prohibidos = {sin_tildes(t.lower()) for t in _NO_ATENDIBLES}
-        return [f for f in filas if sin_tildes(str(f.get("Tipo", "")).strip().lower()) not in prohibidos]
+        filas = [f for f in filas if sin_tildes(str(f.get("Tipo", "")).strip().lower()) not in prohibidos]
+        if ids is not None:
+            pedidos = {int(i) for i in ids}
+            filas = [f for f in filas if int(f["IdIncidencia"]) in pedidos]
+        return filas
 
     def atender_incidencias(self, ids):
         if not ids:

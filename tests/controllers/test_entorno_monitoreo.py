@@ -319,3 +319,22 @@ def test_el_filtro_defensivo_ignora_espacios_alrededor_del_tipo(amp, monkeypatch
                         lambda **kw: [{"IdIncidencia": 1, "Tipo": tipo}, {"IdIncidencia": 2, "Tipo": "Sabotaje"}])
 
     assert [f["IdIncidencia"] for f in amp.e.incidencias_atendibles({})] == [2]
+
+
+def test_incidencias_atendibles_con_ids_pide_lo_sin_atender_y_devuelve_solo_esos_sin_panico_ni_amenaza(amp, monkeypatch):
+    pedidas = []
+    filas = [{"IdIncidencia": 9, "Tipo": "Sabotaje"}, {"IdIncidencia": 7, "Tipo": "Fatiga"},
+             {"IdIncidencia": 3, "Tipo": "Panico"}, {"IdIncidencia": 2, "Tipo": "Amenaza"},
+             {"IdIncidencia": 1, "Tipo": "Sabotaje"}]
+    monkeypatch.setattr("app.models.incidencia_model.listar", lambda **kw: pedidas.append(kw) or filas)
+
+    resultado = amp.e.incidencias_atendibles({"ids": [3, 9, 2], "alcance": "una"})
+
+    assert [f["IdIncidencia"] for f in resultado] == [9]                 # el 3 y el 2 son Panico/Amenaza; el 7 y el 1 no se pidieron
+    assert pedidas == [{"atendida": False, "excluir_tipos": ("Panico", "Amenaza"), "limite": 500}]
+
+
+def test_incidencias_atendibles_con_ids_vacios_no_devuelve_nada(amp, monkeypatch):
+    monkeypatch.setattr("app.models.incidencia_model.listar", lambda **kw: [{"IdIncidencia": 1, "Tipo": "Sabotaje"}])
+
+    assert amp.e.incidencias_atendibles({"ids": []}) == []

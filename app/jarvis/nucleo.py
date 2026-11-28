@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Callable, Iterable, Optional, Sequence
 
-from app.jarvis.acciones import REGISTRO, Entorno, Riesgo
+from app.jarvis.acciones import MENSAJE_NADA_QUE_ATENDER, REGISTRO, Entorno, Riesgo, solo_atendibles_por_voz
 from app.jarvis.activacion import contiene_palabra, elegir_hipotesis, menciona_la_palabra, quitar_palabra
 from app.jarvis.confirmacion import GestorDeConfirmacion, Pendiente, clasificar_respuesta
 from app.jarvis import dialogo
@@ -18,6 +18,7 @@ from app.jarvis.aclaracion import GestorDeAclaracion, completar
 from app.jarvis.contexto import Contexto
 from app.jarvis.interprete import Intencion, interpretar
 from app.jarvis.normalizador import normalizar
+from app.services.asistente_herramientas import sin_tildes
 from app.services.asistente_reglas import zonas_mencionadas
 from app.services.asistente_sensibilidad import MENSAJE_SENSIBLE_VOZ
 
@@ -27,6 +28,7 @@ MENSAJE_REPETIR = "No lo escuché con claridad; repítelo."
 MENSAJE_UNA_ORDEN = "Dime una orden a la vez."
 MENSAJE_POSICION = "Di «jarvis» al principio o al final de la frase."
 MENSAJE_ACLARACION_CANCELADA = "No entendí; cancelo la pregunta."
+MAXIMO_DE_OPCIONES = 5
 _ACLARABLES = ("zona", "direccion", "numero")          # faltantes que Jarvis pregunta y espera 10 s
 _SIN_PALABRA = (Riesgo.LEER, Riesgo.MOSTRAR, Riesgo.CAMARA)   # solo estas se aclaran por voz sin decir "jarvis"
 _CONECTORES = frozenset({"y", "e", "luego", "despues", "ademas", "tambien", "pero", "inmediatamente", "enseguida",
@@ -61,6 +63,33 @@ class Resultado:
     sensible: bool = False
     confirmada_por: Optional[str] = None   # voz | texto | boton | directa
     texto: str = ""                         # lo que Jarvis realmente uso: la hipotesis elegida o el texto escrito
+
+
+def _coincide(fila, filtro):
+    """La incidencia del contexto cumple lo que el usuario dijo ('esa de sabotaje', 'esa del patio')."""
+    for campo, clave in (("Zona", "zona"), ("Tipo", "tipo")):
+        if filtro.get(clave) and sin_tildes(str(fila.get(campo, "")).lower()) != sin_tildes(filtro[clave].lower()):
+            return False
+    return True
+
+
+def _hora(fila):
+    valor = fila.get("FechaHora")
+    if isinstance(valor, datetime):
+        return valor.strftime("%H:%M")
+    return str(valor or "")[11:16]
+
+
+def _mensaje_de(aclaracion):
+    """La pregunta que corresponde a la aclaracion abierta (tambien al repetirla)."""
+    if aclaracion.faltante != "eleccion":
+        return _FALTANTE[aclaracion.faltante]
+    partes = []
+    for i, f in enumerate(aclaracion.opciones, 1):
+        hora = _hora(f)
+        partes.append(f"{i}) {f.get('Tipo', '')} en {f.get('Zona', '')}" + (f" a las {hora}" if hora else ""))
+    omitidas = aclaracion.intencion.ranuras.get("omitidas", 0)
+    return "¿Cuál? " + "; ".join(partes) + (f" (y {omitidas} más)" if omitidas else "")
 
 
 def _resultado_fijo(tipo, texto="", **resto):
@@ -295,6 +324,8 @@ class Jarvis:
     def _comando(self, intencion, principal=True):
         if intencion.faltantes:
             faltante = intencion.faltantes[0]
+            if faltante == "referencia" and "referencia" in intencion.ranuras:
+                return self._resolver_referencia(intencion)
             if faltante in _ACLARABLES:
                 self._aclaraciones.abrir(intencion, faltante)
             return _resultado_fijo("faltante", _FALTANTE[faltante], accion=intencion.accion)
@@ -327,6 +358,31 @@ class Jarvis:
         return self.proponer(((accion.nombre, ranuras),), origen, accion.describir(ranuras))
 
     # ---------------- aclaraciones ----------------
+    def _resolver_referencia(self, intencion):
+        """'atiende esa': las candidatas salen de lo que el usuario VIO (contexto), se vuelven a leer del entorno (sin
+        atender, nunca Panico/Amenaza) y: ninguna -> nada atendible (mismo texto exista o no un panico); una -> se
+        propone; varias -> se pregunta cual. Nunca se adivina."""
+        filtro = intencion.ranuras["referencia"]
+        pedir = _resultado_fijo("faltante", _FALTANTE["referencia"], accion=intencion.accion)
+        candidatas = [f for f in self._contexto.incidencias if _coincide(f, filtro)]
+        if not candidatas:
+            return pedir
+        ids = [int(f["IdIncidencia"]) for f in candidatas]
+        vigentes = {int(f["IdIncidencia"]): f
+                    for f in solo_atendibles_por_voz(self._entorno.incidencias_atendibles({"ids": ids}))
+                    if int(f["IdIncidencia"]) in ids}
+        atendibles = [vigentes[i] for i in ids if i in vigentes]
+        if not atendibles:
+            return _resultado_fijo("sin_efecto", MENSAJE_NADA_QUE_ATENDER)
+        if len(atendibles) == 1:
+            filtros = {"alcance": "una", "ids": [int(atendibles[0]["IdIncidencia"])]}
+            return self._comando(replace(intencion, faltantes=(), ranuras={"filtros": filtros}))
+        opciones = tuple(dict(f) for f in atendibles[:MAXIMO_DE_OPCIONES])
+        omitidas = len(atendibles) - len(opciones)
+        abierta = self._aclaraciones.abrir(replace(intencion, ranuras={**intencion.ranuras, "omitidas": omitidas}),
+                                           "eleccion", opciones)
+        return _resultado_fijo("faltante", _mensaje_de(abierta), accion=intencion.accion)
+
     def _si_o_no_sin_pendiente(self, clase):
         """Un 'si' sin nada pendiente no significa nada; un 'no' cierra la pregunta abierta, si la hay."""
         if clase == "cancelar" and self._aclaraciones.vigente() is not None:
@@ -347,7 +403,7 @@ class Jarvis:
             self._aclaraciones.cerrar()
             return None                                               # otra cosa: la pregunta se abandona
         if self._aclaraciones.reintento():
-            return _resultado_fijo("faltante", _FALTANTE[aclaracion.faltante], accion=aclaracion.intencion.accion)
+            return _resultado_fijo("faltante", _mensaje_de(aclaracion), accion=aclaracion.intencion.accion)
         self._aclaraciones.cerrar()
         return _resultado_fijo("ignorado", MENSAJE_ACLARACION_CANCELADA)
 

@@ -137,6 +137,8 @@ _RELLENO_ATENDER = {"de", "del", "la", "las", "el", "los", "en", "a", "al", "por
                     "ultima", "ultimo", "esa", "ese", "incidencia", "incidencias", "alerta", "alertas", "evento",
                     "eventos", "pendiente", "pendientes", "sin", "atender", "y"} | _YA_ATENDIDA
 _UNIDADES_DE_TIEMPO = {"hora", "horas", "minuto", "minutos", "dia", "dias"}
+# 'esa', 'la incidencia': una sola, la que se acaba de mostrar; con estas palabras ya no es una referencia singular
+_NO_SINGULARES = {"las", "los", "incidencias", "alertas", "eventos", "atendidas", "atendidos", "todas", "todos"}
 
 
 def _atender_incidencias(norma, tokens, zonas, ahora):
@@ -157,6 +159,16 @@ def _atender_incidencias(norma, tokens, zonas, ahora):
         return pedir_cual
     ultima = any(t in ("ultima", "ultimo") and (i + 1 >= len(tokens) or tokens[i + 1] not in _UNIDADES_DE_TIEMPO)
                  for i, t in enumerate(tokens))
+    if (not ultima and not minutos and not palabras & _NO_SINGULARES and len(mencionadas) <= 1 and len(tipos) <= 1
+            and (palabras & {"esa", "ese"} or not (mencionadas or tipos))):
+        # 'atiende esa (de sabotaje)': se resuelve con las incidencias del CONTEXTO; con los filtros que dijo
+        referencia = {}
+        if mencionadas:
+            referencia["zona"] = mencionadas[0]
+        if tipos:
+            referencia["tipo"] = tipos[0]
+        return Intencion("comando", accion="atender_incidencias", faltantes=("referencia",),
+                         ranuras={"referencia": referencia})
     if ultima:
         alcance = "ultima"
     elif palabras & {"todas", "todos"} or palabras & _PLURAL_DE_ATENDER:

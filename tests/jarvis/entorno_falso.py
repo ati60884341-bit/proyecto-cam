@@ -77,7 +77,10 @@ class EntornoFalso:
 
     def incidencias_atendibles(self, filtros):
         self.lecturas.append(("incidencias_atendibles", filtros))
-        return list(self.atendibles)
+        filas = list(self.atendibles)
+        if "ids" in filtros:
+            filas = [f for f in filas if f["IdIncidencia"] in filtros["ids"]]
+        return filas
 
     def atender_incidencias(self, ids):
         self._registrar("atender", list(ids))

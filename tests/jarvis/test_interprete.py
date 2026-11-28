@@ -329,3 +329,22 @@ def test_el_estado_de_la_camara_de_una_zona(texto, zona):
 @pytest.mark.parametrize("texto", ["¿qué cámaras están caídas?", "¿cuántas cámaras están caídas?", "cámaras desconectadas"])
 def test_el_estado_de_todas_las_camaras_sigue_igual(texto):
     assert _r(texto) == ("comando", "estado_camaras", None, (), {})
+
+
+# ---------------- Fase 3, Tarea 4: referencias ("esa") ----------------
+
+@pytest.mark.parametrize("texto, referencia", [
+    ("atiende esa", {}), ("marca esa como atendida", {}), ("atiende la incidencia", {}),
+    ("atiende esa incidencia", {}), ("atiende esa de sabotaje", {"tipo": "Sabotaje"}),
+    ("atiende esa del patio", {"zona": "Patio"}),
+])
+def test_una_referencia_suelta_pide_la_referencia_con_sus_filtros(texto, referencia):
+    i = interpretar(texto, ZONAS)
+
+    assert (i.accion, i.faltantes, i.ranuras) == ("atender_incidencias", ("referencia",), {"referencia": referencia})
+
+
+@pytest.mark.parametrize("texto", ["atiende las incidencias", "atiende las de la cocina", "atiende las del patio y del ingreso",
+                                   "atiende la incidencia 12 del patio", "atiende todas"])
+def test_lo_que_no_es_una_referencia_singular_no_lleva_la_ranura_referencia(texto):
+    assert "referencia" not in interpretar(texto, ZONAS).ranuras
