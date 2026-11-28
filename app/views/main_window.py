@@ -10,6 +10,7 @@ from app.views.turnos_view import TurnosView
 from app.views.reportes_view import ReportesView
 from app.views.camaras_view import CamarasView
 from app.views.telegram_view import TelegramView
+from app.views.UI.tarjeta_confirmacion import TarjetaConfirmacion
 
 
 class MainWindow(QMainWindow):
@@ -86,7 +87,14 @@ class MainWindow(QMainWindow):
         ]:
             self.stack.addWidget(vista)
 
-        layout_raiz.addWidget(self.stack, stretch=1)
+        # la tarjeta de confirmacion de Jarvis va ENCIMA del contenido: se ve desde cualquier pantalla
+        self.tarjeta_confirmacion = TarjetaConfirmacion()
+        columna_derecha = QVBoxLayout()
+        columna_derecha.setContentsMargins(0, 0, 0, 0)
+        columna_derecha.setSpacing(0)
+        columna_derecha.addWidget(self.tarjeta_confirmacion)
+        columna_derecha.addWidget(self.stack, stretch=1)
+        layout_raiz.addLayout(columna_derecha, stretch=1)
 
         self.mostrar_seccion("dashboard")
 
