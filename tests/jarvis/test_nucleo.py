@@ -518,3 +518,46 @@ def test_activar_la_deteccion_es_directo(jarvis, entorno):
 
     assert (r.tipo, r.confirmada_por) == ("ejecutado", "directa")
     assert entorno.llamadas == [("amenaza", True)]
+
+
+# ---------------- revision final 1C (I1, I2): una alternativa 'jarvis si' no confirma otra orden ----------------
+
+@pytest.mark.parametrize("principal", ["jarvis toma una foto del patio", "jarvis acerca el patio",
+                                       "jarvis si el patio", "jarvis cuántas alertas hay"])
+def test_una_alternativa_jarvis_si_no_confirma_cuando_la_principal_es_otra_orden(jarvis, entorno, principal):
+    """Con 'apagar amenazas' pendiente, decir OTRA orden y que una alternativa del reconocedor sea 'jarvis sí' no
+    debe apagar la proteccion: la principal manda."""
+    texto(jarvis, "apaga la detección de amenazas")
+
+    r = voz(jarvis, principal, "jarvis sí")
+
+    assert r.tipo != "confirmada"
+    assert ("amenaza", False) not in entorno.llamadas
+    assert jarvis.pendiente() is not None or r.tipo == "pendiente"
+
+
+def test_la_orden_de_la_principal_si_se_atiende_aunque_haya_una_alternativa_si(jarvis, entorno):
+    texto(jarvis, "apaga la detección de amenazas")
+
+    r = voz(jarvis, "jarvis acerca el patio", "jarvis sí")
+
+    assert r.tipo == "ejecutado" and entorno.llamadas == [("zoom", "Patio", "zoom_in")]
+    assert jarvis.pendiente() is not None            # la confirmacion sigue viva, nadie la contesto
+
+
+@pytest.mark.parametrize("principal, alternativa, esperado", [
+    ("jarvis toma una foto del patio", "jarvis sí", "ejecutado"),
+    ("jarvis acerca el patio", "jarvis no", "ejecutado"),
+    ("jarvis cuántas alertas hay", "jarvis no", "datos"),
+])
+def test_sin_pendiente_una_orden_o_consulta_no_se_pierde_por_una_alternativa_si_o_no(jarvis, entorno, principal,
+                                                                                    alternativa, esperado):
+    r = voz(jarvis, principal, alternativa)
+
+    assert r.tipo == esperado
+
+
+def test_las_respuestas_cortas_siguen_funcionando(jarvis, entorno):
+    texto(jarvis, "apaga la detección de amenazas")
+
+    assert voz(jarvis, "jarvis y", "jarvis sí").tipo == "confirmada"

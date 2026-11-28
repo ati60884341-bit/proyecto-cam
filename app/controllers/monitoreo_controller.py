@@ -491,6 +491,10 @@ class MonitoreoController:
         self._aplicar(entrada, self.jarvis.procesar(entrada), origen or entrada.origen)
 
     def _aplicar(self, entrada, resultado, origen):
+        if resultado.tipo != "vencida":
+            # lo que ya vencio se avisa PRIMERO y con SU origen: si no, el aviso viejo sonaria despues de la propuesta
+            # nueva (parecen la misma) y le borraria el origen a la nueva
+            self._reportar_vencimiento()
         self._mostrar_resultado(entrada, resultado, origen)
         if resultado.tipo == "pendiente":
             self._origen_pendiente = origen
@@ -532,10 +536,13 @@ class MonitoreoController:
 
     def _reportar_vencimiento(self):
         """Una confirmacion vencida se avisa UNA vez (pantalla, y voz si se propuso hablando) y no se ejecuta."""
-        resultado = self.jarvis.revisar_vencimiento()
-        if resultado is not None:
-            origen, self._origen_pendiente = self._origen_pendiente or "texto", None
-            self._aplicar(Entrada("[confirmación]", "texto"), resultado, origen)
+        try:
+            resultado = self.jarvis.revisar_vencimiento()
+            if resultado is not None:
+                origen, self._origen_pendiente = self._origen_pendiente or "texto", None
+                self._aplicar(Entrada("[confirmación]", "texto"), resultado, origen)
+        except Exception as exc:
+            self.view.registrar_evento(f"[CONFIRMACION] error al revisar el vencimiento: {exc}")
 
     def _sincronizar_tarjeta(self):
         """Deja la tarjeta y el temporizador como la pendiente de Jarvis: mostrada con los segundos que quedan, o

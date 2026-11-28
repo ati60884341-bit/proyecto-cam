@@ -1,7 +1,7 @@
 # Prueba manual de Jarvis (plan 1C) — lista para el usuario
 
 Lo que `pytest` **no** puede comprobar: el audio real, el micrófono, la base SQL Server real, Ollama y cómo se ve
-la ventana. Hazla en tu equipo con la app abierta (`python main.py`), sesión iniciada, micrófono elegido en el
+la ventana. Hazla en tu equipo con la app abierta (`python app/main.py`), sesión iniciada, micrófono elegido en el
 desplegable y las cámaras (o al menos una) corriendo. Marca cada punto y, si algo falla, anota **qué dijiste, qué
 apareció en "Escuché: «…»" y qué pasó**.
 

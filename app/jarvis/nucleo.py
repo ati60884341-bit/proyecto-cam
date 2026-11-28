@@ -156,7 +156,12 @@ class Jarvis:
         """Un 'si' o un 'no' hablado se decide mirando TODAS las hipotesis que traen la palabra (medido: 'jarvis
         si' llego como 'jarvis y' y 'jarvis sí'). Cualquier 'no' cancela (el lado seguro); un 'si' acepta solo si la
         hipotesis PRINCIPAL trae la palabra (asi un 'no' ajeno mal oido como 'jarvis si' no confirma). Sin
-        pendiente, un si/no sin mas se ignora. None = no es un si/no: sigue el flujo normal."""
+        pendiente, un si/no sin mas se ignora. None = no es un si/no: sigue el flujo normal.
+        Solo cuenta si la hipotesis PRINCIPAL es ella misma una respuesta corta (hasta 2 palabras, sin la de
+        activacion): si el usuario dijo OTRA cosa ('jarvis toma una foto') y una alternativa del reconocedor es
+        'jarvis si', manda la principal; ni se confirma otra orden ni se pierde la que se dijo."""
+        if len(normalizar(quitar_palabra(hipotesis[0], self._alias)).split()) > 2:
+            return None
         clases = [clasificar_respuesta(normalizar(quitar_palabra(h, self._alias)))
                   for h in hipotesis if contiene_palabra(h, self._alias)]
         if not any(clases):

@@ -116,12 +116,12 @@ Usuarios de demo (clave para ambos: `123456`):
 
 ## 5. Manual de comandos de voz
 
-Las frases cortas de siempre (*"patio ampliar"*, *"ingreso capturar"*) siguen
-funcionando; ahora toda frase pasa por Jarvis (seccion 5c): por voz hay que
-decir **"jarvis"**, y el campo de texto manual del dashboard acepta las mismas
-frases sin esa palabra. Zonas reconocidas: `ingreso`, `patio`,
-`estacionamiento`, `pasillo`, y cualquier zona nueva que haya agregado desde
-la pestana "Camaras". El reconocimiento usa espanol latino (`es-PE`).
+Habla como a una persona (seccion 5c): por voz di **"jarvis"** y la orden; el campo de texto manual del
+dashboard acepta las mismas frases sin esa palabra y sin microfono. Las frases cortas "zona + accion" de
+versiones anteriores (*patio ampliar*, *ingreso capturar*, *estacionamiento acercar*, *patio mover derecha*)
+**ya no se interpretan como comando**: ahora van al asistente de datos como una pregunta (y "ingreso capturar" ya
+no captura). Usa la forma con verbo. Zonas reconocidas: `ingreso`, `patio`, `estacionamiento`, `pasillo`, y
+cualquier zona nueva que haya agregado desde la pestana "Camaras". El reconocimiento usa espanol latino (`es-PE`).
 
 **Si no reconoce bien**: el desplegable sobre la casilla de activar microfono
 lista todos los dispositivos de entrada de audio detectados — elija su
@@ -134,16 +134,17 @@ del driver de audio + hilos de camara activos); mientras tanto se muestra
 
 | Intencion | Frases de ejemplo |
 |---|---|
-| Ver una zona en pantalla completa | "`<zona>` ampliar" / "`<zona>` mostrar" / "`<zona>` pantalla completa" |
-| Capturar evidencia | "`<zona>` capturar" / "`<zona>` foto" / "`<zona>` evidencia" |
-| Acercar (zoom in) | "`<zona>` acercar" / "`<zona>` zoom" |
-| Alejar (zoom out) | "`<zona>` alejar" |
-| Restablecer el zoom | "`<zona>` zoom normal" / "`<zona>` quitar zoom" |
-| Mover la camara (PTZ real) | "`<zona>` mover izquierda / derecha / arriba / abajo" / "`<zona>` girar izquierda" |
+| Ver una zona en pantalla completa | "amplía el patio" / "muéstrame el ingreso" |
+| Capturar evidencia (verbo de captura + zona) | "toma una foto del patio" / "captura el ingreso" |
+| Acercar (zoom in) | "acerca el patio" / "haz zoom en el ingreso" |
+| Alejar (zoom out) | "aleja el estacionamiento" |
+| Restablecer el zoom | "regresa el zoom a normal en el patio" |
+| Mover la camara (PTZ real) | "mueve la cámara del pasillo a la derecha" (izquierda / derecha / arriba / abajo) |
 | Vista general | "vista general" (no necesita zona) |
+| Deteccion de amenazas | "activa la detección de amenazas" / "apaga la detección de amenazas" (esta pide confirmacion) |
 
-Ejemplos: *"patio ampliar"*, *"ingreso capturar"*, *"estacionamiento acercar"*,
-*"patio mover derecha"*.
+Ejemplos por voz: *"jarvis, acerca el patio"*, *"jarvis, toma una foto del ingreso"*,
+*"jarvis, mueve la cámara del pasillo a la derecha"*.
 
 **Mover la camara** solo funciona con camaras RTSP de motor Pan/Tilt que
 soporten ONVIF (como la Tapo C510W): usa el mismo usuario/clave de la "Cuenta

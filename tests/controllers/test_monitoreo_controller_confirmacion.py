@@ -187,3 +187,22 @@ def test_sin_tarjeta_la_confirmacion_funciona_igual(construir_controlador, monke
 
     assert controlador.deteccion_amenaza_activa is False
     assert controlador._timer_confirmacion.isActive() is False
+
+
+
+def test_el_vencimiento_viejo_se_avisa_antes_y_no_pisa_el_origen_de_la_propuesta_nueva(ctx):
+    """Una pendiente vencida que aun no se reporto + una propuesta nueva por voz: el aviso viejo va ANTES de la
+    propuesta nueva y la nueva conserva su origen (voz) para decirse y auditarse al vencer."""
+    ctx.c._atender(voz("jarvis, " + APAGAR))
+    ctx.reloj.avanzar(15.5)                      # venció, pero el temporizador aun no lo reporto
+
+    ctx.c._atender(voz("jarvis, " + APAGAR))
+
+    assert "venció" in ctx.voz.dichas[-2] and "¿Lo hago?" in ctx.voz.dichas[-1]
+    assert ctx.tarjeta.visible
+
+    ctx.reloj.avanzar(15.5)
+    ctx.c._tick_confirmacion()
+
+    assert "venció" in ctx.voz.dichas[-1]        # la nueva tambien se dice: su origen era voz
+    assert ctx.auditoria == [("voz", None), ("voz", None)]
