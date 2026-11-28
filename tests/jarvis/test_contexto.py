@@ -93,3 +93,15 @@ def test_limpiar_olvida_todo(ctx):
     ctx.limpiar()
 
     assert ctx.zona is None and ctx.incidencias == () and ctx.accion is None
+
+
+def test_ultimo_dice_si_lo_mas_reciente_fue_una_accion_o_una_consulta(ctx, reloj):
+    assert ctx.ultimo is None
+    ctx.recordar_accion(Intencion("comando", accion="zoom_in", zona="Patio"))
+    assert ctx.ultimo == "accion"
+    ctx.recordar_consulta("que paso hoy", None)
+    assert ctx.ultimo == "consulta"
+    ctx.recordar_accion(Intencion("comando", accion="zoom_in", zona="Patio"))
+    assert ctx.ultimo == "accion"
+    reloj.avanzar(301)
+    assert ctx.ultimo is None

@@ -25,6 +25,7 @@ class Intencion:
     orden_explicita: bool = False
     faltantes: tuple = ()
     ranuras: dict = field(default_factory=dict)   # ranuras extra (pantalla, filtros, numero...)
+    inferida: bool = False         # la zona o la accion vino del CONTEXTO, no de lo que dijo el usuario
 
 
 _DIRECCIONES = ("izquierda", "derecha", "arriba", "abajo")

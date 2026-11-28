@@ -25,6 +25,7 @@ class Contexto:
         self._incidencias = ()
         self._consulta = None
         self._consulta_zona = None
+        self._ultimo = None
 
     # ---- vigencia ----
     def _vigente(self) -> bool:
@@ -48,6 +49,7 @@ class Contexto:
     def recordar_accion(self, intencion) -> None:
         self._tocar()
         self._accion = intencion
+        self._ultimo = "accion"
 
     def recordar_incidencias(self, filas) -> None:
         """Copia solo los campos que se usan y las deja inmutables: mutar la lista original no cambia lo guardado."""
@@ -67,8 +69,14 @@ class Contexto:
         self._tocar()
         self._consulta = texto
         self._consulta_zona = zona
+        self._ultimo = "consulta"
 
     # ---- leer (solo lectura) ----
+    @property
+    def ultimo(self) -> Optional[str]:
+        """Lo más reciente que se recordó: "accion" o "consulta" (para saber de qué habla un 'y en el ingreso')."""
+        return self._ultimo if self._vigente() else None
+
     @property
     def zona(self) -> Optional[str]:
         return self._zona if self._vigente() else None

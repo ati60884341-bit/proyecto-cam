@@ -13,8 +13,9 @@ from typing import Callable, Iterable, Optional, Sequence
 from app.jarvis.acciones import REGISTRO, Entorno, Riesgo
 from app.jarvis.activacion import contiene_palabra, elegir_hipotesis, menciona_la_palabra, quitar_palabra
 from app.jarvis.confirmacion import GestorDeConfirmacion, Pendiente, clasificar_respuesta
+from app.jarvis import dialogo
 from app.jarvis.contexto import Contexto
-from app.jarvis.interprete import interpretar
+from app.jarvis.interprete import Intencion, interpretar
 from app.jarvis.normalizador import normalizar
 from app.services.asistente_reglas import zonas_mencionadas
 from app.services.asistente_sensibilidad import MENSAJE_SENSIBLE_VOZ
@@ -32,7 +33,8 @@ _REPETIBLES = frozenset({"zoom_in", "zoom_out", "zoom_reset", "mover", "ampliar"
                          "abrir_pantalla"})
 _FALTANTE = {"zona": "Indica en qué zona.", "direccion": "Indica hacia dónde.",
              "numero": "Indica el número de la evidencia.", "pantalla": "Indica qué pantalla abrir.",
-             "referencia": "Indica cuáles: «todas», una zona o un tipo, o «la última del patio»."}
+             "referencia": "Indica cuáles: «todas», una zona o un tipo, o «la última del patio».",
+             "deshacer": "Dime qué quieres deshacer: la zona y la acción."}
 
 
 @dataclass(frozen=True)
@@ -205,8 +207,17 @@ class Jarvis:
         if self._son_dos_ordenes(sin_palabra, intencion):
             return _resultado_fijo("faltante", MENSAJE_UNA_ORDEN)
         if intencion.tipo == "datos":
-            self._recordar_consulta(sin_palabra)
-            return Resultado("datos", consulta=sin_palabra)
+            resuelta = dialogo.resolver(normal, normal.split(), self._zonas(), self._contexto)
+            if resuelta is None:
+                self._recordar_consulta(sin_palabra)
+                return Resultado("datos", consulta=sin_palabra)
+            if resuelta.tipo == "datos":                       # '¿y en el ingreso?' sobre una consulta
+                consulta = resuelta.ranuras["consulta"]
+                self._recordar_consulta(consulta)
+                return Resultado("datos", consulta=consulta)
+            intencion = resuelta
+        elif intencion.faltantes == ("zona",) and not zonas_mencionadas(normal, self._zonas()):
+            intencion = dialogo.completar_zona(intencion, self._contexto)    # solo si no dijo NINGUNA zona
         return self._comando(intencion, principal)
 
     def _son_dos_ordenes(self, sin_palabra, intencion):
@@ -279,7 +290,8 @@ class Jarvis:
             return _resultado_fijo("ignorado", MENSAJE_REPETIR)
 
         directa = accion.riesgo in (Riesgo.LEER, Riesgo.MOSTRAR, Riesgo.CAMARA) or (
-            accion.riesgo is Riesgo.ESCRIBIR_BAJO and intencion.orden_explicita and zona is not None)
+            accion.riesgo is Riesgo.ESCRIBIR_BAJO and intencion.orden_explicita and zona is not None
+            and not intencion.inferida)       # lo resuelto con contexto que escribe va SIEMPRE a confirmacion
         if directa:
             texto, sensible = _texto_y_sensible(accion.ejecutar(self._entorno, ranuras))
             self._recordar_accion(accion, intencion, zona)       # solo lo que SE EJECUTO (si lanzo, no se llega aqui)
@@ -299,6 +311,19 @@ class Jarvis:
         if zona is not None:
             self._contexto.recordar_zona(zona)
         self._contexto.recordar_accion(replace(intencion, zona=zona))
+
+    def _recordar_confirmada(self, acciones):
+        """Lo confirmado y ejecutado tambien es de lo que se habla ('otra vez'), pero repetirlo vuelve a pedir
+        confirmacion."""
+        for _, ranuras in acciones:
+            if ranuras.get("zona"):
+                self._contexto.recordar_zona(ranuras["zona"])
+        if len(acciones) != 1 or acciones[0][0] not in _REPETIBLES | {"amenaza_on", "amenaza_off"}:
+            return
+        nombre, ranuras = acciones[0]
+        resto = {k: v for k, v in ranuras.items() if k not in ("zona", "direccion")}
+        self._contexto.recordar_accion(Intencion("comando", accion=nombre, zona=ranuras.get("zona"),
+                                                 direccion=ranuras.get("direccion"), ranuras=resto))
 
     def _recordar_consulta(self, texto):
         zonas = zonas_mencionadas(normalizar(texto), self._zonas())
@@ -326,6 +351,7 @@ class Jarvis:
                 # fallo parcial: se informa lo que SI se hizo y lo que no (no se ejecutan las siguientes)
                 hecho = " ".join(textos)
                 return _resultado_fijo("error", f"{hecho} No pude completar: {nombre}.".strip() if hecho else MENSAJE_ERROR)
+        self._recordar_confirmada(pendiente.acciones)
         nombre, ranuras = pendiente.acciones[0]
         texto = " ".join(textos)
         return _con_sensibilidad("confirmada", texto, sensible, accion=nombre, zona=ranuras.get("zona"),

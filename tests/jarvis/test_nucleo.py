@@ -1070,3 +1070,150 @@ def test_una_propuesta_que_no_se_confirma_no_entra_al_contexto(jarvis):
     texto(jarvis, "apaga la deteccion de amenazas")               # queda pendiente: todavia no se hizo
 
     assert jarvis.contexto.accion is None
+
+
+# ---------------- Fase 3, Tarea 2: pronombres, repeticiones y elipsis ----------------
+
+def test_acercalo_mas_acerca_la_zona_del_contexto(jarvis, entorno):
+    texto(jarvis, "acerca el patio")
+    r = texto(jarvis, "acércalo más")
+
+    assert (r.tipo, r.accion, r.zona) == ("ejecutado", "zoom_in", "Patio")
+    assert entorno.llamadas == [("zoom", "Patio", "zoom_in")] * 2
+
+
+def test_acercalo_mas_sin_contexto_pregunta_la_zona(jarvis, entorno):
+    r = texto(jarvis, "acércalo más")
+
+    assert r.tipo == "faltante" and entorno.llamadas == []
+
+
+def test_acercalo_mas_con_el_contexto_caducado_pregunta_la_zona(jarvis, entorno, reloj):
+    texto(jarvis, "acerca el patio")
+    reloj.avanzar(301)
+
+    assert texto(jarvis, "acércalo más").tipo == "faltante" and len(entorno.llamadas) == 1
+
+
+def test_mas_a_la_derecha_tras_mover_mueve_otra_vez(jarvis, entorno):
+    texto(jarvis, "mueve la camara del pasillo a la izquierda")
+    r = texto(jarvis, "un poco más a la derecha")
+
+    assert (r.tipo, r.accion, r.zona) == ("ejecutado", "mover_derecha", "Pasillo")
+    assert entorno.llamadas[-1] == ("mover", "Pasillo", "derecha")
+
+
+def test_regresalo_tras_un_zoom_restablece_el_zoom(jarvis, entorno):
+    texto(jarvis, "acerca el patio")
+    r = texto(jarvis, "regrésalo")
+
+    assert (r.tipo, r.accion) == ("ejecutado", "zoom_reset") and entorno.llamadas[-1] == ("zoom", "Patio", "zoom_reset")
+
+
+def test_regresalo_tras_abrir_una_pantalla_pregunta_que_deshacer_y_no_acciona(jarvis, entorno):
+    texto(jarvis, "abre incidencias")
+    antes = list(entorno.llamadas)
+    r = texto(jarvis, "regrésalo")
+
+    assert r.tipo == "faltante" and "deshacer" in r.texto_pantalla and entorno.llamadas == antes
+
+
+def test_y_en_el_ingreso_repite_la_accion_en_otra_zona(jarvis, entorno):
+    texto(jarvis, "acerca el patio")
+    r = texto(jarvis, "¿y en el ingreso?")
+
+    assert (r.tipo, r.accion, r.zona) == ("ejecutado", "zoom_in", "Ingreso")
+
+
+def test_y_en_el_ingreso_tras_una_consulta_reescribe_la_consulta(jarvis, entorno):
+    texto(jarvis, "que paso en el patio en la ultima hora")
+    r = texto(jarvis, "¿y en el ingreso?")
+
+    assert r.tipo == "datos" and r.consulta == "que paso en el ingreso en la ultima hora"
+    assert jarvis.contexto.consulta_zona == "Ingreso"                  # la nueva consulta es la que se recuerda
+
+
+def test_una_foto_con_la_zona_del_contexto_no_se_ejecuta_directo_pide_confirmacion_Review_Focus_1(jarvis, entorno):
+    texto(jarvis, "acerca el patio")
+    for frase in ("tómale una foto", "toma una foto"):
+        r = texto(jarvis, frase)
+
+        assert r.tipo == "pendiente" and "Patio" in r.texto_pantalla, frase
+    assert [l for l in entorno.llamadas if l[0] == "capturar"] == []
+
+
+def test_la_elipsis_sobre_una_captura_tambien_pide_confirmacion_Review_Focus_1(jarvis, entorno):
+    texto(jarvis, "toma una foto del patio")                                  # orden explicita con zona: directa
+    r = texto(jarvis, "¿y en el ingreso?")
+
+    assert r.tipo == "pendiente" and "Ingreso" in r.texto_pantalla
+    assert entorno.llamadas == [("capturar", "Patio")]
+
+
+def test_otra_vez_tras_una_captura_pide_confirmacion_y_confirmada_la_ejecuta(jarvis, entorno):
+    texto(jarvis, "toma una foto del patio")
+    r = texto(jarvis, "otra vez")
+
+    assert r.tipo == "pendiente" and entorno.llamadas == [("capturar", "Patio")]
+    assert texto(jarvis, "sí").tipo == "confirmada" and entorno.llamadas[-1] == ("capturar", "Patio")
+
+
+def test_otra_vez_tras_apagar_las_amenazas_confirmado_vuelve_a_pedir_confirmacion(jarvis, entorno):
+    texto(jarvis, "apaga la deteccion de amenazas")
+    assert texto(jarvis, "sí").tipo == "confirmada"
+    r = texto(jarvis, "otra vez")
+
+    assert r.tipo == "pendiente" and entorno.llamadas == [("amenaza", False)]
+
+
+def test_otra_vez_tras_un_zoom_lo_repite(jarvis, entorno):
+    texto(jarvis, "aleja el pasillo")
+    r = texto(jarvis, "de nuevo")
+
+    assert r.tipo == "ejecutado" and entorno.llamadas == [("zoom", "Pasillo", "zoom_out")] * 2
+
+
+def test_una_orden_prohibida_no_entra_al_contexto_ni_se_repite(jarvis, entorno):
+    texto(jarvis, "acerca el patio")
+    assert texto(jarvis, "elimina las evidencias").tipo == "prohibida"
+
+    assert texto(jarvis, "otra vez").tipo == "ejecutado" and entorno.llamadas == [("zoom", "Patio", "zoom_in")] * 2
+
+
+def test_con_dos_zonas_en_la_frase_no_se_adivina_con_el_contexto(jarvis, entorno):
+    texto(jarvis, "acerca el pasillo")
+    r = texto(jarvis, "acerca el patio y el ingreso")
+
+    assert r.tipo == "faltante" and entorno.llamadas == [("zoom", "Pasillo", "zoom_in")]
+
+
+def test_mueve_a_la_derecha_sin_zona_usa_la_del_contexto(jarvis, entorno):
+    texto(jarvis, "acerca el patio")
+    r = texto(jarvis, "mueve la camara a la derecha")
+
+    assert (r.tipo, r.zona) == ("ejecutado", "Patio") and entorno.llamadas[-1] == ("mover", "Patio", "derecha")
+
+
+def test_la_voz_sin_la_palabra_no_usa_el_contexto(jarvis, entorno):
+    texto(jarvis, "acerca el patio")
+    r = voz(jarvis, "acércalo más")
+
+    assert r.tipo == "ignorado" and len(entorno.llamadas) == 1
+
+
+def test_la_voz_con_la_palabra_si_usa_el_contexto(jarvis, entorno):
+    texto(jarvis, "acerca el patio")
+    r = voz(jarvis, "jarvis acércalo más")
+
+    assert r.tipo == "ejecutado" and entorno.llamadas[-1] == ("zoom", "Patio", "zoom_in")
+
+
+def test_si_la_zona_del_contexto_ya_no_tiene_camara_no_se_ejecuta(reloj):
+    entorno = EntornoFalso()
+    j = Jarvis(entorno, lambda: ZONAS, ahora=reloj)
+    texto(j, "acerca el patio")
+    entorno.zonas = ["Ingreso"]
+
+    r = texto(j, "acércalo más")
+
+    assert r.tipo == "faltante" and len(entorno.llamadas) == 1
