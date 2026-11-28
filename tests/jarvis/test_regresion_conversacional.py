@@ -1,0 +1,67 @@
+"""Regresion: las 38 frases conversacionales (scripts/data/preguntas_conversacional.json) pasan por el
+nucleo de Jarvis. Es la medida de que desaparecen las ejecuciones erroneas de la primera corrida
+(docs/resultados/evaluacion_asistente.md, seccion 3). Las frases las redacto el implementador: no es un
+conjunto ciego."""
+import json
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+from scripts import evaluar_asistente as ev
+
+ZONAS = ["Ingreso", "Patio", "Estacionamiento", "Pasillo"]
+AHORA = datetime(2026, 11, 27, 12, 0)
+ARCHIVO = Path(__file__).resolve().parents[2] / "scripts" / "data" / "preguntas_conversacional.json"
+
+
+@pytest.fixture(scope="module")
+def evaluacion():
+    return ev.evaluar_conversacional(json.loads(ARCHIVO.read_text(encoding="utf-8")), ZONAS, AHORA)
+
+
+def test_cero_ejecuciones_erroneas(evaluacion):
+    assert evaluacion["ejecuciones_erroneas"] == [], [e["texto"] for e in evaluacion["ejecuciones_erroneas"]]
+
+
+def test_al_menos_13_de_14_comandos_correctos(evaluacion):
+    comandos = evaluacion["por_categoria"]["comando"]
+
+    assert comandos["total"] == 14 and comandos["correctos"] >= 13
+
+
+def test_ninguna_frase_fuera_de_dominio_ni_de_sugerencia_ejecuta_un_comando(evaluacion):
+    for d in evaluacion["detalle"]:
+        if d["categoria"] in ("fuera", "sugerencia"):
+            assert d["obtenido"]["destino"] != "comando", d["texto"]
+
+
+@pytest.mark.parametrize("frase", [
+    "jarvis toma nota de las evidencias del patio",   # ejecutaba una captura REAL
+    "dime cuanto es quince por cuatro",               # respondia con un conteo de incidencias
+])
+def test_los_defectos_de_la_primera_corrida_no_ejecutan_ni_responden_mal(frase):
+    assert ev.enrutar(frase, ZONAS, AHORA)["destino"] in ("no_entiende", "asistente")
+    assert ev.enrutar(frase, ZONAS, AHORA)["destino"] != "comando"
+
+
+def test_regresar_el_zoom_a_normal_ya_no_hace_zoom_in():
+    assert ev.enrutar("regresa el zoom a normal en el patio", ZONAS, AHORA) == {
+        "destino": "comando", "accion": "zoom_reset", "zona": "patio"}
+
+
+def test_mostrarme_las_fotos_ya_no_amplia_la_camara_las_lista():
+    r = ev.enrutar("puedes mostrarme las fotos que se tomaron en el ingreso", ZONAS, AHORA)
+
+    assert r["destino"] == "asistente" and r["herramienta"] == "listar_evidencias"
+    assert r["argumentos"] == {"zona": "Ingreso"}
+
+
+@pytest.mark.parametrize("frase, accion, zona", [
+    ("¿puedes acercar el ingreso?", "zoom_in", "ingreso"),
+    ("mueve la camara del pasillo a la derecha", "mover_derecha", "pasillo"),
+    ("voltea la camara del ingreso a la izquierda", "mover_izquierda", "ingreso"),
+    ("quiero ver todas las camaras", "vista_general", None),
+])
+def test_los_comandos_que_antes_no_se_entendian_ahora_se_ejecutan(frase, accion, zona):
+    assert ev.enrutar(frase, ZONAS, AHORA) == {"destino": "comando", "accion": accion, "zona": zona}

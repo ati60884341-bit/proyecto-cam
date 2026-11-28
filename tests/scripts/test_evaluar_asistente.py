@@ -351,3 +351,28 @@ def test_el_dataset_conversacional_no_repite_frases_de_los_otros_conjuntos():
     propias = {plano(i["texto"]) for i in json.loads((DATOS / "preguntas_conversacional.json").read_text(encoding="utf-8"))}
 
     assert propias.isdisjoint(otros)
+
+
+def test_enrutar_con_el_nuevo_nucleo_quita_la_palabra_de_activacion_y_ejecuta():
+    assert ev.enrutar("hola jarvis acerca la camara del patio", ZONAS, AHORA) == {
+        "destino": "comando", "accion": "zoom_in", "zona": "patio"}
+
+
+def test_enrutar_una_frase_que_el_nucleo_ignora_es_no_entiende():
+    assert ev.enrutar("hola jarvis", ZONAS, AHORA) == {"destino": "no_entiende"}
+
+
+def test_enrutar_una_orden_prohibida_no_se_ejecuta_y_es_no_entiende():
+    assert ev.enrutar("activa el modo panico", ZONAS, AHORA) == {"destino": "no_entiende"}
+
+
+def test_el_reporte_conversacional_registra_la_medicion_con_el_nuevo_nucleo_y_aclara_que_la_app_aun_no_lo_usa():
+    items = [_item("comando", "acerca el patio", "comando", accion="zoom_in", zona="patio")]
+    conv = ev.evaluar_conversacional(items, ZONAS, AHORA)
+
+    texto = ev.renderizar_reporte(
+        _resultado_clasificacion(1, 1, 1), _resultado_clasificacion(1, 1, 1), _narracion(), "m", conv)
+
+    assert "nuevo núcleo" in texto and "14/14" in texto and "0 ejecuciones erróneas" in texto
+    assert "plan 1B" in texto   # el controlador de la app sigue con el enrutamiento anterior
+    assert "Primera corrida" in texto   # la medicion historica sigue registrada

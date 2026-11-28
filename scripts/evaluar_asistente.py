@@ -23,11 +23,11 @@ from pathlib import Path
 RAIZ_PROYECTO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ_PROYECTO))
 
-from app.services.asistente_herramientas import debe_derivarse_al_asistente, sin_tildes  # noqa: E402
+from app.jarvis.nucleo import Entrada, Jarvis  # noqa: E402
+from app.services.asistente_herramientas import sin_tildes  # noqa: E402
 from app.services.asistente_reglas import interpretar_pregunta  # noqa: E402
 from app.services.asistente_service import (  # noqa: E402
     AsistenteNoDisponible, OllamaCliente, fuente_de_datos, narrar_verificado)
-from app.services.voice_service import interpretar_comando  # noqa: E402
 
 DESARROLLO = RAIZ_PROYECTO / "scripts" / "data" / "preguntas_asistente.json"
 PRUEBA = RAIZ_PROYECTO / "scripts" / "data" / "preguntas_asistente_prueba.json"
@@ -172,17 +172,48 @@ def casos_narracion():
 
 # ---------------- 3. enrutamiento completo (hablarle al Jarvis) ----------------
 
+class _EntornoDeEvaluacion:
+    """Entorno que no toca nada: solo permite que el nucleo 'ejecute' y devuelve un texto."""
+
+    def __init__(self, zonas):
+        self._zonas = list(zonas)
+
+    def zoom(self, zona, accion):
+        return "ok"
+
+    def mover(self, zona, direccion):
+        return "ok"
+
+    def ampliar(self, zona):
+        return "ok"
+
+    def vista_general(self):
+        return "ok"
+
+    def capturar(self, zona):
+        return "ok"
+
+    def zonas_con_camara(self):
+        return self._zonas
+
+
 def enrutar(texto, zonas, ahora):
-    """Replica la decision de la app para una frase: ejecutarla como comando,
-    mandarla al asistente de datos, o no entenderla. Usa las mismas funciones que
-    el controlador (`interpretar_comando`, `debe_derivarse_al_asistente`)."""
-    accion, zona, _ = interpretar_comando(texto)
-    if debe_derivarse_al_asistente(texto, accion):
-        eleccion = interpretar_pregunta(texto, zonas, ahora)
+    """Decision completa para una frase escrita con el NUCLEO DE JARVIS (plan 1A): ejecutarla como
+    comando, dejarla como confirmacion pendiente, mandarla al asistente de datos, o no entenderla.
+    Una orden prohibida, una ranura faltante, un error o una frase ignorada cuentan como 'no_entiende'."""
+    jarvis = Jarvis(_EntornoDeEvaluacion(zonas), lambda: zonas, ahora=lambda: ahora)
+    resultado = jarvis.procesar(Entrada(texto, origen="texto"))
+    if resultado.tipo == "ejecutado":
+        return {"destino": "comando", "accion": resultado.accion,
+                "zona": resultado.zona.lower() if resultado.zona else None}
+    if resultado.tipo == "pendiente":
+        return {"destino": "pendiente"}
+    if resultado.tipo == "datos":
+        eleccion = interpretar_pregunta(resultado.consulta, zonas, ahora)
         if eleccion is None:
             return {"destino": "no_entiende"}
         return {"destino": "asistente", "herramienta": eleccion[0], "argumentos": eleccion[1]}
-    return {"destino": "comando", "accion": accion, "zona": zona}
+    return {"destino": "no_entiende"}
 
 
 def _correcto(item, obtenido):
@@ -244,6 +275,15 @@ PRIMERA_CORRIDA_CONVERSACIONAL = (
     "tabla de arriba, medida con el codigo actual, **ya no es una primera corrida limpia**."
 )
 
+# Medicion con el NUCLEO de Jarvis (plan 1A). Cifras medidas con scripts/evaluar_asistente.py.
+NOTA_NUEVO_NUCLEO = (
+    "**Con el nuevo núcleo de Jarvis (plan 1A: cabeza del verbo + riesgo por acción)**: preguntas de datos "
+    "10/12, comandos 14/14, sugerencias 0/7 (capacidad no construida), fuera de dominio 5/5; 0 ejecuciones "
+    "erróneas. Los 2 fallos de datos son tiempos vagos (*\"las últimas horas\"*, *\"hace un rato\"*), no cubiertos "
+    "por este plan. **La tabla de arriba mide el núcleo; el controlador de la app sigue usando el enrutamiento "
+    "anterior hasta el plan 1B.** El conjunto lo redactó el implementador, así que la cifra es optimista."
+)
+
 _NOMBRE_CATEGORIA = {
     "datos": "Preguntas de datos", "comando": "Comandos de control",
     "sugerencia": "Sugerencias (capacidad no construida)", "fuera": "Fuera de dominio",
@@ -283,7 +323,7 @@ def _seccion_conversacional(conv):
             lineas.append(f"| {_NOMBRE_CATEGORIA[categoria]} | {c['total']} | "
                           f"{c['correctos']}/{c['total']} ({c['correctos'] / (c['total'] or 1):.0%}){nota} | "
                           f"{c['seguros']}/{c['total']} |")
-    lineas += ["", PRIMERA_CORRIDA_CONVERSACIONAL]
+    lineas += ["", PRIMERA_CORRIDA_CONVERSACIONAL, "", NOTA_NUEVO_NUCLEO]
     lineas += ["", "Correcta: el destino y sus detalles coinciden con la etiqueta (herramienta y argumentos en datos; "
                    "accion y zona en comandos). *Sin ejecucion erronea*: no se ejecuto un comando equivocado "
                    "(no entender es un fallo seguro).", ""]
