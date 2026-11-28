@@ -1,0 +1,127 @@
+import pytest
+import speech_recognition as sr
+
+from app.services import voice_service as vs
+
+DOS_ALTERNATIVAS = {"alternative": [{"transcript": "Hola Charles acerca el patio"},
+                                    {"transcript": "hola jarvis acerca el patio"}], "final": True}
+
+
+class ReconocedorFalso:
+    """Mismo contrato que sr.Recognizer.recognize_google; puede devolver algo, lanzar, o ejecutar un efecto."""
+
+    def __init__(self, resultado=None, excepcion=None, efecto=None):
+        self.resultado = resultado
+        self.excepcion = excepcion
+        self.efecto = efecto
+        self.llamadas = []
+
+    def recognize_google(self, audio, language=None, show_all=False):
+        self.llamadas.append((language, show_all))
+        if self.efecto:
+            self.efecto()
+        if self.excepcion:
+            raise self.excepcion
+        return self.resultado
+
+
+# ---------------- transcribir ----------------
+
+def test_transcribir_pide_todas_las_hipotesis_y_las_devuelve_en_orden():
+    reconocedor = ReconocedorFalso(DOS_ALTERNATIVAS)
+
+    resultado = vs.transcribir(reconocedor, b"audio", "es-PE")
+
+    assert resultado == ["Hola Charles acerca el patio", "hola jarvis acerca el patio"]
+    assert reconocedor.llamadas == [("es-PE", True)]
+
+
+def test_transcribir_quita_duplicados_y_vacias_conservando_el_orden():
+    alternativas = {"alternative": [{"transcript": "jarvis sí"}, {"transcript": "  "}, {"transcript": "Jarvis sí"},
+                                    {}, {"transcript": "jarvis si"}]}
+
+    assert vs.transcribir(ReconocedorFalso(alternativas), b"", "es-PE") == ["jarvis sí", "jarvis si"]
+
+
+@pytest.mark.parametrize("resultado", [[], {}, None, {"alternative": []}, "texto suelto"])
+def test_transcribir_sin_resultado_devuelve_lista_vacia(resultado):
+    assert vs.transcribir(ReconocedorFalso(resultado), b"", "es-PE") == []
+
+
+def test_transcribir_un_audio_ininteligible_devuelve_lista_vacia():
+    assert vs.transcribir(ReconocedorFalso(excepcion=sr.UnknownValueError()), b"", "es-PE") == []
+
+
+def test_transcribir_propaga_los_errores_reales_para_que_el_hilo_los_informe():
+    with pytest.raises(RuntimeError):
+        vs.transcribir(ReconocedorFalso(excepcion=RuntimeError("sin internet")), b"", "es-PE")
+
+
+# ---------------- _atender: emite o descarta ----------------
+
+def _espiar(hilo):
+    eventos = {"hipotesis": [], "comando": [], "no_entendido": 0}
+    hilo.hipotesis_reconocidas.connect(eventos["hipotesis"].append)
+    hilo.comando_reconocido.connect(lambda accion, zona, texto: eventos["comando"].append((accion, zona, texto)))
+    hilo.no_entendido.connect(lambda: eventos.__setitem__("no_entendido", eventos["no_entendido"] + 1))
+    return eventos
+
+
+def test_atender_emite_las_hipotesis_y_el_comando_de_siempre_con_la_primera():
+    hilo = vs.AsistenteVozThread()
+    eventos = _espiar(hilo)
+
+    hilo._atender(b"audio", ReconocedorFalso(DOS_ALTERNATIVAS))
+
+    assert eventos["hipotesis"] == [["Hola Charles acerca el patio", "hola jarvis acerca el patio"]]
+    assert eventos["comando"] == [("zoom_in", "patio", "Hola Charles acerca el patio")]   # compatibilidad hasta el plan 1C
+    assert eventos["no_entendido"] == 0
+
+
+def test_atender_sin_hipotesis_emite_no_entendido():
+    hilo = vs.AsistenteVozThread()
+    eventos = _espiar(hilo)
+
+    hilo._atender(b"audio", ReconocedorFalso([]))
+
+    assert eventos == {"hipotesis": [], "comando": [], "no_entendido": 1}
+
+
+def test_mientras_jarvis_habla_no_se_emite_nada_ni_siquiera_no_entendido_Review_Focus_1():
+    """El microfono capta la propia voz de Jarvis: eso no es una orden ni un error de reconocimiento."""
+    hilo = vs.AsistenteVozThread(esta_hablando=lambda: True)
+    eventos = _espiar(hilo)
+    reconocedor = ReconocedorFalso(DOS_ALTERNATIVAS)
+
+    hilo._atender(b"audio", reconocedor)
+
+    assert eventos == {"hipotesis": [], "comando": [], "no_entendido": 0}
+    assert reconocedor.llamadas == []        # ni siquiera se gasta una llamada de reconocimiento
+
+
+def test_si_jarvis_empieza_a_hablar_mientras_se_transcribe_tambien_se_descarta():
+    estado = {"habla": False}
+    hilo = vs.AsistenteVozThread(esta_hablando=lambda: estado["habla"])
+    eventos = _espiar(hilo)
+    reconocedor = ReconocedorFalso(DOS_ALTERNATIVAS, efecto=lambda: estado.update(habla=True))
+
+    hilo._atender(b"audio", reconocedor)
+
+    assert eventos == {"hipotesis": [], "comando": [], "no_entendido": 0}
+
+
+def test_sin_esta_hablando_equivale_a_nunca_habla():
+    hilo = vs.AsistenteVozThread()
+    eventos = _espiar(hilo)
+
+    hilo._atender(b"audio", ReconocedorFalso(DOS_ALTERNATIVAS))
+
+    assert len(eventos["hipotesis"]) == 1
+
+
+def test_atender_propaga_un_error_real_del_reconocedor():
+    """El bucle de run() lo atrapa y lo informa por error_reconocimiento."""
+    hilo = vs.AsistenteVozThread()
+
+    with pytest.raises(RuntimeError):
+        hilo._atender(b"audio", ReconocedorFalso(excepcion=RuntimeError("sin internet")))
