@@ -57,7 +57,7 @@ _VERBOS_DE_NAVEGAR = {"mostrar", "ver", "abrir", "ir"}
 _RELLENO_NAVEGACION = {"de", "del", "la", "las", "el", "los", "en", "a", "al", "por", "favor", "pantalla", "pestana",
                        "un", "una"}
 _PALABRAS_DE_TIEMPO = {"ultima", "ultimo", "ultimas", "ultimos", "hora", "horas", "minuto", "minutos", "min",
-                       "mins", "hoy", "media", "hace", "y", "dia", "dias", "uno", "dos", "tres", "cuatro", "cinco",
+                       "mins", "hoy", "media", "hace", "y", "dia", "dias", "uno", "una", "un", "dos", "tres", "cuatro", "cinco",
                        "seis", "siete", "ocho", "nueve", "diez", "quince", "veinte", "treinta", "cuarenta",
                        "cincuenta", "sesenta"}
 _SIN_ATENDER = re.compile(r"\b(sin atender|pendientes?|no atendidas?)\b")
@@ -103,7 +103,7 @@ def _abrir_pantalla(norma, tokens, zonas, ahora):
         permitido |= _PALABRAS_SIN_ATENDER
     if minutos:
         permitido |= _PALABRAS_DE_TIEMPO
-    if any(t not in permitido and not t.isdigit() for t in resto):
+    if any(t not in permitido and not (t.isdigit() and minutos) for t in resto):
         return None
     filtros = {}
     if mencionadas:
@@ -148,7 +148,7 @@ def _atender_incidencias(norma, tokens, zonas, ahora):
         return pedir_cual
     resto = quitar_tipos(quitar_zonas(" ".join(tokens[1:]), zonas)).split()
     permitido = _RELLENO_ATENDER | (_PALABRAS_DE_TIEMPO if minutos else set())
-    if any(t not in permitido and not t.isdigit() for t in resto):
+    if any(t not in permitido and not (t.isdigit() and minutos) for t in resto):
         return pedir_cual
     ultima = any(t in ("ultima", "ultimo") and (i + 1 >= len(tokens) or tokens[i + 1] not in _UNIDADES_DE_TIEMPO)
                  for i, t in enumerate(tokens))

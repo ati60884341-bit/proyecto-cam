@@ -288,3 +288,20 @@ def test_atender_panico_o_amenaza_es_prohibido(texto):
 @pytest.mark.parametrize("texto", ["atiende al cliente", "atiende el teléfono", "¿cuántas incidencias se atendieron hoy?"])
 def test_otras_frases_con_atender_no_son_atender_incidencias(texto):
     assert _r(texto)[1] != "atender_incidencias"
+
+
+# ---------------- revision final Fase 2: numeros sueltos ----------------
+
+@pytest.mark.parametrize("texto", ["abre incidencias de las 3", "abre incidencias del 5", "abre evidencias 12"])
+def test_un_numero_suelto_no_se_descarta_al_navegar(texto):
+    assert _r(texto)[1] != "abrir_pantalla"
+
+
+@pytest.mark.parametrize("texto", ["atiende la incidencia 12 del patio", "atiende las incidencias 3 y 4"])
+def test_un_numero_suelto_al_atender_pide_aclarar(texto):
+    assert _r(texto)[1:4] == ("atender_incidencias", None, ("referencia",))
+
+
+def test_los_numeros_de_un_tiempo_si_se_entienden():
+    assert _r("abre incidencias de hace 30 minutos") == _nav("incidencias", minutos=30)
+    assert _r("atiende todas las de hace una hora") == _atender(minutos=60, alcance="todas")

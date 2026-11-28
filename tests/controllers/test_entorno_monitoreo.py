@@ -191,10 +191,10 @@ def test_abrir_y_cerrar_turno(amp):
 
 
 def test_abrir_pantalla_delega_o_se_disculpa(amp, construir_controlador):
-    assert amp.e.abrir_pantalla("incidencias", {"zona": "Patio"}) == "Abriendo incidencias."
+    assert amp.e.abrir_pantalla("incidencias", {"zona": "Patio"}) == ("Abriendo incidencias.", False)
     assert amp.nav.abiertas == [("incidencias", {"zona": "Patio"})]
     sin_navegador, _ = construir_controlador()
-    assert sin_navegador.entorno.abrir_pantalla("incidencias", {}) == "No puedo abrir pantallas aquí."
+    assert sin_navegador.entorno.abrir_pantalla("incidencias", {}) == ("No puedo abrir pantallas aquí.", False)
 
 
 def test_incidencias_atendibles_pide_al_modelo_sin_panico_ni_amenaza_Review_Focus_1(amp, monkeypatch):
@@ -269,3 +269,23 @@ def test_verificar_una_evidencia_real_en_disco(amp, monkeypatch, tmp_path):
     assert amp.e.verificar_evidencia(1)[0].startswith("La evidencia 1 está íntegra")
     ruta.write_bytes(b"otra")
     assert amp.e.verificar_evidencia(1)[0].startswith("ATENCIÓN")
+
+
+@pytest.mark.parametrize("filtros, sensible", [
+    ({"tipo": "Panico"}, True), ({"tipo": "Amenaza", "zona": "Patio"}, True), ({"tipo": "Sabotaje"}, False),
+    ({"solo_sin_atender": True}, False), ({}, False),
+])
+def test_abrir_pantalla_filtrada_por_panico_o_amenaza_es_sensible_Review_final_C1(amp, filtros, sensible):
+    assert amp.e.abrir_pantalla("incidencias", filtros)[1] is sensible
+
+
+def test_turno_abierto_refleja_al_controlador_de_turnos(amp):
+    assert amp.e.turno_abierto() is False
+    amp.turnos.id_turno_actual = 7
+    assert amp.e.turno_abierto() is True
+
+
+def test_turno_abierto_sin_controlador_de_turnos_es_desconocido(construir_controlador):
+    sin_turnos, _ = construir_controlador()
+
+    assert sin_turnos.entorno.turno_abierto() is None

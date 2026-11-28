@@ -200,7 +200,7 @@ def test_preparar_atender_una_sola_en_singular():
 
     preparadas = REGISTRO["atender_incidencias"].preparar(entorno, {"filtros": {"alcance": "una"}})
 
-    assert preparadas["descripcion"] == "Atender 1 incidencia sin atender (Sabotaje: 1)"
+    assert preparadas["descripcion"] == "Atender la incidencia 9: Sabotaje en Patio (2026-11-28 10:00)"
 
 
 def test_preparar_atender_la_ultima_toma_solo_la_primera():
@@ -246,3 +246,42 @@ def test_un_entorno_malicioso_que_devuelve_panico_o_amenaza_se_descarta_Review_F
 
 def test_el_mensaje_de_nada_que_atender_no_nombra_panico_ni_amenaza():
     assert "pánico" not in MENSAJE_NADA_QUE_ATENDER.lower() and "amenaza" not in MENSAJE_NADA_QUE_ATENDER.lower()
+
+
+# ---------------- revision final Fase 2 ----------------
+
+def test_una_sola_incidencia_se_identifica_con_id_zona_y_hora_aunque_sea_la_ultima():
+    entorno = EntornoFalso()
+    entorno.atendibles = [_fila(4, zona="Ingreso", tipo="Fatiga")]
+
+    preparadas = REGISTRO["atender_incidencias"].preparar(entorno, {"filtros": {"alcance": "ultima"}})
+    todas = REGISTRO["atender_incidencias"].preparar(entorno, {"filtros": {"alcance": "todas"}})
+
+    assert preparadas["descripcion"] == todas["descripcion"] == "Atender la incidencia 4: Fatiga en Ingreso (2026-11-28 10:00)"
+
+
+@pytest.mark.parametrize("estado, texto_esperado", [(True, "Ya hay un turno abierto."), (False, None)])
+def test_abrir_turno_no_propone_si_ya_hay_uno(estado, texto_esperado):
+    entorno = EntornoFalso()
+    entorno.hay_turno = estado
+
+    preparadas = REGISTRO["turno_abrir"].preparar(entorno, {})
+
+    assert preparadas == (texto_esperado if texto_esperado else {})
+
+
+@pytest.mark.parametrize("estado, texto_esperado", [(False, "No hay un turno abierto."), (True, None)])
+def test_cerrar_turno_no_propone_si_no_hay_ninguno(estado, texto_esperado):
+    entorno = EntornoFalso()
+    entorno.hay_turno = estado
+
+    preparadas = REGISTRO["turno_cerrar"].preparar(entorno, {})
+
+    assert preparadas == (texto_esperado if texto_esperado else {})
+
+
+def test_si_no_se_sabe_el_estado_del_turno_se_propone_y_se_revisa_al_confirmar():
+    entorno = EntornoFalso()
+
+    assert REGISTRO["turno_abrir"].preparar(entorno, {}) == {}
+    assert REGISTRO["turno_cerrar"].preparar(entorno, {}) == {}

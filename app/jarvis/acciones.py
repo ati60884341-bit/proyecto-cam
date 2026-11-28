@@ -35,7 +35,8 @@ class Entorno(Protocol):
     def confirmar_fatiga(self) -> str: ...         # solo si hay una solicitud de fatiga activa
     def estado_camaras(self) -> str: ...
     def estado_turno(self) -> str: ...
-    def abrir_pantalla(self, pantalla: str, filtros: dict) -> str: ...
+    def abrir_pantalla(self, pantalla: str, filtros: dict) -> Union[str, tuple]: ...   # str o (str, sensible)
+    def turno_abierto(self) -> Optional[bool]: ...   # lectura; None = no se sabe
     def abrir_turno(self) -> str: ...
     def cerrar_turno(self) -> str: ...
     def verificar_evidencia(self, numero: int) -> tuple: ...   # (texto, sensible)
@@ -87,11 +88,29 @@ def _preparar_atender(entorno, ranuras):
         return (f"Hay {len(filas)} incidencias que coinciden; di «todas» o «la última», o filtra por tipo.")
     if len(filas) > LIMITE_ATENDER:
         return f"Son {len(filas)} incidencias; filtra por zona o tipo para atender hasta {LIMITE_ATENDER} a la vez."
+    if len(filas) == 1:
+        # una sola: la tarjeta dice CUAL (id, tipo, zona y hora), sobre todo con 'la ultima' que salta un panico
+        f = filas[0]
+        return {"filtros": filtros, "ids": [int(f["IdIncidencia"])],
+                "descripcion": (f"Atender la incidencia {f['IdIncidencia']}: {f['Tipo']} en {f.get('Zona', '')} "
+                                f"({str(f.get('FechaHora', ''))[:16]})")}
     tipos = ", ".join(f"{tipo}: {n}" for tipo, n in Counter(f["Tipo"] for f in filas).most_common())
     zona = f" de {filtros['zona']}" if filtros.get("zona") else ""
     plural = "incidencias" if len(filas) != 1 else "incidencia"
     return {"filtros": filtros, "ids": [int(f["IdIncidencia"]) for f in filas],
             "descripcion": f"Atender {len(filas)} {plural} sin atender{zona} ({tipos})"}
+
+
+def _preparar_abrir_turno(entorno, ranuras):
+    if entorno.turno_abierto() is True:
+        return "Ya hay un turno abierto."
+    return {}
+
+
+def _preparar_cerrar_turno(entorno, ranuras):
+    if entorno.turno_abierto() is False:
+        return "No hay un turno abierto."
+    return {}
 
 
 REGISTRO = {
@@ -142,11 +161,13 @@ REGISTRO = {
         nombre="turno_abrir", riesgo=Riesgo.ESCRIBIR_ALTO, ranuras_obligatorias=(),
         ejecutar=lambda e, r: e.abrir_turno(),
         describir=lambda r: "Abrir turno",
+        preparar=_preparar_abrir_turno,
     ),
     "turno_cerrar": Accion(
         nombre="turno_cerrar", riesgo=Riesgo.ESCRIBIR_ALTO, ranuras_obligatorias=(),
         ejecutar=lambda e, r: e.cerrar_turno(),
         describir=lambda r: "Cerrar turno",
+        preparar=_preparar_cerrar_turno,
     ),
     "verificar_evidencia": Accion(
         nombre="verificar_evidencia", riesgo=Riesgo.LEER, ranuras_obligatorias=("numero",),

@@ -211,6 +211,9 @@ class _EntornoDeEvaluacion:
     def abrir_pantalla(self, pantalla, filtros):
         return "ok"
 
+    def turno_abierto(self):
+        return None
+
     def abrir_turno(self):
         return "ok"
 

@@ -774,6 +774,7 @@ def test_un_si_alternativo_no_confirma_otra_orden_de_atender(jarvis, entorno):
 
 @pytest.mark.parametrize("frase, llamada", [("abre el turno", ("abrir_turno",)), ("cierra el turno", ("cerrar_turno",))])
 def test_abrir_y_cerrar_turno_siempre_piden_confirmacion(jarvis, entorno, frase, llamada):
+    entorno.hay_turno = frase.startswith("cierra")        # abrir exige que no haya turno; cerrar, que lo haya
     r = texto(jarvis, frase)
 
     assert r.tipo == "pendiente" and entorno.llamadas == []
@@ -811,3 +812,49 @@ def test_una_orden_corta_de_una_palabra_tampoco_se_confirma_con_una_alternativa_
     r = voz(jarvis, "jarvis acércalo", "jarvis sí")
 
     assert r.tipo != "confirmada" and jarvis.pendiente() is not None
+
+
+# ---------------- revision final Fase 2 ----------------
+
+def test_abrir_el_turno_con_uno_abierto_es_sin_efecto_sin_tarjeta_ni_auditoria(jarvis, entorno):
+    entorno.hay_turno = True
+
+    r = texto(jarvis, "abre el turno")
+
+    assert (r.tipo, r.texto_pantalla) == ("sin_efecto", "Ya hay un turno abierto.")
+    assert jarvis.pendiente() is None and entorno.llamadas == []
+
+
+def test_cerrar_el_turno_sin_turno_es_sin_efecto(jarvis, entorno):
+    entorno.hay_turno = False
+
+    r = texto(jarvis, "cierra el turno")
+
+    assert (r.tipo, r.texto_pantalla) == ("sin_efecto", "No hay un turno abierto.") and jarvis.pendiente() is None
+
+
+def test_un_no_con_otras_palabras_cancela_aunque_la_principal_no_sea_corta(jarvis, entorno):
+    """'jarvis no gracias' / 'no, dejalo' cancelan: cancelar es el lado seguro y no debe exigir una sola palabra."""
+    entorno.atendibles = _filas(9)
+    voz(jarvis, "jarvis atiende todas")
+
+    r = voz(jarvis, "jarvis no gracias", "jarvis no")
+
+    assert r.tipo == "cancelada" and jarvis.pendiente() is None
+
+
+def test_una_orden_con_una_alternativa_no_no_cancela_la_pendiente(jarvis, entorno):
+    entorno.atendibles = _filas(9)
+    voz(jarvis, "jarvis atiende todas")
+
+    r = voz(jarvis, "jarvis acerca el patio", "jarvis no")
+
+    assert r.tipo == "ejecutado" and jarvis.pendiente() is not None
+
+
+def test_atender_con_un_numero_suelto_pide_aclarar_en_vez_de_descartarlo(jarvis, entorno):
+    entorno.atendibles = _filas(9)
+
+    r = texto(jarvis, "atiende la incidencia 12 del patio")
+
+    assert r.tipo == "faltante" and jarvis.pendiente() is None

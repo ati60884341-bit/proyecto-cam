@@ -94,8 +94,10 @@ def test_abrir_incidencias_con_filtros_deja_la_pantalla_y_el_modelo_con_lo_dicho
     assert app.w.incidencias_view.filtros() == {"zona": "Patio", "tipo": None, "solo_sin_atender": True,
                                                 "minutos": None}
     assert app.estado["listados"][-1] == {"zona": "Patio", "atendida": False}
-    # la pantalla muestra TODO lo sin atender del patio (3 filas, incluida la de panico): nada se oculta a la vista
-    assert "Abriendo Incidencias (3)" in _bitacora(app)
+    # la pantalla muestra TODO lo sin atender del patio (3 filas, incluida la de panico): nada se oculta a la vista;
+    # el TEXTO no dice cuantas (la voz lo diria y delataria si hay un panico)
+    assert app.w.incidencias_view.tabla.rowCount() == 3
+    assert "Abriendo Incidencias." in _bitacora(app) and "(3)" not in _bitacora(app)
 
 
 def test_la_ultima_evidencia_del_patio_abre_la_pantalla_y_selecciona_la_fila(app):
@@ -223,3 +225,40 @@ def test_detener_no_lanza(app):
     app.a.detener()
 
     assert app.c._timer_confirmacion.isActive() is False
+
+
+@pytest.mark.parametrize("frase", ["jarvis abre incidencias de pánico", "jarvis muéstrame la última alerta de pánico",
+                                   "jarvis abre incidencias de amenaza"])
+def test_abrir_incidencias_de_panico_o_amenaza_por_voz_solo_dice_el_mensaje_neutro_Review_final_C1(app, frase):
+    app.c._atender(Entrada(frase, "voz", (frase,)))
+
+    assert app.c.voz.dichas == [MENSAJE_SENSIBLE_VOZ]
+    assert app.w.stack.currentWidget() is app.w.incidencias_view
+
+
+@pytest.mark.parametrize("frase", ["jarvis abre incidencias sin atender", "jarvis abre incidencias pendientes del ingreso",
+                                   "jarvis abre incidencias"])
+def test_la_voz_de_abrir_pantalla_nunca_dice_cuantas_filas_hay_Review_final_C1(app, frase):
+    app.estado["incidencias"] = [_inc(3, tipo="Panico", zona="Ingreso")]
+
+    app.c._atender(Entrada(frase, "voz", (frase,)))
+
+    dichas = app.c.voz.dichas
+    assert dichas == ["Abriendo Incidencias."] and not any(ch.isdigit() for ch in dichas[0])
+
+
+def test_abrir_el_turno_con_uno_abierto_no_muestra_tarjeta_Review_final_I2(app):
+    app.a.turno_controller.abrir()
+
+    _escribir(app, "abre el turno")
+
+    assert app.w.tarjeta_confirmacion.isHidden() is True and "Ya hay un turno abierto." in _bitacora(app)
+    assert not any(a[0] == "abre el turno" for a in app.estado["auditoria"])         # sin efecto: no se audita
+
+
+def test_la_tarjeta_de_una_sola_incidencia_dice_cual_es_Review_final_I3(app):
+    app.estado["incidencias"] = [_inc(1), _inc(3, tipo="Panico")]
+
+    _escribir(app, "atiende la última del patio")
+
+    assert "Atender la incidencia 1: Sabotaje en Patio" in app.w.tarjeta_confirmacion.lbl_texto.text()

@@ -92,11 +92,20 @@ class EntornoMonitoreo:
 
     # ---------------- pantallas ----------------
     def abrir_pantalla(self, pantalla, filtros):
+        """(texto, sensible): una pantalla filtrada por Panico o Amenaza se abre, pero la voz solo dice el mensaje
+        neutro (spec 6.2: una consulta filtrada por esos tipos es sensible aunque no haya filas)."""
         if self._navegador is None:
-            return "No puedo abrir pantallas aquí."
-        return self._navegador.abrir(pantalla, filtros)
+            return "No puedo abrir pantallas aquí.", False
+        sensible = sin_tildes(str((filtros or {}).get("tipo") or "").lower()) in ("panico", "amenaza")
+        return self._navegador.abrir(pantalla, filtros), sensible
 
     # ---------------- turnos ----------------
+    def turno_abierto(self):
+        """True/False, o None si no se puede saber (sin controlador de turnos)."""
+        if self._turnos is None:
+            return None
+        return self._turnos.id_turno_actual is not None
+
     def abrir_turno(self):
         if self._turnos is None:
             return "No puedo abrir turnos aquí."

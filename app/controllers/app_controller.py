@@ -26,14 +26,14 @@ class NavegadorDeApp:
         if pantalla not in self.NOMBRES:
             return "No conozco esa pantalla."
         filtros = {k: v for k, v in (filtros or {}).items() if k in self._FILTROS}
-        filas = None
         if pantalla == "incidencias":
-            filas = self._incidencias.aplicar_filtros(**filtros)
+            self._incidencias.aplicar_filtros(**filtros)
         elif pantalla == "evidencias":
-            filas = self._evidencias.aplicar_filtros(**filtros)
+            self._evidencias.aplicar_filtros(**filtros)
         self._ventana.mostrar_seccion(pantalla)
-        nombre = self.NOMBRES[pantalla]
-        return f"Abriendo {nombre} ({filas})." if filas is not None else f"Abriendo {nombre}."
+        # NO se dice cuantas filas hay: la voz lo diria, y 'abre incidencias sin atender' -> '(1)' delataria que hay un
+        # panico (spec 6.2). La cuenta se ve en la tabla.
+        return f"Abriendo {self.NOMBRES[pantalla]}."
 
 
 def crear_controlador_de_monitoreo(main_window, usuario, camaras, obtener_turno_actual, navegador=None, turnos=None):

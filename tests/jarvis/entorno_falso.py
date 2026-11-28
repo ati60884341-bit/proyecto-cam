@@ -8,6 +8,7 @@ class EntornoFalso:
         self.atendibles = []                                  # filas que devuelve incidencias_atendibles
         self.lecturas = []                                    # lecturas del entorno (no son acciones)
         self.respuesta_verificar = ("La evidencia está íntegra", False)
+        self.hay_turno = None                                 # None = no se sabe; True/False = lo que dice turno_abierto
 
     def _registrar(self, nombre, *args):
         if self.falla == nombre:
@@ -57,6 +58,10 @@ class EntornoFalso:
     def abrir_pantalla(self, pantalla, filtros):
         self._registrar("abrir_pantalla", pantalla, filtros)
         return f"Abriendo {pantalla}"
+
+    def turno_abierto(self):
+        self.lecturas.append(("turno_abierto",))
+        return self.hay_turno
 
     def abrir_turno(self):
         self._registrar("abrir_turno")

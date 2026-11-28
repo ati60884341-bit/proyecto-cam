@@ -170,33 +170,32 @@ class Jarvis:
             return Resultado("datos", consulta=sin_palabra)
         return self._comando(intencion, principal)
 
+    def _es_orden(self, hipotesis):
+        return interpretar(quitar_palabra(hipotesis, self._alias), self._zonas(), ahora=self._ahora()).tipo != "datos"
+
     def _es_respuesta_corta(self, hipotesis):
         """La hipotesis principal ES una respuesta (a lo sumo una palabra, sin la de activacion) y no es una orden:
         'abre incidencias' o 'acercar' son ordenes aunque sean cortas."""
         sin_palabra = quitar_palabra(hipotesis, self._alias)
-        if len(normalizar(sin_palabra).split()) > 1:
-            return False
-        return interpretar(sin_palabra, self._zonas(), ahora=self._ahora()).tipo == "datos"
+        return len(normalizar(sin_palabra).split()) <= 1 and not self._es_orden(hipotesis)
 
     def _decidir_si_o_no_por_voz(self, hipotesis):
         """Un 'si' o un 'no' hablado se decide mirando TODAS las hipotesis que traen la palabra (medido: 'jarvis
-        si' llego como 'jarvis y' y 'jarvis sí'). Cualquier 'no' cancela (el lado seguro); un 'si' acepta solo si la
-        hipotesis PRINCIPAL trae la palabra (asi un 'no' ajeno mal oido como 'jarvis si' no confirma). Sin
-        pendiente, un si/no sin mas se ignora. None = no es un si/no: sigue el flujo normal.
-        Solo cuenta si la hipotesis PRINCIPAL es ella misma una respuesta corta (hasta 2 palabras, sin la de
-        activacion): si el usuario dijo OTRA cosa ('jarvis toma una foto') y una alternativa del reconocedor es
-        'jarvis si', manda la principal; ni se confirma otra orden ni se pierde la que se dijo."""
-        if not self._es_respuesta_corta(hipotesis[0]):
-            return None
+        si' llego como 'jarvis y' y 'jarvis sí'). Con una pendiente: cualquier 'no' CANCELA (el lado seguro) salvo
+        que la principal sea otra orden; un 'si' acepta solo si la principal es ella misma una respuesta corta y trae
+        la palabra (asi un 'no' ajeno mal oido como 'jarvis si' no confirma, ni se confirma otra orden). Sin
+        pendiente, un si/no sin mas se ignora, pero una orden o consulta con una alternativa si/no sigue su
+        camino. None = no es un si/no: sigue el flujo normal."""
         clases = [clasificar_respuesta(normalizar(quitar_palabra(h, self._alias)))
                   for h in hipotesis if contiene_palabra(h, self._alias)]
         if not any(clases):
             return None
+        principal = hipotesis[0]
         if self._gestor.pendiente() is None:
-            return Resultado("ignorado")
-        if "cancelar" in clases:
+            return Resultado("ignorado") if self._es_respuesta_corta(principal) else None
+        if "cancelar" in clases and not self._es_orden(principal):
             return self._cancelar()
-        if "aceptar" in clases and contiene_palabra(hipotesis[0], self._alias):
+        if "aceptar" in clases and self._es_respuesta_corta(principal) and contiene_palabra(principal, self._alias):
             return self._aceptar("voz")
         return None
 
