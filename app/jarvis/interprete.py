@@ -4,13 +4,15 @@ La CABEZA de la frase (su primer verbo, ya en infinitivo gracias al normalizador
 el resto llena las ranuras (zona, direccion). Todo lo que no sea un comando reconocido es 'datos': el
 asistente de datos ya responde 'no entendi' cuando no sabe. Ante duda sobre una accion que escribe
 (dos zonas, sin zona) NUNCA se adivina: se marca la ranura como faltante."""
+import re
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Optional, Sequence
 
 from app.jarvis.acciones import es_prohibida
 from app.jarvis.activacion import quitar_palabra
 from app.jarvis.normalizador import normalizar
-from app.services.asistente_reglas import zonas_mencionadas
+from app.services.asistente_reglas import quitar_tipos, quitar_zonas, tipos_mencionados, ventana_minutos, zonas_mencionadas
 
 
 @dataclass(frozen=True)
@@ -42,7 +44,79 @@ _ARTICULOS = {"una", "la", "el", "un", "otra"}
 # captura es la unica accion que escribe")
 _REFERENCIA_AL_PASADO = {"ayer", "anoche", "anteayer", "carpeta", "guardada", "guardadas", "guardado", "guardados",
                          "anterior", "anteriores", "pasado", "pasada", "paso"}
-_NECESITAN_ZONA = {"zoom_in", "zoom_out", "zoom_reset", "mover", "ampliar", "capturar"}
+_NECESITAN_ZONA = {"zoom_in", "zoom_out", "zoom_reset", "mover", "ampliar", "capturar", "reconectar"}
+
+
+# ---- Fase 2: pantallas, estado y fatiga ----
+_PANTALLAS = {"incidencias": "incidencias", "evidencias": "evidencias", "turnos": "turnos", "reportes": "reportes",
+              "reporte": "reportes", "camaras": "camaras", "telegram": "telegram"}
+_NOMBRE_TRAS_ULTIMA = {"evidencia": "evidencias", "foto": "evidencias", "incidencia": "incidencias",
+                       "alerta": "incidencias"}
+_PANTALLAS_CON_FILTROS = {"incidencias", "evidencias"}
+_VERBOS_DE_NAVEGAR = {"mostrar", "ver", "abrir", "ir"}
+_RELLENO_NAVEGACION = {"de", "del", "la", "las", "el", "los", "en", "a", "al", "por", "favor", "pantalla", "pestana",
+                       "un", "una"}
+_PALABRAS_DE_TIEMPO = {"ultima", "ultimo", "ultimas", "ultimos", "hora", "horas", "minuto", "minutos", "min",
+                       "mins", "hoy", "media", "hace", "y", "dia", "dias", "uno", "dos", "tres", "cuatro", "cinco",
+                       "seis", "siete", "ocho", "nueve", "diez", "quince", "veinte", "treinta", "cuarenta",
+                       "cincuenta", "sesenta"}
+_SIN_ATENDER = re.compile(r"\b(sin atender|pendientes?|no atendidas?)\b")
+_PALABRAS_SIN_ATENDER = {"sin", "atender", "pendiente", "pendientes", "no", "atendida", "atendidas"}
+_FRASES_DE_FATIGA = {"sigo atento", "sigo atenta", "estoy atento", "estoy atenta", "sigo aqui", "aqui sigo"}
+_CAMARAS_CAIDAS = re.compile(r"\bcamaras?\b.*\b(caidas?|desconectadas?|sin senal|sin conexion)\b")
+_LLEVO_DE_TURNO = re.compile(r"\bcuanto (tiempo )?llevo\b.*\bturno\b|\bhace cuanto (abri|abrio|inicie)\b.*\bturno\b")
+
+
+def _abrir_pantalla(norma, tokens, zonas, ahora):
+    """Intencion de abrir una pantalla con filtros, o None si la frase no lo es o no se entiende TODA (un filtro que
+    no se sabe traducir no se ignora: se devuelve None y la frase va a datos). Solo con 'abrir', 'ver/ir a',
+    'pantalla de' o 'la ultima evidencia/incidencia': 'muestrame las incidencias' sigue siendo una pregunta."""
+    cabeza = tokens[0]
+    ultima = next((i for i in range(len(tokens) - 1)
+                   if tokens[i] in ("ultima", "ultimo") and tokens[i + 1] in _NOMBRE_TRAS_ULTIMA), None)
+    abre = cabeza == "abrir"
+    ir_a = cabeza in ("ver", "ir") and len(tokens) > 1 and tokens[1] == "a"
+    pantalla_de = cabeza in _VERBOS_DE_NAVEGAR and re.search(r"\b(pantalla|pestana) (de|del)\b", norma)
+    por_ultima = cabeza in _VERBOS_DE_NAVEGAR and ultima is not None
+    if not (abre or ir_a or pantalla_de or por_ultima):
+        return None
+    pantallas = {_PANTALLAS[t] for t in tokens[1:] if t in _PANTALLAS}
+    if ultima is not None:
+        pantallas.add(_NOMBRE_TRAS_ULTIMA[tokens[ultima + 1]])
+    if len(pantallas) != 1:
+        return None
+    pantalla = next(iter(pantallas))
+    mencionadas = zonas_mencionadas(norma, zonas)
+    tipos = tipos_mencionados(norma)
+    solo_sin_atender = bool(_SIN_ATENDER.search(norma))
+    minutos, soportado = ventana_minutos(norma, ahora or datetime.now())
+    if not soportado or len(mencionadas) > 1 or len(tipos) > 1:
+        return None
+    if pantalla not in _PANTALLAS_CON_FILTROS and (mencionadas or tipos or solo_sin_atender or minutos):
+        return None
+    if pantalla == "evidencias" and (tipos or solo_sin_atender):
+        return None
+    # todo lo que sobra de la frase debe ser relleno: una palabra que no se entendio ('la cocina') anula la navegacion
+    resto = quitar_tipos(quitar_zonas(" ".join(tokens[1:]), zonas)).split()
+    permitido = _RELLENO_NAVEGACION | set(_PANTALLAS) | set(_NOMBRE_TRAS_ULTIMA) | {"ultima", "ultimo"}
+    if solo_sin_atender:
+        permitido |= _PALABRAS_SIN_ATENDER
+    if minutos:
+        permitido |= _PALABRAS_DE_TIEMPO
+    if any(t not in permitido and not t.isdigit() for t in resto):
+        return None
+    filtros = {}
+    if mencionadas:
+        filtros["zona"] = mencionadas[0]
+    if tipos:
+        filtros["tipo"] = tipos[0]
+    if solo_sin_atender:
+        filtros["solo_sin_atender"] = True
+    if minutos:
+        filtros["minutos"] = minutos
+    if ultima is not None:
+        filtros["seleccionar"] = "ultima"
+    return Intencion("comando", accion="abrir_pantalla", ranuras={"pantalla": pantalla, "filtros": filtros})
 
 
 def _comando(accion, zona, direccion=None, orden_explicita=False, zona_ambigua=False):
@@ -87,6 +161,12 @@ def interpretar(texto: str, zonas: Sequence[str], ahora=None) -> Intencion:
         if cabeza in _VERBOS_APAGAR:
             return Intencion("comando", accion="amenaza_off")
 
+    if norma in _FRASES_DE_FATIGA:
+        return Intencion("comando", accion="fatiga_ok")
+    pantalla = _abrir_pantalla(norma, tokens, zonas, ahora)
+    if pantalla is not None:
+        return pantalla
+
     if "vista general" in norma or (cabeza in _VERBOS_VER and palabras & _TODO and not mencionadas):
         return _comando("vista_general", None)
     if cabeza in _VERBOS_VER and palabras & _DATOS:
@@ -95,6 +175,8 @@ def interpretar(texto: str, zonas: Sequence[str], ahora=None) -> Intencion:
     if "zoom" in palabras and (cabeza in _VERBOS_REINICIAR or palabras & {"normal", "original"}
                                or "sin" in palabras):
         return comando("zoom_reset")
+    if cabeza == "reconectar":
+        return comando("reconectar")
     if cabeza == "alejar" or (cabeza == "zoom" and "out" in palabras):
         return comando("zoom_out")
     if cabeza == "acercar" or (cabeza in ("hacer", "zoom") and "zoom" in palabras):
@@ -112,4 +194,8 @@ def interpretar(texto: str, zonas: Sequence[str], ahora=None) -> Intencion:
             cabeza == "capturar" or (cabeza in _VERBOS_CAPTURA and _objeto_pegado_al_verbo(tokens))):
         return comando("capturar", orden_explicita=True)
 
+    if _LLEVO_DE_TURNO.search(norma):
+        return Intencion("comando", accion="estado_turno")
+    if _CAMARAS_CAIDAS.search(norma):
+        return Intencion("comando", accion="estado_camaras")
     return Intencion("datos")

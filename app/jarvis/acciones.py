@@ -28,6 +28,11 @@ class Entorno(Protocol):
     def vista_general(self) -> str: ...
     def capturar(self, zona: str) -> str: ...
     def amenaza(self, activar: bool) -> str: ...   # activa o apaga la deteccion de amenazas
+    def reconectar(self, zona: str) -> str: ...
+    def confirmar_fatiga(self) -> str: ...         # solo si hay una solicitud de fatiga activa
+    def estado_camaras(self) -> str: ...
+    def estado_turno(self) -> str: ...
+    def abrir_pantalla(self, pantalla: str, filtros: dict) -> str: ...
     def zonas_con_camara(self) -> list: ...
 
 
@@ -69,6 +74,31 @@ REGISTRO = {
         nombre="vista_general", riesgo=Riesgo.MOSTRAR, ranuras_obligatorias=(),
         ejecutar=lambda e, r: e.vista_general(),
         describir=lambda r: "Mostrar la vista general",
+    ),
+    "reconectar": Accion(
+        nombre="reconectar", riesgo=Riesgo.CAMARA, ranuras_obligatorias=("zona",),
+        ejecutar=lambda e, r: e.reconectar(r["zona"]),
+        describir=lambda r: f"Reconectar la cámara de {r.get('zona', '')}".strip(),
+    ),
+    "fatiga_ok": Accion(
+        nombre="fatiga_ok", riesgo=Riesgo.CAMARA, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.confirmar_fatiga(),
+        describir=lambda r: "Confirmar que sigues atento",
+    ),
+    "estado_camaras": Accion(
+        nombre="estado_camaras", riesgo=Riesgo.LEER, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.estado_camaras(),
+        describir=lambda r: "Ver el estado de las cámaras",
+    ),
+    "estado_turno": Accion(
+        nombre="estado_turno", riesgo=Riesgo.LEER, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.estado_turno(),
+        describir=lambda r: "Ver cuánto llevas de turno",
+    ),
+    "abrir_pantalla": Accion(
+        nombre="abrir_pantalla", riesgo=Riesgo.MOSTRAR, ranuras_obligatorias=("pantalla",),
+        ejecutar=lambda e, r: e.abrir_pantalla(r["pantalla"], r.get("filtros", {})),
+        describir=lambda r: f"Abrir {r.get('pantalla', '')}".strip(),
     ),
     "amenaza_on": Accion(
         nombre="amenaza_on", riesgo=Riesgo.CAMARA, ranuras_obligatorias=(),

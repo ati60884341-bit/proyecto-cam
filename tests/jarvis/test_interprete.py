@@ -137,3 +137,84 @@ def test_interpretar_acepta_el_reloj_y_las_ranuras_extra_por_defecto_estan_vacia
     i = interpretar("acerca el patio", ZONAS, ahora=datetime(2026, 11, 28, 12, 0))
 
     assert i.ranuras == {} and interpretar("acerca el patio", ZONAS).ranuras == {}
+
+
+# ---------------- Fase 2: camaras, estado, fatiga y pantallas ----------------
+
+from datetime import datetime as _dt
+
+AHORA = _dt(2026, 11, 28, 12, 0)
+
+
+def _r(texto):
+    i = interpretar(texto, ZONAS, ahora=AHORA)
+    return (i.tipo, i.accion, i.zona, i.faltantes, i.ranuras)
+
+
+def _nav(pantalla, **filtros):
+    return ("comando", "abrir_pantalla", None, (), {"pantalla": pantalla, "filtros": filtros})
+
+
+@pytest.mark.parametrize("texto, esperado", [
+    ("abre incidencias", _nav("incidencias")),
+    ("ve a evidencias", _nav("evidencias")),
+    ("abre la pantalla de reportes", _nav("reportes")),
+    ("abre telegram", _nav("telegram")),
+    ("abre camaras", _nav("camaras")),
+    ("abre turnos", _nav("turnos")),
+    ("abre las incidencias del patio sin atender", _nav("incidencias", zona="Patio", solo_sin_atender=True)),
+    ("abre incidencias de sabotaje de la ultima hora", _nav("incidencias", tipo="Sabotaje", minutos=60)),
+    ("abre evidencias del ingreso", _nav("evidencias", zona="Ingreso")),
+    ("abre las incidencias pendientes de la puerta principal", _nav("incidencias", zona="Ingreso", solo_sin_atender=True)),
+    ("muéstrame la última evidencia del patio", _nav("evidencias", zona="Patio", seleccionar="ultima")),
+    ("muéstrame la última incidencia sin atender", _nav("incidencias", solo_sin_atender=True, seleccionar="ultima")),
+    ("por favor abre las incidencias", _nav("incidencias")),
+])
+def test_abrir_pantallas_con_filtros(texto, esperado):
+    assert _r(texto) == esperado
+
+
+@pytest.mark.parametrize("texto", [
+    "¿qué pasó con las cámaras?", "muéstrame las incidencias del patio", "muéstrame las fotos del ingreso",
+    "abre incidencias de ayer", "abre las incidencias de la cocina", "abre incidencias y evidencias",
+    "abre evidencias de sabotaje", "abre turnos del patio", "abre incidencias del patio y del ingreso",
+    "ve a la cocina",
+])
+def test_lo_que_no_se_sabe_abrir_no_navega_va_a_datos(texto):
+    assert _r(texto)[1] != "abrir_pantalla"
+
+
+@pytest.mark.parametrize("texto, esperado", [
+    ("reconecta la camara del patio", ("comando", "reconectar", "Patio", ())),
+    ("reconecta la camara", ("comando", "reconectar", None, ("zona",))),
+    ("reconecta el patio y el ingreso", ("comando", "reconectar", None, ("zona",))),
+])
+def test_reconectar(texto, esperado):
+    assert _r(texto)[:4] == esperado
+
+
+@pytest.mark.parametrize("texto", ["sigo atento", "estoy atento", "jarvis sigo atento", "Sigo aquí", "estoy atenta"])
+def test_la_frase_de_fatiga(texto):
+    assert _r(texto) == ("comando", "fatiga_ok", None, (), {})
+
+
+@pytest.mark.parametrize("texto", ["no sigo atento", "sigo atento al patio", "atento", "sí", "estoy atento al ingreso"])
+def test_otras_frases_no_son_la_confirmacion_de_fatiga(texto):
+    assert _r(texto)[1] != "fatiga_ok"
+
+
+@pytest.mark.parametrize("texto", ["¿qué cámaras están caídas?", "¿hay cámaras sin señal?", "cámaras desconectadas",
+                                   "dime qué cámaras están sin conexión"])
+def test_estado_de_camaras(texto):
+    assert _r(texto)[:3] == ("comando", "estado_camaras", None)
+
+
+@pytest.mark.parametrize("texto", ["¿cuánto llevo de turno?", "¿cuánto tiempo llevo de turno?",
+                                   "hace cuánto abrí el turno"])
+def test_estado_del_turno(texto):
+    assert _r(texto)[:3] == ("comando", "estado_turno", None)
+
+
+def test_las_preguntas_de_turnos_y_camaras_de_siempre_siguen_siendo_datos():
+    for texto in ("¿cuántos turnos hay?", "¿quién cerró el turno ayer?", "¿qué pasó en las cámaras del patio?"):
+        assert _r(texto)[1] not in ("estado_turno", "estado_camaras"), texto

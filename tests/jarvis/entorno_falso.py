@@ -35,5 +35,25 @@ class EntornoFalso:
         self._registrar("amenaza", activar)
         return "Detección de amenazas activada" if activar else "Detección de amenazas apagada"
 
+    def reconectar(self, zona):
+        self._registrar("reconectar", zona)
+        return f"Reconexión solicitada para {zona}"
+
+    def confirmar_fatiga(self):
+        self._registrar("confirmar_fatiga")
+        return "Gracias, confirmado."
+
+    def estado_camaras(self):
+        self._registrar("estado_camaras")
+        return "Todas las cámaras están conectadas."
+
+    def estado_turno(self):
+        self._registrar("estado_turno")
+        return "Llevas 5 min de turno."
+
+    def abrir_pantalla(self, pantalla, filtros):
+        self._registrar("abrir_pantalla", pantalla, filtros)
+        return f"Abriendo {pantalla}"
+
     def zonas_con_camara(self):
         return list(self.zonas)

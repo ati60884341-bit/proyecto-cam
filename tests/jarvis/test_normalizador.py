@@ -70,3 +70,8 @@ def test_el_normalizador_no_conoce_la_palabra_de_activacion():
 ])
 def test_los_verbos_de_encender_y_apagar_se_llevan_al_infinitivo(entrada, esperado):
     assert normalizar(entrada) == esperado
+
+
+def test_reconectar_se_lleva_al_infinitivo():
+    assert normalizar("reconecta la camara del patio") == "reconectar la camara del patio"
+    assert normalizar("reconecte la camara") == "reconectar la camara"

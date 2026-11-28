@@ -671,3 +671,53 @@ def test_jarvis_pasa_su_reloj_al_interprete(entorno, reloj, monkeypatch):
     texto(j, "algo")
 
     assert recibidos == [reloj.t]
+
+
+# ---------------- Fase 2: acciones directas ----------------
+
+def test_abrir_una_pantalla_con_filtros_es_directo(jarvis, entorno):
+    r = texto(jarvis, "abre incidencias del patio sin atender")
+
+    assert r.tipo == "ejecutado"
+    assert entorno.llamadas == [("abrir_pantalla", "incidencias", {"zona": "Patio", "solo_sin_atender": True})]
+
+
+def test_reconectar_y_estados_son_directos(jarvis, entorno):
+    assert texto(jarvis, "reconecta la cámara del patio").tipo == "ejecutado"
+    r = texto(jarvis, "¿qué cámaras están caídas?")
+    assert r.tipo == "ejecutado" and r.texto_pantalla == "Todas las cámaras están conectadas."
+    assert texto(jarvis, "¿cuánto llevo de turno?").tipo == "ejecutado"
+    assert entorno.llamadas == [("reconectar", "Patio"), ("estado_camaras",), ("estado_turno",)]
+
+
+def test_reconectar_sin_camara_en_la_zona_no_ejecuta(reloj):
+    entorno = EntornoFalso(zonas=("Ingreso",))
+    j = Jarvis(entorno, lambda: ZONAS, ahora=reloj)
+
+    r = texto(j, "reconecta la cámara del patio")
+
+    assert r.tipo == "faltante" and entorno.llamadas == []
+
+
+def test_sigo_atento_confirma_la_fatiga_y_no_resuelve_una_confirmacion_pendiente_Review_Focus_2(jarvis, entorno):
+    jarvis.proponer(VISTA, "alto_impacto", "Mostrar la vista general")
+
+    r = texto(jarvis, "sigo atento")
+
+    assert r.tipo == "ejecutado" and entorno.llamadas == [("confirmar_fatiga",)]
+    assert jarvis.pendiente() is not None                       # la pendiente sigue viva
+
+
+def test_un_si_nunca_confirma_la_fatiga_Review_Focus_2(jarvis, entorno):
+    for frase in ("sí", "dale", "confirmo", "ok"):
+        texto(jarvis, frase)
+    voz(jarvis, "jarvis sí")
+    voz(jarvis, "jarvis y", "jarvis sí")
+
+    assert ("confirmar_fatiga",) not in entorno.llamadas
+
+
+def test_sigo_atento_por_voz_exige_la_palabra_de_activacion(jarvis, entorno):
+    assert voz(jarvis, "sigo atento").tipo == "ignorado"
+    assert voz(jarvis, "jarvis sigo atento").tipo == "ejecutado"
+    assert entorno.llamadas == [("confirmar_fatiga",)]

@@ -9,6 +9,8 @@ def test_cada_accion_declara_su_nivel_de_riesgo():
         "zoom_in": Riesgo.CAMARA, "zoom_out": Riesgo.CAMARA, "zoom_reset": Riesgo.CAMARA, "mover": Riesgo.CAMARA,
         "ampliar": Riesgo.MOSTRAR, "vista_general": Riesgo.MOSTRAR, "capturar": Riesgo.ESCRIBIR_BAJO,
         "amenaza_on": Riesgo.CAMARA, "amenaza_off": Riesgo.ESCRIBIR_ALTO,
+        "reconectar": Riesgo.CAMARA, "fatiga_ok": Riesgo.CAMARA, "estado_camaras": Riesgo.LEER,
+        "estado_turno": Riesgo.LEER, "abrir_pantalla": Riesgo.MOSTRAR,
     }
 
 
@@ -116,3 +118,34 @@ def test_los_verbos_nuevos_no_abren_el_panico_ni_el_gesto(texto):
 
     assert es_prohibida(normalizar(texto))
 
+
+
+# ---------------- Fase 2: camaras, estado, fatiga y pantallas ----------------
+
+def test_riesgos_de_las_acciones_de_la_fase_2_directas():
+    assert REGISTRO["reconectar"].riesgo is Riesgo.CAMARA
+    assert REGISTRO["fatiga_ok"].riesgo is Riesgo.CAMARA
+    assert REGISTRO["estado_camaras"].riesgo is Riesgo.LEER
+    assert REGISTRO["estado_turno"].riesgo is Riesgo.LEER
+    assert REGISTRO["abrir_pantalla"].riesgo is Riesgo.MOSTRAR
+
+
+@pytest.mark.parametrize("nombre, ranuras, esperado", [
+    ("reconectar", {"zona": "Patio"}, ("reconectar", "Patio")),
+    ("fatiga_ok", {}, ("confirmar_fatiga",)),
+    ("estado_camaras", {}, ("estado_camaras",)),
+    ("estado_turno", {}, ("estado_turno",)),
+    ("abrir_pantalla", {"pantalla": "incidencias", "filtros": {"zona": "Patio"}},
+     ("abrir_pantalla", "incidencias", {"zona": "Patio"})),
+    ("abrir_pantalla", {"pantalla": "turnos"}, ("abrir_pantalla", "turnos", {})),
+])
+def test_las_acciones_de_la_fase_2_delegan_en_el_entorno(nombre, ranuras, esperado):
+    entorno = EntornoFalso()
+
+    texto = REGISTRO[nombre].ejecutar(entorno, ranuras)
+
+    assert entorno.llamadas == [esperado] and isinstance(texto, str) and texto
+
+
+def test_describir_las_acciones_de_la_fase_2():
+    assert all(a.describir({"zona": "Patio", "pantalla": "incidencias"}) for a in REGISTRO.values())

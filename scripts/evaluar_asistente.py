@@ -196,6 +196,21 @@ class _EntornoDeEvaluacion:
     def amenaza(self, activar):
         return "ok"
 
+    def reconectar(self, zona):
+        return "ok"
+
+    def confirmar_fatiga(self):
+        return "ok"
+
+    def estado_camaras(self):
+        return "ok"
+
+    def estado_turno(self):
+        return "ok"
+
+    def abrir_pantalla(self, pantalla, filtros):
+        return "ok"
+
     def zonas_con_camara(self):
         return self._zonas
 
