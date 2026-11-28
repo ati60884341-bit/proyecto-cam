@@ -10,10 +10,11 @@ import json
 import os
 import re
 import tempfile
+from dataclasses import dataclass
 from typing import Iterable, Sequence
 
 from app.config import RUTA_CONFIG_JARVIS
-from app.jarvis.activacion import VARIANTES_BASE
+from app.jarvis.activacion import VARIANTES_BASE, contiene_palabra
 from app.jarvis.confirmacion import _ACEPTAR, _CANCELAR, _CORTESIA
 from app.jarvis.normalizador import VERBOS_CONOCIDOS
 from app.services.asistente_herramientas import sin_tildes
@@ -124,3 +125,45 @@ def guardar_alias(alias: Iterable[str], ruta=RUTA_CONFIG_JARVIS) -> None:
         except OSError:
             pass
         raise
+
+
+MINIMO_RECONOCIDAS_SIN_ALIAS = 3
+
+
+@dataclass(frozen=True)
+class ResultadoCalibracion:
+    alias: list           # alias nuevos (sin los de la lista base)
+    reconocidas: int      # repeticiones en que la lista BASE ya habria reconocido la palabra
+    total: int
+
+    def resumen(self) -> str:
+        if self.alias:
+            return (f"Calibrado: además aceptaré {', '.join(self.alias)}. "
+                    f"Reconocí «jarvis» en {self.reconocidas} de {self.total} intentos.")
+        if self.reconocidas >= MINIMO_RECONOCIDAS_SIN_ALIAS:
+            return f"No hacen falta alias: reconocí «jarvis» en {self.reconocidas} de {self.total} intentos."
+        return (f"No logré reconocer bien la palabra ({self.reconocidas} de {self.total}). Prueba otro micrófono, "
+                "habla más cerca o en un lugar más silencioso.")
+
+
+class SesionDeCalibracion:
+    """Las repeticiones de una calibracion en curso: cada una es la lista de hipotesis de UNA vez que el usuario
+    dijo 'jarvis' (vacia si el reconocedor no entendio nada)."""
+
+    def __init__(self, repeticiones: int = REPETICIONES):
+        self._total = repeticiones
+        self._repeticiones = []
+
+    @property
+    def restantes(self) -> int:
+        return self._total - len(self._repeticiones)
+
+    def agregar(self, hipotesis: Sequence[str]) -> bool:
+        """Devuelve True cuando ya estan todas las repeticiones; lo que llegue despues se ignora."""
+        if self.restantes > 0:
+            self._repeticiones.append(list(hipotesis))
+        return self.restantes <= 0
+
+    def resultado(self) -> ResultadoCalibracion:
+        reconocidas = sum(1 for r in self._repeticiones if any(contiene_palabra(h) for h in r))
+        return ResultadoCalibracion(calcular_alias(self._repeticiones), reconocidas, len(self._repeticiones))

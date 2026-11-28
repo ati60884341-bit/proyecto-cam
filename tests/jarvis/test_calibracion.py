@@ -155,3 +155,71 @@ def test_la_ruta_por_defecto_es_el_archivo_del_proyecto_y_esta_ignorada_por_git(
     raiz = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     with open(os.path.join(raiz, ".gitignore"), encoding="utf-8") as f:
         assert "jarvis_config.json" in f.read().split()
+
+
+# ---------------- plan 1C: sesion de calibracion ----------------
+
+def test_la_sesion_con_los_datos_medidos():
+    from app.jarvis.calibracion import SesionDeCalibracion
+
+    sesion = SesionDeCalibracion()
+    completas = []
+    restantes = []
+    for hipotesis in MEDIDO:
+        restantes.append(sesion.restantes)
+        completas.append(sesion.agregar(hipotesis))
+
+    assert completas == [False, False, False, False, True]
+    assert restantes == [5, 4, 3, 2, 1] and sesion.restantes == 0
+    resultado = sesion.resultado()
+    assert (resultado.alias, resultado.reconocidas, resultado.total) == (["ya hardy"], 2, 5)
+
+
+def test_una_sexta_llamada_no_cambia_el_resultado():
+    from app.jarvis.calibracion import SesionDeCalibracion
+
+    sesion = SesionDeCalibracion()
+    for hipotesis in MEDIDO:
+        sesion.agregar(hipotesis)
+    antes = sesion.resultado()
+
+    assert sesion.agregar(["otra cosa", "otra cosa"]) is True
+    assert sesion.agregar(["otra cosa", "otra cosa"]) is True
+
+    assert sesion.resultado() == antes
+
+
+def test_una_repeticion_vacia_cuenta_pero_no_se_reconoce():
+    from app.jarvis.calibracion import SesionDeCalibracion
+
+    sesion = SesionDeCalibracion(repeticiones=2)
+    sesion.agregar([])
+    assert sesion.agregar(["jarvis"]) is True
+
+    resultado = sesion.resultado()
+    assert (resultado.alias, resultado.reconocidas, resultado.total) == ([], 1, 2)
+
+
+def test_solo_las_variantes_de_la_base_cuentan_como_reconocidas():
+    from app.jarvis.calibracion import SesionDeCalibracion
+
+    sesion = SesionDeCalibracion(repeticiones=2)
+    sesion.agregar(["Charles"])      # variante de la lista base
+    sesion.agregar(["ya hardy"])     # no esta en la base: solo seria un alias nuevo
+
+    assert sesion.resultado().reconocidas == 1
+
+
+def test_el_resumen_con_alias_nombra_los_alias_y_los_intentos():
+    from app.jarvis.calibracion import ResultadoCalibracion
+
+    texto = ResultadoCalibracion(["ya hardy", "yar bis"], 2, 5).resumen()
+
+    assert "ya hardy" in texto and "yar bis" in texto and "2 de 5" in texto
+
+
+def test_el_resumen_sin_alias_depende_de_cuantas_se_reconocieron():
+    from app.jarvis.calibracion import ResultadoCalibracion
+
+    assert "No hacen falta" in ResultadoCalibracion([], 4, 5).resumen()
+    assert "otro micrófono" in ResultadoCalibracion([], 1, 5).resumen()
