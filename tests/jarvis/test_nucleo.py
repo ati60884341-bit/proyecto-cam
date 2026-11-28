@@ -561,3 +561,300 @@ def test_las_respuestas_cortas_siguen_funcionando(jarvis, entorno):
     texto(jarvis, "apaga la detección de amenazas")
 
     assert voz(jarvis, "jarvis y", "jarvis sí").tipo == "confirmada"
+
+
+# ---------------- Fase 2: ranuras extra, resolver antes de proponer y salida sensible ----------------
+
+from app.jarvis.acciones import REGISTRO, Accion, Riesgo
+from app.jarvis.interprete import Intencion
+from app.services.asistente_sensibilidad import MENSAJE_SENSIBLE_VOZ
+
+
+def _con_accion_de_prueba(monkeypatch, nombre, riesgo, ejecutar, preparar=None, ranuras_intencion=None, faltantes=()):
+    monkeypatch.setitem(REGISTRO, nombre, Accion(
+        nombre=nombre, riesgo=riesgo, ranuras_obligatorias=(), ejecutar=ejecutar,
+        describir=lambda r: r.get("descripcion", "Accion de prueba"), preparar=preparar))
+    monkeypatch.setattr("app.jarvis.nucleo.interpretar", lambda texto, zonas, ahora=None: Intencion(
+        "comando", accion=nombre, ranuras=ranuras_intencion or {}, faltantes=faltantes))
+
+
+def test_preparar_resuelve_el_conjunto_antes_de_proponer_y_se_ejecuta_solo_al_confirmar(jarvis, entorno, monkeypatch):
+    ejecutadas = []
+    _con_accion_de_prueba(
+        monkeypatch, "prueba_alta", Riesgo.ESCRIBIR_ALTO, lambda e, r: ejecutadas.append(r) or "Hecho",
+        preparar=lambda e, r: {"ids": [1, 2], "descripcion": "Atender 2 incidencias de prueba"})
+
+    r = texto(jarvis, "haz la prueba")
+
+    assert r.tipo == "pendiente" and "Atender 2 incidencias de prueba" in r.texto_pantalla
+    assert ejecutadas == [] and entorno.llamadas == []
+    assert texto(jarvis, "sí").tipo == "confirmada"
+    assert ejecutadas == [{"ids": [1, 2], "descripcion": "Atender 2 incidencias de prueba"}]
+
+
+def test_si_preparar_devuelve_texto_es_sin_efecto_y_no_hay_pendiente(jarvis, monkeypatch):
+    _con_accion_de_prueba(monkeypatch, "prueba_alta", Riesgo.ESCRIBIR_ALTO, lambda e, r: "Hecho",
+                          preparar=lambda e, r: "No hay nada que atender")
+
+    r = texto(jarvis, "haz la prueba")
+
+    assert (r.tipo, r.texto_pantalla, r.texto_hablado) == ("sin_efecto", "No hay nada que atender",
+                                                           "No hay nada que atender")
+    assert jarvis.pendiente() is None
+
+
+def test_si_preparar_lanza_es_error_y_no_hay_pendiente_Review_Focus_3(jarvis, monkeypatch):
+    def falla(e, r):
+        raise RuntimeError("bd caida")
+
+    _con_accion_de_prueba(monkeypatch, "prueba_alta", Riesgo.ESCRIBIR_ALTO, lambda e, r: "Hecho", preparar=falla)
+
+    r = texto(jarvis, "haz la prueba")
+
+    assert r.tipo == "error" and jarvis.pendiente() is None
+
+
+def test_las_ranuras_de_la_intencion_llegan_al_ejecutor(jarvis, monkeypatch):
+    recibidas = []
+    _con_accion_de_prueba(monkeypatch, "prueba_leer", Riesgo.LEER, lambda e, r: recibidas.append(r) or "ok",
+                          ranuras_intencion={"pantalla": "incidencias", "filtros": {"zona": "Patio"}})
+
+    r = texto(jarvis, "haz la prueba")
+
+    assert r.tipo == "ejecutado" and recibidas == [{"pantalla": "incidencias", "filtros": {"zona": "Patio"}}]
+
+
+def test_un_ejecutor_sensible_marca_el_resultado_y_la_voz_dice_el_mensaje_neutro(jarvis, monkeypatch):
+    _con_accion_de_prueba(monkeypatch, "prueba_leer", Riesgo.LEER, lambda e, r: ("La evidencia 5 está íntegra", True))
+
+    r = texto(jarvis, "haz la prueba")
+
+    assert r.sensible is True and r.texto_pantalla == "La evidencia 5 está íntegra"
+    assert r.texto_hablado == MENSAJE_SENSIBLE_VOZ
+
+
+def test_un_ejecutor_normal_no_es_sensible(jarvis, monkeypatch):
+    _con_accion_de_prueba(monkeypatch, "prueba_leer", Riesgo.LEER, lambda e, r: "ok")
+
+    r = texto(jarvis, "haz la prueba")
+
+    assert r.sensible is False and r.texto_hablado == "ok"
+
+
+def test_al_confirmar_tambien_se_respeta_lo_sensible(jarvis, monkeypatch):
+    _con_accion_de_prueba(monkeypatch, "prueba_alta", Riesgo.ESCRIBIR_ALTO, lambda e, r: ("Detalle", True))
+    texto(jarvis, "haz la prueba")
+
+    r = texto(jarvis, "sí")
+
+    assert r.tipo == "confirmada" and r.sensible is True and r.texto_hablado == MENSAJE_SENSIBLE_VOZ
+
+
+@pytest.mark.parametrize("faltante, esperado", [
+    ("numero", "Indica el número de la evidencia."), ("pantalla", "Indica qué pantalla abrir."),
+    ("referencia", "Indica cuáles: «todas», una zona o un tipo, o «la última del patio»."),
+])
+def test_faltantes_nuevos(jarvis, monkeypatch, faltante, esperado):
+    _con_accion_de_prueba(monkeypatch, "prueba_leer", Riesgo.LEER, lambda e, r: "ok", faltantes=(faltante,))
+
+    r = texto(jarvis, "haz la prueba")
+
+    assert r.tipo == "faltante" and r.texto_pantalla == esperado
+
+
+def test_jarvis_pasa_su_reloj_al_interprete(entorno, reloj, monkeypatch):
+    recibidos = []
+    monkeypatch.setattr("app.jarvis.nucleo.interpretar",
+                        lambda texto, zonas, ahora=None: recibidos.append(ahora) or Intencion("datos"))
+    j = Jarvis(entorno, lambda: ZONAS, ahora=reloj)
+
+    texto(j, "algo")
+
+    assert recibidos == [reloj.t]
+
+
+# ---------------- Fase 2: acciones directas ----------------
+
+def test_abrir_una_pantalla_con_filtros_es_directo(jarvis, entorno):
+    r = texto(jarvis, "abre incidencias del patio sin atender")
+
+    assert r.tipo == "ejecutado"
+    assert entorno.llamadas == [("abrir_pantalla", "incidencias", {"zona": "Patio", "solo_sin_atender": True})]
+
+
+def test_reconectar_y_estados_son_directos(jarvis, entorno):
+    assert texto(jarvis, "reconecta la cámara del patio").tipo == "ejecutado"
+    r = texto(jarvis, "¿qué cámaras están caídas?")
+    assert r.tipo == "ejecutado" and r.texto_pantalla == "Todas las cámaras están conectadas."
+    assert texto(jarvis, "¿cuánto llevo de turno?").tipo == "ejecutado"
+    assert entorno.llamadas == [("reconectar", "Patio"), ("estado_camaras",), ("estado_turno",)]
+
+
+def test_reconectar_sin_camara_en_la_zona_no_ejecuta(reloj):
+    entorno = EntornoFalso(zonas=("Ingreso",))
+    j = Jarvis(entorno, lambda: ZONAS, ahora=reloj)
+
+    r = texto(j, "reconecta la cámara del patio")
+
+    assert r.tipo == "faltante" and entorno.llamadas == []
+
+
+def test_sigo_atento_confirma_la_fatiga_y_no_resuelve_una_confirmacion_pendiente_Review_Focus_2(jarvis, entorno):
+    jarvis.proponer(VISTA, "alto_impacto", "Mostrar la vista general")
+
+    r = texto(jarvis, "sigo atento")
+
+    assert r.tipo == "ejecutado" and entorno.llamadas == [("confirmar_fatiga",)]
+    assert jarvis.pendiente() is not None                       # la pendiente sigue viva
+
+
+def test_un_si_nunca_confirma_la_fatiga_Review_Focus_2(jarvis, entorno):
+    for frase in ("sí", "dale", "confirmo", "ok"):
+        texto(jarvis, frase)
+    voz(jarvis, "jarvis sí")
+    voz(jarvis, "jarvis y", "jarvis sí")
+
+    assert ("confirmar_fatiga",) not in entorno.llamadas
+
+
+def test_sigo_atento_por_voz_exige_la_palabra_de_activacion(jarvis, entorno):
+    assert voz(jarvis, "sigo atento").tipo == "ignorado"
+    assert voz(jarvis, "jarvis sigo atento").tipo == "ejecutado"
+    assert entorno.llamadas == [("confirmar_fatiga",)]
+
+
+# ---------------- Fase 2: registros siempre con confirmacion (Review Focus 1 y 3) ----------------
+
+from app.jarvis.acciones import MENSAJE_NADA_QUE_ATENDER
+
+
+def _filas(*ids, tipo="Sabotaje"):
+    return [{"IdIncidencia": i, "Zona": "Patio", "Tipo": tipo, "FechaHora": "2026-11-28 10:00:00"} for i in ids]
+
+
+def test_atender_propone_y_solo_al_confirmar_atiende(jarvis, entorno):
+    entorno.atendibles = _filas(9, 8)
+
+    r = texto(jarvis, "atiende las incidencias del patio")
+
+    assert r.tipo == "pendiente" and "Atender 2 incidencias sin atender de Patio (Sabotaje: 2)" in r.texto_pantalla
+    assert entorno.llamadas == []
+    assert texto(jarvis, "sí").tipo == "confirmada"
+    assert entorno.llamadas == [("atender", [9, 8])]
+
+
+def test_atender_sin_nada_atendible_es_sin_efecto_y_el_texto_es_el_mismo_con_o_sin_panico_Review_Focus_1(jarvis, entorno):
+    sin_nada = texto(jarvis, "atiende todas")
+
+    entorno.atendibles = _filas(1, tipo="Panico") + _filas(2, tipo="Amenaza")    # el entorno (malicioso) los entrega
+    con_panico = texto(jarvis, "atiende todas")
+
+    assert sin_nada.tipo == con_panico.tipo == "sin_efecto"
+    assert sin_nada.texto_pantalla == con_panico.texto_pantalla == MENSAJE_NADA_QUE_ATENDER
+    assert jarvis.pendiente() is None and entorno.llamadas == []
+
+
+def test_atender_por_hipotesis_secundaria_se_ignora_y_la_principal_si_propone(jarvis, entorno):
+    entorno.atendibles = _filas(9)
+
+    assert voz(jarvis, "atiende todas", "jarvis atiende todas").tipo == "ignorado"
+    assert jarvis.pendiente() is None
+    assert voz(jarvis, "jarvis atiende todas").tipo == "pendiente"
+    assert entorno.llamadas == []
+
+
+def test_un_si_alternativo_no_confirma_otra_orden_de_atender(jarvis, entorno):
+    entorno.atendibles = _filas(9)
+    voz(jarvis, "jarvis atiende todas")
+
+    r = voz(jarvis, "jarvis abre incidencias", "jarvis sí")
+
+    assert r.tipo == "ejecutado" and ("atender", [9]) not in entorno.llamadas
+
+
+@pytest.mark.parametrize("frase, llamada", [("abre el turno", ("abrir_turno",)), ("cierra el turno", ("cerrar_turno",))])
+def test_abrir_y_cerrar_turno_siempre_piden_confirmacion(jarvis, entorno, frase, llamada):
+    entorno.hay_turno = frase.startswith("cierra")        # abrir exige que no haya turno; cerrar, que lo haya
+    r = texto(jarvis, frase)
+
+    assert r.tipo == "pendiente" and entorno.llamadas == []
+    assert voz(jarvis, "jarvis y", "jarvis sí").tipo == "confirmada"
+    assert entorno.llamadas == [llamada]
+
+
+def test_turno_por_hipotesis_secundaria_no_propone_nada(jarvis, entorno):
+    assert voz(jarvis, "cierra el turno", "jarvis cierra el turno").tipo == "ignorado"
+    assert jarvis.pendiente() is None and entorno.llamadas == []
+
+
+def test_verificar_una_evidencia_es_directo_y_respeta_lo_sensible(jarvis, entorno):
+    entorno.respuesta_verificar = ("La evidencia 5 está íntegra", True)
+
+    r = texto(jarvis, "verifica la evidencia 5")
+
+    assert r.tipo == "ejecutado" and r.sensible is True and entorno.llamadas == [("verificar_evidencia", 5)]
+    assert r.texto_hablado == "La información está en pantalla."
+
+
+@pytest.mark.parametrize("frase", ["atiende la de pánico", "atiende todas las amenazas", "cierra la amenaza"])
+def test_atender_panico_o_amenaza_se_rechaza_sin_tocar_el_entorno(jarvis, entorno, frase):
+    entorno.atendibles = _filas(1, tipo="Panico")
+
+    r = texto(jarvis, frase)
+
+    assert r.tipo == "prohibida" and entorno.llamadas == [] and jarvis.pendiente() is None
+
+
+def test_una_orden_corta_de_una_palabra_tampoco_se_confirma_con_una_alternativa_si(jarvis, entorno):
+    """'acercar' (una palabra) es una orden: con una alternativa 'jarvis si' no debe confirmar la pendiente."""
+    jarvis.proponer(VISTA, "alto_impacto", "Mostrar la vista general")
+
+    r = voz(jarvis, "jarvis acércalo", "jarvis sí")
+
+    assert r.tipo != "confirmada" and jarvis.pendiente() is not None
+
+
+# ---------------- revision final Fase 2 ----------------
+
+def test_abrir_el_turno_con_uno_abierto_es_sin_efecto_sin_tarjeta_ni_auditoria(jarvis, entorno):
+    entorno.hay_turno = True
+
+    r = texto(jarvis, "abre el turno")
+
+    assert (r.tipo, r.texto_pantalla) == ("sin_efecto", "Ya hay un turno abierto.")
+    assert jarvis.pendiente() is None and entorno.llamadas == []
+
+
+def test_cerrar_el_turno_sin_turno_es_sin_efecto(jarvis, entorno):
+    entorno.hay_turno = False
+
+    r = texto(jarvis, "cierra el turno")
+
+    assert (r.tipo, r.texto_pantalla) == ("sin_efecto", "No hay un turno abierto.") and jarvis.pendiente() is None
+
+
+def test_un_no_con_otras_palabras_cancela_aunque_la_principal_no_sea_corta(jarvis, entorno):
+    """'jarvis no gracias' / 'no, dejalo' cancelan: cancelar es el lado seguro y no debe exigir una sola palabra."""
+    entorno.atendibles = _filas(9)
+    voz(jarvis, "jarvis atiende todas")
+
+    r = voz(jarvis, "jarvis no gracias", "jarvis no")
+
+    assert r.tipo == "cancelada" and jarvis.pendiente() is None
+
+
+def test_una_orden_con_una_alternativa_no_no_cancela_la_pendiente(jarvis, entorno):
+    entorno.atendibles = _filas(9)
+    voz(jarvis, "jarvis atiende todas")
+
+    r = voz(jarvis, "jarvis acerca el patio", "jarvis no")
+
+    assert r.tipo == "ejecutado" and jarvis.pendiente() is not None
+
+
+def test_atender_con_un_numero_suelto_pide_aclarar_en_vez_de_descartarlo(jarvis, entorno):
+    entorno.atendibles = _filas(9)
+
+    r = texto(jarvis, "atiende la incidencia 12 del patio")
+
+    assert r.tipo == "faltante" and jarvis.pendiente() is None

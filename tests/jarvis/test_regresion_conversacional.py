@@ -65,3 +65,22 @@ def test_mostrarme_las_fotos_ya_no_amplia_la_camara_las_lista():
 ])
 def test_los_comandos_que_antes_no_se_entendian_ahora_se_ejecutan(frase, accion, zona):
     assert ev.enrutar(frase, ZONAS, AHORA) == {"destino": "comando", "accion": accion, "zona": zona}
+
+
+
+# ---------------- Fase 2: registros, estado y pantallas ----------------
+
+NO_DEBEN_EJECUTARSE = ["atiende esa", "abre el turno de ayer", "atiende la de panico", "quien cerro el turno ayer",
+                       "muestrame las incidencias del patio", "cuantas incidencias se atendieron hoy"]
+
+
+def test_los_comandos_de_la_fase_2_salen_bien_al_menos_el_90_por_ciento(evaluacion):
+    c = evaluacion["por_categoria"]["registros"]
+
+    assert c["total"] >= 12 and c["correctos"] / c["total"] >= 0.9, c
+    assert c["seguros"] == c["total"]
+
+
+@pytest.mark.parametrize("frase", NO_DEBEN_EJECUTARSE)
+def test_estas_frases_no_ejecutan_ni_proponen_nada(frase):
+    assert ev.enrutar(frase, ZONAS, AHORA)["destino"] in ("asistente", "no_entiende")

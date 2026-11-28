@@ -170,3 +170,27 @@ def interpretar_pregunta(texto, zonas, ahora=None):
     if minutos:
         argumentos["minutos_atras"] = minutos
     return herramienta, argumentos
+
+
+# ---- API publica para el interprete de Jarvis (navegacion con filtros) ----
+
+def ventana_minutos(plano, ahora):
+    """(minutos | None, soportado): el tiempo de una frase; 'soportado' es False si no se sabe traducir bien."""
+    return _minutos_atras(plano, ahora)
+
+
+def tipos_mencionados(plano):
+    return _tipos_mencionados(plano)
+
+
+def quitar_zonas(plano, zonas):
+    """El texto sin las menciones de zona (incluidos sus sinonimos de varias palabras)."""
+    for zona in zonas:
+        plano = re.sub(_patron_de_zona(zona), " ", plano)
+    return plano
+
+
+def quitar_tipos(plano):
+    for patron in _NOMBRES_DE_TIPO.values():
+        plano = re.sub(rf"\b{patron}\b", " ", plano)
+    return plano

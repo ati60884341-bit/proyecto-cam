@@ -29,6 +29,11 @@ class AuditorFatiga(QObject):
         self._timer_intervalo.stop()
         self._timer_tolerancia.stop()
 
+    @property
+    def solicitud_activa(self):
+        """Hay una solicitud de confirmacion esperando respuesta (su plazo corre)."""
+        return self._timer_tolerancia.isActive()
+
     def _solicitar(self):
         self.pedir_confirmacion.emit()
         self._timer_tolerancia.start()

@@ -65,6 +65,43 @@ cualquier pantalla) con cuenta regresiva de <b>15 segundos</b>. Se acepta dicien
 activar o apagar la detección de <b>gesto</b> y crear usuarios. Si lo pides, Jarvis responde "Eso se hace a mano
 en pantalla" y no hace nada.</p>
 
+<h3>Abrir pantallas con filtros</h3>
+<ul>
+<li><i>"jarvis, abre incidencias"</i>, <i>"ve a evidencias"</i>, <i>"abre la pantalla de reportes"</i> (también
+turnos, cámaras y telegram).</li>
+<li>Con filtros: <i>"abre las incidencias del patio sin atender"</i>, <i>"abre incidencias de sabotaje de la
+última hora"</i> (zona, tipo, "sin atender" y un tiempo que se entienda).</li>
+<li><i>"muéstrame la última evidencia del patio"</i> abre Evidencias y deja esa fila marcada.</li>
+</ul>
+<p>Para abrir la pantalla hay que decir <b>abre</b> o <b>ve a</b>. <i>"muéstrame las incidencias del patio"</i> es una
+<b>pregunta</b>: Jarvis la responde en voz alta y no cambia de pantalla.</p>
+
+<h3>Atender incidencias</h3>
+<ul>
+<li><i>"atiende todas"</i>, <i>"atiende las incidencias del patio"</i>, <i>"atiende las de sabotaje"</i>,
+<i>"atiende la última del patio"</i>.</li>
+<li><b>Siempre pide confirmación</b> y la tarjeta dice cuántas y de qué tipos. Atiende hasta
+<b>50</b> por confirmación; si son más, filtra por zona o tipo.</li>
+<li>Las de <b>Pánico y Amenaza</b> <b>no se atienden por voz</b>: se atienden a mano en pantalla. "Atiende todas"
+las deja fuera y Jarvis no las nombra.</li>
+<li>"atiende esa" todavía no se entiende (falta saber a cuál te refieres): di <i>"la última del patio"</i> o filtra.</li>
+</ul>
+
+<h3>Turnos, fatiga y estado</h3>
+<ul>
+<li><i>"abre el turno"</i> y <i>"cierra el turno"</i> piden confirmación (cerrar genera el resumen del turno).
+<i>"¿cuánto llevo de turno?"</i> responde el tiempo.</li>
+<li><i>"jarvis, sigo atento"</i> (o <i>"estoy atento"</i>) confirma el control de fatiga <b>solo si hay una solicitud
+activa</b>. Un "jarvis, sí" nunca lo confirma, y "sigo atento" nunca responde a una confirmación pendiente.</li>
+<li><i>"¿qué cámaras están caídas?"</i> informa las cámaras caídas; <i>"reconecta la cámara del patio"</i>
+fuerza la reconexión.</li>
+</ul>
+
+<h3>Verificar una evidencia</h3>
+<p><i>"verifica la evidencia 5"</i> o <i>"¿la evidencia 5 fue alterada?"</i> recalcula la firma SHA-256 del archivo y la
+compara con la guardada (solo con el número en dígitos). Si la evidencia es de pánico o amenaza, el resultado
+queda en pantalla y la voz dice "La información está en pantalla".</p>
+
 <h3>Modo pánico silencioso</h3>
 <p>No es un comando de voz (para no delatar al operador): activa primero la casilla "Activar deteccion de gesto"
 y levanta una mano (o ambas) frente a la cámara de <b>Ingreso</b> durante 3 segundos, o usa el botón "Simular

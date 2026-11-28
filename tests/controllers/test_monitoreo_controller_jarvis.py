@@ -177,3 +177,20 @@ def test_detener_detiene_el_gestor_de_voz(ctx):
     ctx.c.detener()
 
     assert ctx.voz.detenido is True
+
+
+def test_un_resultado_sensible_solo_se_dice_neutro_y_la_pantalla_lleva_el_texto_completo(ctx, monkeypatch):
+    from app.jarvis.acciones import REGISTRO, Accion, Riesgo
+    from app.jarvis.interprete import Intencion
+
+    monkeypatch.setitem(REGISTRO, "prueba_sensible", Accion(
+        nombre="prueba_sensible", riesgo=Riesgo.LEER, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: ("La evidencia 5 de pánico está íntegra", True), describir=lambda r: "x"))
+    monkeypatch.setattr("app.jarvis.nucleo.interpretar",
+                        lambda texto, zonas, ahora=None: Intencion("comando", accion="prueba_sensible"))
+
+    ctx.c._atender(voz("jarvis, verifica algo"))
+
+    assert ctx.voz.dichas == [MENSAJE_SENSIBLE_VOZ]
+    assert any("de pánico está íntegra" in e for e in ctx.v.eventos)
+    assert ctx.registros[-1][2] == "La evidencia 5 de pánico está íntegra"

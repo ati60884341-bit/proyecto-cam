@@ -62,3 +62,62 @@ def test_cada_frase_de_ejemplo_del_readme_es_un_comando_de_verdad():
     for frase in FRASES_DEL_README:
         assert frase in seccion, frase
         assert interpretar(frase, zonas).tipo == "comando", frase
+
+
+# ---------------- Fase 2 ----------------
+
+PUNTOS_FASE_2 = ["abre incidencias", "sin atender", "atiende", "sigo atento", "cierra el turno", "verifica la evidencia",
+                 "cámaras caídas", "reconecta", "a mano"]
+
+FRASES_FASE_2 = {
+    "abre las incidencias del patio sin atender": "abrir_pantalla",
+    "muéstrame la última evidencia del patio": "abrir_pantalla",
+    "atiende todas las incidencias de sabotaje": "atender_incidencias",
+    "atiende la última del patio": "atender_incidencias",
+    "abre el turno": "turno_abrir",
+    "cierra el turno": "turno_cerrar",
+    "sigo atento": "fatiga_ok",
+    "verifica la evidencia 5": "verificar_evidencia",
+    "qué cámaras están caídas": "estado_camaras",
+    "cuánto llevo de turno": "estado_turno",
+    "reconecta la cámara del patio": "reconectar",
+}
+
+
+def _seccion_5c():
+    with open(README, encoding="utf-8") as f:
+        texto = f.read()
+    seccion = texto[texto.index("## 5c. Jarvis"):]
+    return seccion[:seccion.index("\n## 6.")]
+
+
+def test_el_manual_explica_la_fase_2():
+    for punto in PUNTOS_FASE_2:
+        assert punto in MANUAL_COMANDOS_HTML, punto
+    assert "Pánico y Amenaza" in MANUAL_COMANDOS_HTML and "50" in MANUAL_COMANDOS_HTML
+
+
+def test_el_readme_explica_la_fase_2_y_el_limite_de_pánico_y_amenaza():
+    seccion = _seccion_5c()
+    for punto in PUNTOS_FASE_2:
+        assert punto in seccion, punto
+    assert "Pánico y Amenaza" in seccion and "hasta 50" in seccion
+    assert "muéstrame las incidencias" in seccion and "abre incidencias" in seccion
+
+
+def test_cada_frase_de_ejemplo_de_la_fase_2_es_un_comando_de_verdad():
+    from app.jarvis.interprete import interpretar
+
+    seccion = _seccion_5c()
+    zonas = ["Ingreso", "Patio", "Estacionamiento", "Pasillo"]
+    for frase, accion in FRASES_FASE_2.items():
+        assert frase in seccion, frase
+        assert interpretar(frase, zonas).accion == accion, frase
+
+
+def test_existe_la_lista_de_prueba_manual_de_la_fase_2():
+    ruta = os.path.join(os.path.dirname(README), "docs", "resultados", "prueba_manual_jarvis_fase2.md")
+    with open(ruta, encoding="utf-8") as f:
+        texto = f.read()
+    for punto in ("pánico", "Atender", "sigo atento", "Verificar", "Qué anotar"):
+        assert punto in texto, punto

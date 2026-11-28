@@ -6,7 +6,10 @@ gesto -que es el mecanismo del panico silencioso-, crear usuarios) NO existen en
 `es_prohibida` las reconoce para responder 'eso se hace a mano', sin ejecutarlas ni nombrarlas."""
 from dataclasses import dataclass
 from enum import Enum
-from typing import Callable, Protocol
+from collections import Counter
+from typing import Callable, Optional, Protocol, Union
+
+from app.services.asistente_herramientas import sin_tildes
 
 
 class Riesgo(Enum):
@@ -28,6 +31,17 @@ class Entorno(Protocol):
     def vista_general(self) -> str: ...
     def capturar(self, zona: str) -> str: ...
     def amenaza(self, activar: bool) -> str: ...   # activa o apaga la deteccion de amenazas
+    def reconectar(self, zona: str) -> str: ...
+    def confirmar_fatiga(self) -> str: ...         # solo si hay una solicitud de fatiga activa
+    def estado_camaras(self) -> str: ...
+    def estado_turno(self) -> str: ...
+    def abrir_pantalla(self, pantalla: str, filtros: dict) -> Union[str, tuple]: ...   # str o (str, sensible)
+    def turno_abierto(self) -> Optional[bool]: ...   # lectura; None = no se sabe
+    def abrir_turno(self) -> str: ...
+    def cerrar_turno(self) -> str: ...
+    def verificar_evidencia(self, numero: int) -> tuple: ...   # (texto, sensible)
+    def incidencias_atendibles(self, filtros: dict) -> list: ...   # lo mas reciente primero; NUNCA Panico/Amenaza
+    def atender_incidencias(self, ids: list) -> str: ...
     def zonas_con_camara(self) -> list: ...
 
 
@@ -36,8 +50,11 @@ class Accion:
     nombre: str
     riesgo: Riesgo
     ranuras_obligatorias: tuple
-    ejecutar: Callable[[Entorno, dict], str]
+    ejecutar: Callable[[Entorno, dict], Union[str, tuple]]   # str, o (str, sensible) si la respuesta es sensible
     describir: Callable[[dict], str]
+    # solo ESCRIBIR_ALTO/EXTERNO: resuelve el conjunto ANTES de proponer. Devuelve las ranuras completas a
+    # confirmar (con ids, descripcion...) o un str = no hay nada que proponer
+    preparar: Optional[Callable[[Entorno, dict], Union[dict, str]]] = None
 
 
 def _zoom(accion, verbo):
@@ -46,6 +63,54 @@ def _zoom(accion, verbo):
         ejecutar=lambda e, r: e.zoom(r["zona"], accion),
         describir=lambda r: f"{verbo} {r.get('zona', '')}".strip(),
     )
+
+
+# Un solo mensaje cuando no hay nada atendible por voz, EXISTA O NO una incidencia de Panico/Amenaza: asi no se
+# filtra por un canal lateral si la hubo (spec 5.2).
+MENSAJE_NADA_QUE_ATENDER = ("No hay incidencias sin atender que pueda atender por voz; las demás se atienden a mano "
+                            "en pantalla.")
+LIMITE_ATENDER = 50
+_TIPOS_QUE_NO_SE_ATIENDEN_POR_VOZ = frozenset({"panico", "amenaza"})
+
+
+def _preparar_atender(entorno, ranuras):
+    """Resuelve QUE se va a atender antes de pedir confirmacion (la tarjeta dice cuantas y de que tipos). Descarta
+    Panico/Amenaza aunque el entorno las entregue (defensa en profundidad)."""
+    filtros = dict(ranuras.get("filtros", {}))
+    filas = [f for f in entorno.incidencias_atendibles(filtros)
+             if sin_tildes(str(f.get("Tipo", "")).lower()) not in _TIPOS_QUE_NO_SE_ATIENDEN_POR_VOZ]
+    if not filas:
+        return MENSAJE_NADA_QUE_ATENDER
+    alcance = filtros.get("alcance", "todas")
+    if alcance == "ultima":
+        filas = filas[:1]
+    elif alcance == "una" and len(filas) > 1:
+        return (f"Hay {len(filas)} incidencias que coinciden; di «todas» o «la última», o filtra por tipo.")
+    if len(filas) > LIMITE_ATENDER:
+        return f"Son {len(filas)} incidencias; filtra por zona o tipo para atender hasta {LIMITE_ATENDER} a la vez."
+    if len(filas) == 1:
+        # una sola: la tarjeta dice CUAL (id, tipo, zona y hora), sobre todo con 'la ultima' que salta un panico
+        f = filas[0]
+        return {"filtros": filtros, "ids": [int(f["IdIncidencia"])],
+                "descripcion": (f"Atender la incidencia {f['IdIncidencia']}: {f['Tipo']} en {f.get('Zona', '')} "
+                                f"({str(f.get('FechaHora', ''))[:16]})")}
+    tipos = ", ".join(f"{tipo}: {n}" for tipo, n in Counter(f["Tipo"] for f in filas).most_common())
+    zona = f" de {filtros['zona']}" if filtros.get("zona") else ""
+    plural = "incidencias" if len(filas) != 1 else "incidencia"
+    return {"filtros": filtros, "ids": [int(f["IdIncidencia"]) for f in filas],
+            "descripcion": f"Atender {len(filas)} {plural} sin atender{zona} ({tipos})"}
+
+
+def _preparar_abrir_turno(entorno, ranuras):
+    if entorno.turno_abierto() is True:
+        return "Ya hay un turno abierto."
+    return {}
+
+
+def _preparar_cerrar_turno(entorno, ranuras):
+    if entorno.turno_abierto() is False:
+        return "No hay un turno abierto."
+    return {}
 
 
 REGISTRO = {
@@ -66,6 +131,54 @@ REGISTRO = {
         nombre="vista_general", riesgo=Riesgo.MOSTRAR, ranuras_obligatorias=(),
         ejecutar=lambda e, r: e.vista_general(),
         describir=lambda r: "Mostrar la vista general",
+    ),
+    "reconectar": Accion(
+        nombre="reconectar", riesgo=Riesgo.CAMARA, ranuras_obligatorias=("zona",),
+        ejecutar=lambda e, r: e.reconectar(r["zona"]),
+        describir=lambda r: f"Reconectar la cámara de {r.get('zona', '')}".strip(),
+    ),
+    "fatiga_ok": Accion(
+        nombre="fatiga_ok", riesgo=Riesgo.CAMARA, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.confirmar_fatiga(),
+        describir=lambda r: "Confirmar que sigues atento",
+    ),
+    "estado_camaras": Accion(
+        nombre="estado_camaras", riesgo=Riesgo.LEER, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.estado_camaras(),
+        describir=lambda r: "Ver el estado de las cámaras",
+    ),
+    "estado_turno": Accion(
+        nombre="estado_turno", riesgo=Riesgo.LEER, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.estado_turno(),
+        describir=lambda r: "Ver cuánto llevas de turno",
+    ),
+    "abrir_pantalla": Accion(
+        nombre="abrir_pantalla", riesgo=Riesgo.MOSTRAR, ranuras_obligatorias=("pantalla",),
+        ejecutar=lambda e, r: e.abrir_pantalla(r["pantalla"], r.get("filtros", {})),
+        describir=lambda r: f"Abrir {r.get('pantalla', '')}".strip(),
+    ),
+    "turno_abrir": Accion(
+        nombre="turno_abrir", riesgo=Riesgo.ESCRIBIR_ALTO, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.abrir_turno(),
+        describir=lambda r: "Abrir turno",
+        preparar=_preparar_abrir_turno,
+    ),
+    "turno_cerrar": Accion(
+        nombre="turno_cerrar", riesgo=Riesgo.ESCRIBIR_ALTO, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.cerrar_turno(),
+        describir=lambda r: "Cerrar turno",
+        preparar=_preparar_cerrar_turno,
+    ),
+    "verificar_evidencia": Accion(
+        nombre="verificar_evidencia", riesgo=Riesgo.LEER, ranuras_obligatorias=("numero",),
+        ejecutar=lambda e, r: e.verificar_evidencia(r["numero"]),
+        describir=lambda r: f"Verificar la evidencia {r.get('numero', '')}".strip(),
+    ),
+    "atender_incidencias": Accion(
+        nombre="atender_incidencias", riesgo=Riesgo.ESCRIBIR_ALTO, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.atender_incidencias(r["ids"]),
+        describir=lambda r: r.get("descripcion", "Atender incidencias"),
+        preparar=_preparar_atender,
     ),
     "amenaza_on": Accion(
         nombre="amenaza_on", riesgo=Riesgo.CAMARA, ranuras_obligatorias=(),
@@ -107,6 +220,9 @@ _REGLAS_PROHIBIDAS = (
       "habilita", "encender", "prender"},
      {"gesto", "gestos", "mano", "manos"}),
     ({"configura", "configurar", "cambia", "cambiar", "modifica", "guarda", "edita"}, {"telegram"}),
+    # atender Panico/Amenaza es a mano (5.2): quien esta bajo coaccion no debe apagar la alerta diciendo una frase
+    ({"atender", "atiende", "marcar", "marca", "cerrar", "cierra", "resolver", "resuelve", "descartar", "descarta"},
+     {"panico", "panicos", "amenaza", "amenazas"}),
     ({"crea", "crear", "agrega", "agregar", "anade", "registra"},
      {"usuario", "usuarios", "empleado", "empleados", "cuenta"}),
 )

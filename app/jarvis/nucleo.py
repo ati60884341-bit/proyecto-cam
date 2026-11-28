@@ -14,12 +14,15 @@ from app.jarvis.activacion import contiene_palabra, elegir_hipotesis, quitar_pal
 from app.jarvis.confirmacion import GestorDeConfirmacion, Pendiente, clasificar_respuesta
 from app.jarvis.interprete import interpretar
 from app.jarvis.normalizador import normalizar
+from app.services.asistente_sensibilidad import MENSAJE_SENSIBLE_VOZ
 
 MENSAJE_PROHIBIDA = "Eso se hace a mano en pantalla."
 MENSAJE_ERROR = "No pude ejecutar eso."
 MENSAJE_REPETIR = "No lo escuché con claridad; repítelo."
 _ESCRITURA = (Riesgo.ESCRIBIR_BAJO, Riesgo.ESCRIBIR_ALTO, Riesgo.EXTERNO)
-_FALTANTE = {"zona": "Indica en qué zona.", "direccion": "Indica hacia dónde."}
+_FALTANTE = {"zona": "Indica en qué zona.", "direccion": "Indica hacia dónde.",
+             "numero": "Indica el número de la evidencia.", "pantalla": "Indica qué pantalla abrir.",
+             "referencia": "Indica cuáles: «todas», una zona o un tipo, o «la última del patio»."}
 
 
 @dataclass(frozen=True)
@@ -31,7 +34,8 @@ class Entrada:
 
 @dataclass(frozen=True)
 class Resultado:
-    tipo: str   # ejecutado | pendiente | datos | ignorado | faltante | prohibida | error | confirmada | cancelada | vencida
+    tipo: str   # ejecutado | pendiente | datos | ignorado | faltante | prohibida | error | confirmada | cancelada |
+                # vencida | sin_efecto (nada que hacer: se muestra y se dice, no se audita)
     texto_pantalla: str = ""
     texto_hablado: str = ""
     accion: Optional[str] = None     # con direccion: "mover_derecha"
@@ -46,11 +50,25 @@ def _resultado_fijo(tipo, texto="", **resto):
     return Resultado(tipo, texto_pantalla=texto, texto_hablado=texto, **resto)
 
 
+def _texto_y_sensible(valor):
+    """Un ejecutor devuelve `str` o `(str, sensible)`."""
+    if isinstance(valor, tuple):
+        return str(valor[0]), bool(valor[1])
+    return str(valor), False
+
+
+def _con_sensibilidad(tipo, texto, sensible, **resto):
+    """Pantalla con el texto completo; la VOZ de lo sensible solo dice el mensaje neutro (spec 6.2)."""
+    hablado = MENSAJE_SENSIBLE_VOZ if sensible else texto
+    return Resultado(tipo, texto_pantalla=texto, texto_hablado=hablado, sensible=sensible, **resto)
+
+
 class Jarvis:
     def __init__(self, entorno: Entorno, zonas: Callable[[], Sequence[str]], alias: Iterable[str] = (),
                  ahora: Callable[[], datetime] = datetime.now):
         self._entorno = entorno
         self._zonas = zonas
+        self._ahora = ahora
         self._alias = list(alias)
         self._gestor = GestorDeConfirmacion(ahora)
 
@@ -145,32 +163,39 @@ class Jarvis:
         if clasificar_respuesta(normal) is not None:
             return Resultado("ignorado")   # un si/no sin pendiente no significa nada
 
-        intencion = interpretar(sin_palabra, self._zonas())
+        intencion = interpretar(sin_palabra, self._zonas(), ahora=self._ahora())
         if intencion.tipo == "prohibida":
             return _resultado_fijo("prohibida", MENSAJE_PROHIBIDA)
         if intencion.tipo == "datos":
             return Resultado("datos", consulta=sin_palabra)
         return self._comando(intencion, principal)
 
+    def _es_orden(self, hipotesis):
+        return interpretar(quitar_palabra(hipotesis, self._alias), self._zonas(), ahora=self._ahora()).tipo != "datos"
+
+    def _es_respuesta_corta(self, hipotesis):
+        """La hipotesis principal ES una respuesta (a lo sumo una palabra, sin la de activacion) y no es una orden:
+        'abre incidencias' o 'acercar' son ordenes aunque sean cortas."""
+        sin_palabra = quitar_palabra(hipotesis, self._alias)
+        return len(normalizar(sin_palabra).split()) <= 1 and not self._es_orden(hipotesis)
+
     def _decidir_si_o_no_por_voz(self, hipotesis):
         """Un 'si' o un 'no' hablado se decide mirando TODAS las hipotesis que traen la palabra (medido: 'jarvis
-        si' llego como 'jarvis y' y 'jarvis sí'). Cualquier 'no' cancela (el lado seguro); un 'si' acepta solo si la
-        hipotesis PRINCIPAL trae la palabra (asi un 'no' ajeno mal oido como 'jarvis si' no confirma). Sin
-        pendiente, un si/no sin mas se ignora. None = no es un si/no: sigue el flujo normal.
-        Solo cuenta si la hipotesis PRINCIPAL es ella misma una respuesta corta (hasta 2 palabras, sin la de
-        activacion): si el usuario dijo OTRA cosa ('jarvis toma una foto') y una alternativa del reconocedor es
-        'jarvis si', manda la principal; ni se confirma otra orden ni se pierde la que se dijo."""
-        if len(normalizar(quitar_palabra(hipotesis[0], self._alias)).split()) > 2:
-            return None
+        si' llego como 'jarvis y' y 'jarvis sí'). Con una pendiente: cualquier 'no' CANCELA (el lado seguro) salvo
+        que la principal sea otra orden; un 'si' acepta solo si la principal es ella misma una respuesta corta y trae
+        la palabra (asi un 'no' ajeno mal oido como 'jarvis si' no confirma, ni se confirma otra orden). Sin
+        pendiente, un si/no sin mas se ignora, pero una orden o consulta con una alternativa si/no sigue su
+        camino. None = no es un si/no: sigue el flujo normal."""
         clases = [clasificar_respuesta(normalizar(quitar_palabra(h, self._alias)))
                   for h in hipotesis if contiene_palabra(h, self._alias)]
         if not any(clases):
             return None
+        principal = hipotesis[0]
         if self._gestor.pendiente() is None:
-            return Resultado("ignorado")
-        if "cancelar" in clases:
+            return Resultado("ignorado") if self._es_respuesta_corta(principal) else None
+        if "cancelar" in clases and not self._es_orden(principal):
             return self._cancelar()
-        if "aceptar" in clases and contiene_palabra(hipotesis[0], self._alias):
+        if "aceptar" in clases and self._es_respuesta_corta(principal) and contiene_palabra(principal, self._alias):
             return self._aceptar("voz")
         return None
 
@@ -183,6 +208,7 @@ class Jarvis:
 
         accion = REGISTRO[intencion.accion]
         ranuras = {k: v for k, v in (("zona", zona), ("direccion", intencion.direccion)) if v is not None}
+        ranuras.update(intencion.ranuras)
         etiqueta = f"mover_{intencion.direccion}" if accion.nombre == "mover" else accion.nombre
 
         if not principal and accion.riesgo in _ESCRITURA:
@@ -191,8 +217,14 @@ class Jarvis:
         directa = accion.riesgo in (Riesgo.LEER, Riesgo.MOSTRAR, Riesgo.CAMARA) or (
             accion.riesgo is Riesgo.ESCRIBIR_BAJO and intencion.orden_explicita and zona is not None)
         if directa:
-            texto = accion.ejecutar(self._entorno, ranuras)
-            return _resultado_fijo("ejecutado", texto, accion=etiqueta, zona=zona, confirmada_por="directa")
+            texto, sensible = _texto_y_sensible(accion.ejecutar(self._entorno, ranuras))
+            return _con_sensibilidad("ejecutado", texto, sensible, accion=etiqueta, zona=zona,
+                                     confirmada_por="directa")
+        if accion.preparar is not None and accion.riesgo in (Riesgo.ESCRIBIR_ALTO, Riesgo.EXTERNO):
+            preparadas = accion.preparar(self._entorno, ranuras)     # una excepcion la atrapa `procesar`
+            if isinstance(preparadas, str):
+                return _resultado_fijo("sin_efecto", preparadas)
+            ranuras = preparadas
         origen = "ambigua" if accion.riesgo is Riesgo.ESCRIBIR_BAJO else "alto_impacto"
         return self.proponer(((accion.nombre, ranuras),), origen, accion.describir(ranuras))
 
@@ -205,10 +237,12 @@ class Jarvis:
         pendiente = self._gestor.aceptar()
         if pendiente is None:
             return Resultado("ignorado")
-        textos = []
+        textos, sensible = [], False
         for nombre, ranuras in pendiente.acciones:
             try:
-                textos.append(REGISTRO[nombre].ejecutar(self._entorno, ranuras))
+                texto_accion, es_sensible_accion = _texto_y_sensible(REGISTRO[nombre].ejecutar(self._entorno, ranuras))
+                textos.append(texto_accion)
+                sensible = sensible or es_sensible_accion
             except Exception:
                 traceback.print_exc()
                 # fallo parcial: se informa lo que SI se hizo y lo que no (no se ejecutan las siguientes)
@@ -216,7 +250,8 @@ class Jarvis:
                 return _resultado_fijo("error", f"{hecho} No pude completar: {nombre}.".strip() if hecho else MENSAJE_ERROR)
         nombre, ranuras = pendiente.acciones[0]
         texto = " ".join(textos)
-        return _resultado_fijo("confirmada", texto, accion=nombre, zona=ranuras.get("zona"), confirmada_por=por)
+        return _con_sensibilidad("confirmada", texto, sensible, accion=nombre, zona=ranuras.get("zona"),
+                                 confirmada_por=por)
 
     def _cancelar(self):
         if self._gestor.cancelar() is None:

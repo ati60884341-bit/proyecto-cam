@@ -5,6 +5,10 @@ class EntornoFalso:
         self.zonas = list(zonas)
         self.llamadas = []
         self.falla = falla  # nombre del metodo que debe lanzar RuntimeError
+        self.atendibles = []                                  # filas que devuelve incidencias_atendibles
+        self.lecturas = []                                    # lecturas del entorno (no son acciones)
+        self.respuesta_verificar = ("La evidencia está íntegra", False)
+        self.hay_turno = None                                 # None = no se sabe; True/False = lo que dice turno_abierto
 
     def _registrar(self, nombre, *args):
         if self.falla == nombre:
@@ -34,6 +38,50 @@ class EntornoFalso:
     def amenaza(self, activar):
         self._registrar("amenaza", activar)
         return "Detección de amenazas activada" if activar else "Detección de amenazas apagada"
+
+    def reconectar(self, zona):
+        self._registrar("reconectar", zona)
+        return f"Reconexión solicitada para {zona}"
+
+    def confirmar_fatiga(self):
+        self._registrar("confirmar_fatiga")
+        return "Gracias, confirmado."
+
+    def estado_camaras(self):
+        self._registrar("estado_camaras")
+        return "Todas las cámaras están conectadas."
+
+    def estado_turno(self):
+        self._registrar("estado_turno")
+        return "Llevas 5 min de turno."
+
+    def abrir_pantalla(self, pantalla, filtros):
+        self._registrar("abrir_pantalla", pantalla, filtros)
+        return f"Abriendo {pantalla}"
+
+    def turno_abierto(self):
+        self.lecturas.append(("turno_abierto",))
+        return self.hay_turno
+
+    def abrir_turno(self):
+        self._registrar("abrir_turno")
+        return "Turno abierto."
+
+    def cerrar_turno(self):
+        self._registrar("cerrar_turno")
+        return "Turno cerrado."
+
+    def verificar_evidencia(self, numero):
+        self._registrar("verificar_evidencia", numero)
+        return self.respuesta_verificar
+
+    def incidencias_atendibles(self, filtros):
+        self.lecturas.append(("incidencias_atendibles", filtros))
+        return list(self.atendibles)
+
+    def atender_incidencias(self, ids):
+        self._registrar("atender", list(ids))
+        return f"Atendí {len(ids)} incidencias."
 
     def zonas_con_camara(self):
         return list(self.zonas)
