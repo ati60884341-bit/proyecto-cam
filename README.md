@@ -233,6 +233,21 @@ El LLM local solo redacta las respuestas de datos (seccion 5b).
   activar / apagar la deteccion de amenazas (*"jarvis, apaga la detección de amenazas"*). Apagarla (y todo lo
   de alto impacto) **pide confirmacion**: tarjeta amarilla visible desde cualquier pantalla, 15 segundos, se acepta con *"jarvis, si"* / *"dale"*, un "si" escrito o el
   boton; **al vencer no se ejecuta nada**.
+- **Fase 2 — pantallas, registros y evidencia**:
+  - *Abrir pantallas con filtros* (*"abre incidencias"*, *"ve a evidencias"*...): *"abre las incidencias del patio sin atender"*, *"muéstrame la última evidencia del patio"* (zona, tipo, sin atender y un tiempo que se entienda). Hay que decir **abre** o **ve a**:
+    *"muéstrame las incidencias del patio"* sigue siendo una **pregunta** (se responde en voz alta, no cambia de
+    pantalla). Un filtro que no se entiende (*"de ayer"*, una zona que no existe) no se adivina.
+  - *Atender incidencias*: *"atiende todas las incidencias de sabotaje"*, *"atiende la última del patio"*. Siempre
+    con tarjeta de confirmación que dice cuántas y de qué tipos, hasta 50 por confirmación; **Pánico y Amenaza no
+    se atienden por voz** (se atienden a mano en pantalla; "atiende todas" las deja fuera y no las nombra). La
+    referencia suelta (*"atiende esa"*) llega con el contexto de la Fase 3.
+  - *Turnos*: *"abre el turno"*, *"cierra el turno"* (con confirmación; cerrar genera el resumen) y
+    *"cuánto llevo de turno"*.
+  - *Fatiga*: *"jarvis, sigo atento"* confirma el control **solo con una solicitud activa**; un "sí" nunca lo
+    confirma y "sigo atento" nunca resuelve una confirmación pendiente.
+  - *Estado*: *"qué cámaras están caídas"* (cámaras caídas) y *"reconecta la cámara del patio"*.
+  - *Evidencia*: *"verifica la evidencia 5"* recalcula el SHA-256 y lo compara con el guardado; si es de pánico o
+    amenaza, solo se ve en pantalla.
 - **Siempre a mano** (por voz solo responde "Eso se hace a mano en pantalla"): activar el panico, eliminar
   evidencias, quitar camaras, configurar Telegram, la deteccion de gesto y crear usuarios.
 - **Voz de salida**: un gestor con cola; el microfono se ignora mientras Jarvis habla y hasta 0,7 s despues, y
