@@ -110,3 +110,9 @@ def test_detener_detiene_el_hilo_de_voz(ctx):
     ctx.c.detener()
 
     assert ctx.hilo.detenido is True
+
+
+def test_si_se_descarta_el_audio_por_la_voz_propia_la_interfaz_lo_dice(ctx):
+    ctx.hilo.descartado_por_voz_propia.emit()
+
+    assert "descarté" in ctx.v.lbl_estado_voz.texto and "Jarvis estaba hablando" in ctx.v.lbl_estado_voz.texto

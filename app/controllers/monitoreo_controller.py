@@ -648,6 +648,9 @@ class MonitoreoController:
                 lambda s: self.view.lbl_estado_voz.setText("Asistente escuchando..." if s else "Asistente activo")
             )
             self.hilo_voz.no_entendido.connect(self._on_no_entendido)
+            self.hilo_voz.descartado_por_voz_propia.connect(
+                lambda: self.view.lbl_estado_voz.setText(
+                    "Asistente activo (descarté el audio: Jarvis estaba hablando; repite la orden)"))
             self.hilo_voz.start()
         else:
             self._cancelar_calibracion("micrófono apagado")

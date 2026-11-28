@@ -392,3 +392,40 @@ def test_los_hilos_abandonados_estan_acotados(reloj):
     finally:
         liberar.set()
         gestor.detener()
+
+
+# ---------------- menores 1B: la cola no se pierde tras un cuelgue aunque no llegue otro decir() ----------------
+
+def test_una_frase_en_cola_tras_un_motor_colgado_se_dice_cuando_alguien_pregunta_si_habla(reloj):
+    liberar = threading.Event()
+    colgado, sano = MotorFalso(bloquear=liberar), MotorFalso()
+    motores = iter([colgado, sano])
+    gestor = GestorDeVoz(fabrica_motor=lambda: next(motores), reloj=reloj)
+    try:
+        gestor.decir("primera")
+        assert colgado.empezo.wait(3)
+        gestor.decir("segunda")                       # llega con el motor aun dentro de su limite: queda en cola
+        reloj.t += GestorDeVoz.LIMITE_BASE_FRASE_SEG + 5
+
+        assert gestor.hablando is False or gestor.hablando is True      # el microfono la consulta: eso la reanima
+
+        assert _esperar(lambda: _dichas(sano) == ["segunda"])
+    finally:
+        liberar.set()
+        gestor.detener()
+
+
+def test_sin_cola_consultar_hablando_no_abandona_ningun_hilo(reloj):
+    liberar = threading.Event()
+    motor = MotorFalso(bloquear=liberar)
+    gestor = GestorDeVoz(fabrica_motor=lambda: motor, reloj=reloj)
+    try:
+        gestor.decir("sola")
+        assert motor.empezo.wait(3)
+        reloj.t += GestorDeVoz.LIMITE_BASE_FRASE_SEG + 5
+
+        assert gestor.hablando is False
+        assert gestor.hilos_abandonados == 0
+    finally:
+        liberar.set()
+        gestor.detener()

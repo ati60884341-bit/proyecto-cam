@@ -85,6 +85,7 @@ class AsistenteVozThread(QThread):
     error_reconocimiento = pyqtSignal(str)
     escuchando = pyqtSignal(bool)
     no_entendido = pyqtSignal()
+    descartado_por_voz_propia = pyqtSignal()   # el audio se tiro porque Jarvis estaba hablando
 
     IDIOMA_RECONOCIMIENTO = "es-PE"  # espanol latino: mejor precision que es-ES segun el acento
 
@@ -110,9 +111,11 @@ class AsistenteVozThread(QThread):
         monotonica en que empezo a escuchar) o mientras se transcribe: eso seria su propia voz, no una orden.
         listen() vuelve 0,8 s despues del ultimo sonido, asi que mirar solo si habla AHORA no alcanza."""
         if self._jarvis_hablo(desde):
+            self.descartado_por_voz_propia.emit()
             return
         hipotesis = transcribir(reconocedor, audio, self.IDIOMA_RECONOCIMIENTO)
         if self._jarvis_hablo(desde):
+            self.descartado_por_voz_propia.emit()       # sin esto una orden legitima se perdia sin aviso
             return
         if not hipotesis:
             self.no_entendido.emit()

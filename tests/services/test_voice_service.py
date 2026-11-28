@@ -172,3 +172,38 @@ def test_sin_desde_no_se_consulta_la_ventana():
     hilo._atender(b"audio", ReconocedorFalso(DOS_ALTERNATIVAS))
 
     assert len(eventos["hipotesis"]) == 1
+
+
+# ---------------- menores 1B: avisar cuando se descarta el audio por la voz propia ----------------
+
+def test_descartar_por_la_voz_propia_avisa_antes_de_transcribir():
+    hilo = vs.AsistenteVozThread(esta_hablando=lambda: True)
+    avisos = []
+    hilo.descartado_por_voz_propia.connect(lambda: avisos.append(1))
+    reconocedor = ReconocedorFalso(DOS_ALTERNATIVAS)
+
+    hilo._atender(b"audio", reconocedor)
+
+    assert avisos == [1] and reconocedor.llamadas == []
+
+
+def test_descartar_por_la_voz_propia_avisa_tambien_si_empieza_a_hablar_durante_la_transcripcion():
+    estado = {"habla": False}
+    hilo = vs.AsistenteVozThread(esta_hablando=lambda: estado["habla"])
+    avisos = []
+    hilo.descartado_por_voz_propia.connect(lambda: avisos.append(1))
+    eventos = _espiar(hilo)
+
+    hilo._atender(b"audio", ReconocedorFalso(DOS_ALTERNATIVAS, efecto=lambda: estado.update(habla=True)))
+
+    assert avisos == [1] and eventos["hipotesis"] == []
+
+
+def test_si_no_se_descarta_no_hay_aviso():
+    hilo = vs.AsistenteVozThread()
+    avisos = []
+    hilo.descartado_por_voz_propia.connect(lambda: avisos.append(1))
+
+    hilo._atender(b"audio", ReconocedorFalso(DOS_ALTERNATIVAS))
+
+    assert avisos == []
