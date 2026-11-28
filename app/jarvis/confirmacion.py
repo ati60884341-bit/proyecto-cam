@@ -11,6 +11,7 @@ from typing import Callable, Optional
 _ACEPTAR = frozenset({"si", "dale", "confirmo", "hazlo", "ejecutalo", "ejecuta", "adelante", "acepto"})
 _CANCELAR = frozenset({"no", "cancelar", "olvidalo"})
 _CORTESIA = frozenset({"por", "favor", "porfa", "porfavor"})
+PALABRAS_DE_CONFIRMACION = _ACEPTAR | _CANCELAR | _CORTESIA     # publico: la calibracion no las acepta de alias
 
 
 def clasificar_respuesta(texto_normalizado: str) -> Optional[str]:

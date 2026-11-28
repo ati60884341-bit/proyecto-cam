@@ -223,3 +223,42 @@ def test_el_resumen_sin_alias_depende_de_cuantas_se_reconocieron():
 
     assert "No hacen falta" in ResultadoCalibracion([], 4, 5).resumen()
     assert "otro micrófono" in ResultadoCalibracion([], 1, 5).resumen()
+
+
+# ---------------- menores 1B: robustez de la lectura y la escritura de alias ----------------
+
+def test_un_json_muy_anidado_no_lanza_RecursionError(tmp_path):
+    ruta = tmp_path / "c.json"
+    ruta.write_text('{"alias": ' + "[" * 5000 + "]" * 5000 + "}", encoding="utf-8")
+
+    assert cargar_alias(str(ruta)) == []
+
+
+def test_guardar_alias_fuerza_el_disco_antes_de_reemplazar(tmp_path, monkeypatch):
+    orden = []
+    monkeypatch.setattr(calibracion.os, "fsync", lambda fd: orden.append("fsync"))
+    real = calibracion.os.replace
+    monkeypatch.setattr(calibracion.os, "replace", lambda a, b: orden.append("replace") or real(a, b))
+
+    guardar_alias(["ya hardy"], str(tmp_path / "c.json"))
+
+    assert orden == ["fsync", "replace"]
+
+
+def test_los_temporales_de_la_calibracion_estan_en_gitignore():
+    raiz = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    with open(os.path.join(raiz, ".gitignore"), encoding="utf-8") as f:
+        lineas = f.read().split()
+
+    assert ".jarvis_config_*.tmp" in lineas
+
+
+def test_las_palabras_de_confirmacion_son_publicas_y_calibracion_no_importa_privados():
+    import inspect
+
+    from app.jarvis import confirmacion
+
+    assert confirmacion.PALABRAS_DE_CONFIRMACION == (confirmacion._ACEPTAR | confirmacion._CANCELAR
+                                                     | confirmacion._CORTESIA)
+    assert "_ACEPTAR" not in inspect.getsource(calibracion) and "_CANCELAR" not in inspect.getsource(calibracion)
+    assert confirmacion.PALABRAS_DE_CONFIRMACION <= calibracion.RESERVADAS

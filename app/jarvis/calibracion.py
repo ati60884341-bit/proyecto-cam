@@ -15,7 +15,7 @@ from typing import Iterable, Sequence
 
 from app.config import RUTA_CONFIG_JARVIS
 from app.jarvis.activacion import VARIANTES_BASE, contiene_palabra
-from app.jarvis.confirmacion import _ACEPTAR, _CANCELAR, _CORTESIA
+from app.jarvis.confirmacion import PALABRAS_DE_CONFIRMACION
 from app.jarvis.normalizador import VERBOS_CONOCIDOS
 from app.services.asistente_herramientas import sin_tildes
 
@@ -48,7 +48,7 @@ _MULETILLAS = frozenset({
 })
 MINIMO_LETRAS_PALABRA_SUELTA = 4
 
-RESERVADAS = frozenset(VERBOS_CONOCIDOS | _ZONAS | _ACEPTAR | _CANCELAR | _CORTESIA | _COMUNES)
+RESERVADAS = frozenset(VERBOS_CONOCIDOS | _ZONAS | PALABRAS_DE_CONFIRMACION | _COMUNES)
 
 
 def _palabras(texto):
@@ -105,7 +105,7 @@ def cargar_alias(ruta=RUTA_CONFIG_JARVIS) -> list:
         if not isinstance(datos, dict) or not isinstance(datos.get("alias"), list):
             return []
         return _filtrar(datos["alias"])
-    except (OSError, ValueError):
+    except Exception:        # OSError, JSON corrupto, RecursionError por un JSON muy anidado...: sin alias
         return []
 
 
@@ -118,6 +118,8 @@ def guardar_alias(alias: Iterable[str], ruta=RUTA_CONFIG_JARVIS) -> None:
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as archivo:
             archivo.write(contenido)
+            archivo.flush()
+            os.fsync(archivo.fileno())          # un corte de luz no debe dejar el archivo vacio tras el reemplazo
         os.replace(temporal, ruta)
     except BaseException:
         try:

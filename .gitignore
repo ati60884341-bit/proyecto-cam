@@ -11,3 +11,4 @@ runs/
 *.pt
 .superpowers/
 jarvis_config.json
+.jarvis_config_*.tmp
