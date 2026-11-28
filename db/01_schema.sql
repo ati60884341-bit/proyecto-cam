@@ -162,6 +162,9 @@ CREATE TABLE cam.ComandosVoz (
     IdUsuario   INT NULL REFERENCES cam.Usuarios(IdUsuario),
     Comando     NVARCHAR(200) NOT NULL,
     Resultado   NVARCHAR(200) NULL,
+    -- auditoria de Jarvis (ver 06_auditoria_comandos.sql para una BD ya creada)
+    Origen        NVARCHAR(10) NULL CONSTRAINT CK_ComandosVoz_Origen CHECK (Origen IN (N'voz', N'texto', N'boton')),
+    ConfirmadaPor NVARCHAR(10) NULL CONSTRAINT CK_ComandosVoz_ConfirmadaPor CHECK (ConfirmadaPor IN (N'voz', N'texto', N'boton', N'directa')),
     FechaHora   DATETIME2 NOT NULL DEFAULT SYSDATETIME()
 );
 GO

@@ -30,6 +30,11 @@ sqlcmd -S localhost -E -C -i db/02_triggers.sql
 sqlcmd -S localhost -E -C -i db/03_seed.sql
 ```
 
+Si ya tenia la base creada con una version anterior, ejecute tambien las migraciones
+incrementales (son seguras de re-ejecutar): `db/05_alter_amenaza.sql` y
+`db/06_auditoria_comandos.sql` (agrega a `ComandosVoz` el origen de cada orden de Jarvis
+y como se confirmo; la aplicacion funciona aunque no la corra, solo no guarda esos datos).
+
 Esto crea la base `bd_cam_seguridad`, el esquema `cam` y **5 triggers**:
 
 | Trigger | Evento | Que hace |
