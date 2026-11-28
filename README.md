@@ -240,7 +240,7 @@ El LLM local solo redacta las respuestas de datos (seccion 5b).
   - *Atender incidencias*: *"atiende todas las incidencias de sabotaje"*, *"atiende la última del patio"*. Siempre
     con tarjeta de confirmación que dice cuántas y de qué tipos, hasta 50 por confirmación; **Pánico y Amenaza no
     se atienden por voz** (se atienden a mano en pantalla; "atiende todas" las deja fuera y no las nombra). La
-    referencia suelta (*"atiende esa"*) llega con el contexto de la Fase 3.
+    referencia suelta (*"atiende esa"*) se resuelve con el contexto de la Fase 3 (ver abajo).
   - *Turnos*: *"abre el turno"*, *"cierra el turno"* (con confirmación; cerrar genera el resumen) y
     *"cuánto llevo de turno"*.
   - *Fatiga*: *"jarvis, sigo atento"* confirma el control **solo con una solicitud activa**; un "sí" nunca lo
@@ -248,6 +248,24 @@ El LLM local solo redacta las respuestas de datos (seccion 5b).
   - *Estado*: *"qué cámaras están caídas"* (cámaras caídas) y *"reconecta la cámara del patio"*.
   - *Evidencia*: *"verifica la evidencia 5"* recalcula el SHA-256 y lo compara con el guardado; si es de pánico o
     amenaza, solo se ve en pantalla.
+- **Fase 3 — conversar** (`app/jarvis/{contexto,dialogo,aclaracion,sugerencias}.py`, sin Qt ni BD ni LLM):
+  - *Contexto (5 minutos)*: recuerda la última zona, acción, incidencias mostradas y consulta. *"acerca el patio"* →
+    *"acércalo más"*, *"regrésalo"*, *"otra vez"*, *"¿y en el ingreso?"*, *"un poco más a la derecha"* (tras mover). Lo
+    resuelto con contexto **nunca sube de riesgo**: *"tómale una foto"* con la zona del contexto pide confirmación.
+    Límite: *"¿y ayer?"* no se entiende (solo cambia la zona).
+  - *Aclaraciones (10 segundos)*: si falta la zona, la dirección o el número, **pregunta**; responder con la palabra sola
+    vale para cámaras y pantallas, pero para lo que escribe (capturar, atender) **exige «jarvis»**. Una frase nueva la
+    cancela; una respuesta que no se entiende se repregunta una vez.
+  - *"atiende esa"*: una incidencia mostrada → propone; varias → *"¿Cuál? 1) … 2) …"* (*"la primera"*, *"la del patio"*).
+    Pánico y Amenaza nunca se ofrecen.
+  - *Sugerencias*: *"¿qué me recomiendas?"* → las **reglas** (pánico/amenaza, sabotaje, cámara caída, nada) proponen una o
+    dos acciones con tarjeta y **pide confirmación**; la de pánico/amenaza es sensible (la voz solo dice "La información
+    está en pantalla"). El LLM local solo redacta una frase `[SUGERENCIA]` en la bitácora, nunca la tarjeta.
+  - *Voz*: *"silencio"* / *"habla otra vez"* (sincronizan la casilla), *"ayuda"*, saludos, y *"jarvis"* solo responde
+    *"Te escucho."* en pantalla.
+  - *Medición*: `scripts/evaluar_jarvis_audio.py` (voz sintética → reconocedor → Jarvis; **no es tu voz**) y
+    `scripts/conjunto_ciego.py` (frases que aportas tú; **pendiente** hasta 30 etiquetadas, ver
+    `docs/resultados/instrucciones_conjunto_ciego.md`). Lista de prueba manual: `docs/resultados/prueba_manual_jarvis_fase3.md`.
 - **Siempre a mano** (por voz solo responde "Eso se hace a mano en pantalla"): activar el panico, eliminar
   evidencias, quitar camaras, configurar Telegram, la deteccion de gesto y crear usuarios.
 - **Voz de salida**: un gestor con cola; el microfono se ignora mientras Jarvis habla y hasta 0,7 s despues, y

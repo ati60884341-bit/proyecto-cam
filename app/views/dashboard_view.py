@@ -92,7 +92,7 @@ turnos, cámaras y telegram).</li>
 <b>50</b> por confirmación; si son más, filtra por zona o tipo.</li>
 <li>Las de <b>Pánico y Amenaza</b> <b>no se atienden por voz</b>: se atienden a mano en pantalla. "Atiende todas"
 las deja fuera y Jarvis no las nombra.</li>
-<li>"atiende esa" todavía no se entiende (falta saber a cuál te refieres): di <i>"la última del patio"</i> o filtra.</li>
+<li><i>"atiende esa"</i> usa lo que Jarvis te acaba de mostrar (ver «Conversar» abajo).</li>
 </ul>
 
 <h3>Turnos, fatiga y estado</h3>
@@ -109,6 +109,31 @@ fuerza la reconexión.</li>
 <p><i>"verifica la evidencia 5"</i> o <i>"¿la evidencia 5 fue alterada?"</i> recalcula la firma SHA-256 del archivo y la
 compara con la guardada (solo con el número en dígitos). Si la evidencia es de pánico o amenaza, el resultado
 queda en pantalla y la voz dice "La información está en pantalla".</p>
+
+<h3>Conversar: contexto, aclaraciones y sugerencias</h3>
+<ul>
+<li><b>Contexto (5 minutos)</b>: Jarvis recuerda la última zona, la última acción y las incidencias que te mostró.
+Tras <i>"acerca el patio"</i> puedes decir <i>"acércalo más"</i>, <i>"regrésalo"</i>, <i>"otra vez"</i> o
+<i>"¿y en el ingreso?"</i>; tras mover una cámara, <i>"un poco más a la derecha"</i>. Pasados 5 minutos sin hablar se
+olvida. <i>"¿y ayer?"</i> todavía no se entiende (solo cambia la zona). Lo que se resuelve con el contexto
+<b>nunca sube de nivel</b>: <i>"tómale una foto"</i> con la zona del contexto <b>pide confirmación</b>, igual que
+<i>"otra vez"</i> tras una captura.</li>
+<li><b>Aclaraciones (10 segundos)</b>: si falta un dato (<i>"acerca"</i> sin zona, <i>"mueve la cámara del patio"</i>
+sin dirección) Jarvis <b>pregunta</b> y espera una respuesta corta. Para cámaras y pantallas basta decir
+<i>"patio"</i>; para lo que <b>escribe</b> (capturar, atender) <b>hay que decir «jarvis»</b> (así un tercero no puede
+completar una captura). Una orden nueva cancela la pregunta; si no se entiende repite la pregunta una vez.</li>
+<li><b>"atiende esa"</b>: con <i>una</i> incidencia mostrada la propone con la tarjeta; con varias pregunta
+<i>"¿Cuál? 1) … 2) …"</i> y respondes <i>"la primera"</i>, <i>"la del patio"</i>, <i>"la de sabotaje"</i>. Nunca ofrece
+un pánico ni una amenaza.</li>
+<li><b>Sugerencias</b>: <i>"¿qué me recomiendas?"</i>, <i>"¿hay algo pendiente?"</i>, <i>"¿qué reviso?"</i>. Las reglas
+proponen una o dos acciones en la tarjeta (pánico o amenaza → ampliar la zona y capturar; sabotaje → abrir sus
+incidencias y ampliar; cámara caída → reconectar; nada → vista general) y <b>pide confirmación</b>. Si es por un
+pánico o una amenaza, <b>solo se ve en pantalla</b> y la voz dice "La información está en pantalla". En la bitácora
+puede aparecer una frase <i>[SUGERENCIA]</i> redactada por el asistente local; nunca cambia lo que se confirma.</li>
+<li><b>Voz</b>: <i>"jarvis, silencio"</i> deja de hablar (la pantalla sigue y la casilla se marca); <i>"jarvis, habla otra vez"</i>
+la devuelve. <i>"ayuda"</i> o <i>"¿qué puedes hacer?"</i> dice lo que sabe hacer; <i>"hola jarvis"</i> y
+<i>"gracias"</i> se responden; <i>"jarvis"</i> a secas muestra <b>"Te escucho."</b> solo en pantalla.</li>
+</ul>
 
 <h3>Modo pánico silencioso</h3>
 <p>No es un comando de voz (para no delatar al operador): activa primero la casilla "Activar deteccion de gesto"

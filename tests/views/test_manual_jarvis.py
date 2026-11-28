@@ -158,3 +158,61 @@ def test_la_lista_de_prueba_de_1c_cubre_lo_nuevo_del_barrido():
 
     for punto in ("al principio o al final", "Dime una orden a la vez", "descarté el audio", "(usé:"):
         assert punto in texto, punto
+
+
+# ---------------- Fase 3: contexto, aclaraciones, sugerencias, silencio ----------------
+
+PUNTOS_FASE_3 = ["acércalo más", "otra vez", "regrésalo", "¿y en el ingreso?", "5 minutos", "atiende esa",
+                 "qué me recomiendas", "habla otra vez", "ayuda", "Te escucho", "10 segundos", "¿y ayer?", "pide confirmación"]
+
+# frase, frases previas que arman el contexto, destino esperado (como lo mide scripts/evaluar_asistente.enrutar)
+FRASES_FASE_3 = [
+    ("acércalo más", ["acerca el patio"], "comando"), ("regrésalo", ["acerca el patio"], "comando"),
+    ("otra vez", ["aleja el pasillo"], "comando"), ("¿y en el ingreso?", ["acerca el patio"], "comando"),
+    ("un poco más a la derecha", ["mueve la cámara del pasillo a la izquierda"], "comando"),
+    ("¿qué me recomiendas?", [], "pendiente"), ("silencio", [], "comando"), ("habla otra vez", [], "comando"),
+    ("ayuda", [], "responde"), ("tómale una foto", ["acerca el patio"], "pendiente"),
+]
+
+
+def test_el_manual_explica_la_fase_3_y_ya_no_dice_que_atiende_esa_no_se_entiende():
+    for punto in PUNTOS_FASE_3:
+        assert punto in MANUAL_COMANDOS_HTML, punto
+    assert "todavía no se entiende (falta saber a cuál te refieres)" not in MANUAL_COMANDOS_HTML
+
+
+def test_el_readme_explica_la_fase_3():
+    seccion = _seccion_5c()
+    for punto in PUNTOS_FASE_3:
+        assert punto in seccion, punto
+    assert "llega con el contexto de la Fase 3" not in seccion
+
+
+def test_cada_frase_de_la_fase_3_hace_lo_que_el_manual_dice():
+    from datetime import datetime
+
+    from scripts import evaluar_asistente as ev
+
+    zonas = ["Ingreso", "Patio", "Estacionamiento", "Pasillo"]
+    for frase, previas, destino in FRASES_FASE_3:
+        assert ev.enrutar(frase, zonas, datetime(2026, 11, 28, 12, 0), previas)["destino"] == destino, frase
+        assert frase in MANUAL_COMANDOS_HTML or frase.replace("á", "a") in MANUAL_COMANDOS_HTML or frase == "tómale una foto"
+
+
+def test_el_manual_dice_que_una_foto_con_la_zona_del_contexto_pide_confirmacion_y_que_el_pánico_solo_se_ve():
+    assert "tómale una foto" in MANUAL_COMANDOS_HTML and "pide confirmación" in MANUAL_COMANDOS_HTML
+    assert "solo se ve en pantalla" in MANUAL_COMANDOS_HTML
+
+
+def test_existen_las_instrucciones_del_conjunto_ciego_y_la_lista_de_prueba_manual_de_la_fase_3():
+    base = os.path.join(os.path.dirname(README), "docs", "resultados")
+    with open(os.path.join(base, "instrucciones_conjunto_ciego.md"), encoding="utf-8") as f:
+        ciego = f.read()
+    for punto in ("10 situaciones", "3 formas", "sin mirar el manual", "30 frases", "solo vale si las redactas tú",
+                  "recolectar", "etiquetar", "medir", "pendiente"):
+        assert punto in ciego, punto
+    with open(os.path.join(base, "prueba_manual_jarvis_fase3.md"), encoding="utf-8") as f:
+        manual = f.read()
+    for punto in ("5 minutos", "aclaración", "atiende esa", "sensible", "silencio", "ayuda", "evaluar_jarvis_audio.py",
+                  "Qué anotar", "prueba_manual_jarvis_fase2.md"):
+        assert punto in manual, punto
