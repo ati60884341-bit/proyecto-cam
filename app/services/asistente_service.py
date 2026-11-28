@@ -9,6 +9,7 @@ from app.config import OLLAMA_MODELO, OLLAMA_TIMEOUT_SEG, OLLAMA_URL
 from app.models import incidencia_model, zona_model
 from app.services.asistente_herramientas import LIMITE_FILAS_HERRAMIENTA, ejecutar_herramienta, filas_a_json
 from app.services.asistente_reglas import interpretar_pregunta
+from app.services.asistente_sensibilidad import es_sensible
 from app.services.asistente_verificacion import LIMITE_HECHOS, plantilla, problemas
 
 MENSAJE_NO_PUDE_RESPONDER = "No pude responder esa pregunta."
@@ -182,35 +183,48 @@ def narrar_verificado(texto, filas, cliente, herramienta):
     return _narrar_con_guardarrail(mensajes_de_narracion(texto, filas, herramienta), filas, herramienta, cliente)
 
 
-def responder(texto, cliente=None, ahora=None):
-    """Las reglas deciden QUE consultar; el LLM redacta y el codigo lo verifica."""
+RespuestaAsistente = namedtuple("RespuestaAsistente", "texto sensible")
+
+
+def responder_detallado(texto, cliente=None, ahora=None):
+    """Las reglas deciden QUE consultar; el LLM redacta y el codigo lo verifica. Devuelve ademas
+    si la respuesta es SENSIBLE (Panico/Amenaza): se muestra en pantalla pero no se dice en voz."""
     ahora = ahora or datetime.now()
     zonas = _nombres_de_zonas()
     if not zonas:
         # sin la lista de zonas no se puede distinguir "en el patio" de nada: responder
         # sin filtro mostraria datos de todas las zonas como si fueran del patio
-        return MENSAJE_SIN_ZONAS
+        return RespuestaAsistente(MENSAJE_SIN_ZONAS, False)
     eleccion = interpretar_pregunta(texto, zonas, ahora)
     if eleccion is None:
-        return MENSAJE_NO_ENTENDI
+        return RespuestaAsistente(MENSAJE_NO_ENTENDI, False)
 
     nombre, argumentos = eleccion
     try:
         filas = ejecutar_herramienta(nombre, argumentos, ahora)
     except ValueError:
-        return MENSAJE_NO_PUDE_RESPONDER
+        return RespuestaAsistente(MENSAJE_NO_PUDE_RESPONDER, False)
     consulta = descripcion_de_consulta(nombre, argumentos)
     if not filas:
-        return f"{MENSAJE_SIN_REGISTROS} (Consulta: {consulta}.)"
+        return RespuestaAsistente(f"{MENSAJE_SIN_REGISTROS} (Consulta: {consulta}.)", False)
 
+    sensible = es_sensible(nombre, filas)  # sobre las filas reales, antes de narrar
     narracion = narrar_verificado(texto, filas, cliente or OllamaCliente(), nombre)
-    return f"{narracion.texto} (Consulta: {consulta}.)"
+    return RespuestaAsistente(f"{narracion.texto} (Consulta: {consulta}.)", sensible)
+
+
+def responder(texto, cliente=None, ahora=None):
+    return responder_detallado(texto, cliente, ahora).texto
 
 
 def generar_resumen_turno(desde, hasta, cliente=None):
+    return generar_resumen_turno_detallado(desde, hasta, cliente).texto
+
+
+def generar_resumen_turno_detallado(desde, hasta, cliente=None):
     incidencias = incidencia_model.listar(limite=LIMITE_FILAS_NARRACION, desde=desde, hasta=hasta)
     if not incidencias:
-        return MENSAJE_SIN_INCIDENCIAS_TURNO
+        return RespuestaAsistente(MENSAJE_SIN_INCIDENCIAS_TURNO, False)
     conteo = incidencia_model.conteo_por_tipo(desde=desde, hasta=hasta)
     total = sum(c["Total"] for c in conteo)
     cliente = cliente or OllamaCliente()
@@ -224,7 +238,8 @@ def generar_resumen_turno(desde, hasta, cliente=None):
             f"Incidencias más recientes (hasta {LIMITE_FILAS_NARRACION}): {filas_a_json(_compactar(incidencias))}\n"
             f"Conteo por tipo: {filas_a_json(conteo)}")},
     ]
-    return _narrar_con_guardarrail(mensajes, conteo, "resumen_turno", cliente).texto
+    narracion = _narrar_con_guardarrail(mensajes, conteo, "resumen_turno", cliente)
+    return RespuestaAsistente(narracion.texto, es_sensible("resumen_turno", conteo))
 
 
 class AsistenteThread(QThread):

@@ -558,3 +558,91 @@ def test_la_narracion_de_un_listado_corto_devuelve_texto_en_llm_y_se_puede_inspe
     narracion = svc.narrar_verificado("¿qué pasó?", filas, cliente, "listar_incidencias")
 
     assert narracion.origen == "llm" and narracion.texto == "Hubo 3 sabotajes en Patio."
+
+
+# ---------------- respuestas sensibles (Panico / Amenaza no se dicen en voz) ----------------
+
+def test_responder_detallado_marca_como_sensible_una_respuesta_con_un_panico(herramienta):
+    herramienta([dict(FILA, Tipo="Panico")])
+    detallada = svc.responder_detallado("¿qué pasó en el patio?", ClienteFalso(_texto("Hubo un panico en Patio.")), AHORA)
+
+    assert detallada.sensible is True
+    assert detallada.texto == svc.responder("¿qué pasó en el patio?", ClienteFalso(_texto("Hubo un panico en Patio.")), AHORA)
+
+
+def test_responder_detallado_no_marca_una_respuesta_sin_panico_ni_amenaza(herramienta):
+    herramienta([FILA])
+
+    detallada = svc.responder_detallado("¿qué pasó en el patio?", ClienteFalso(_texto("Hubo un sabotaje en Patio.")), AHORA)
+
+    assert detallada.sensible is False
+
+
+def test_un_listado_largo_con_un_panico_tambien_es_sensible_aunque_no_pase_por_el_llm(herramienta):
+    herramienta([dict(FILA, Tipo="Sabotaje")] * 5 + [dict(FILA, Tipo="Amenaza")])
+
+    detallada = svc.responder_detallado("¿qué pasó en el patio?", ClienteFalso(), AHORA)
+
+    assert detallada.sensible is True
+
+
+@pytest.mark.parametrize("pregunta", ["¿cuál es la capital de Francia?"])
+def test_los_mensajes_fijos_no_son_sensibles(pregunta):
+    assert svc.responder_detallado(pregunta, ClienteFalso(), AHORA).sensible is False
+
+
+def test_sin_registros_no_es_sensible(herramienta):
+    herramienta([])
+
+    assert svc.responder_detallado("¿qué pasó en el patio?", ClienteFalso(), AHORA).sensible is False
+
+
+def test_sin_zonas_no_es_sensible(monkeypatch):
+    monkeypatch.setattr(svc.zona_model, "listar", lambda: [])
+
+    detallada = svc.responder_detallado("¿qué pasó en el patio?", ClienteFalso(), AHORA)
+
+    assert detallada.texto == svc.MENSAJE_SIN_ZONAS and detallada.sensible is False
+
+
+def test_responder_sigue_devolviendo_solo_el_texto(herramienta):
+    herramienta([FILA])
+
+    respuesta = svc.responder("¿qué pasó en el patio?", ClienteFalso(_texto("Hubo un sabotaje en Patio.")), AHORA)
+
+    assert isinstance(respuesta, str) and respuesta.startswith("Hubo un sabotaje en Patio.")
+
+
+def _resumen(monkeypatch, conteo):
+    monkeypatch.setattr(svc.incidencia_model, "listar", lambda **kw: [FILA])
+    monkeypatch.setattr(svc.incidencia_model, "conteo_por_tipo", lambda **kw: conteo)
+
+
+def test_el_resumen_de_turno_con_una_amenaza_es_sensible(monkeypatch):
+    _resumen(monkeypatch, [{"Tipo": "Sabotaje", "Total": 3}, {"Tipo": "Amenaza", "Total": 1}])
+
+    detallado = svc.generar_resumen_turno_detallado(AHORA, None, ClienteFalso(_texto("Hubo 3 sabotajes y 1 amenaza.")))
+
+    assert detallado.sensible is True and isinstance(detallado.texto, str)
+
+
+def test_el_resumen_de_turno_sin_panico_ni_amenaza_no_es_sensible(monkeypatch):
+    _resumen(monkeypatch, [{"Tipo": "Sabotaje", "Total": 3}])
+
+    detallado = svc.generar_resumen_turno_detallado(AHORA, None, ClienteFalso(_texto("Hubo 3 sabotajes.")))
+
+    assert detallado.sensible is False
+
+
+def test_el_resumen_sin_incidencias_no_es_sensible(monkeypatch):
+    monkeypatch.setattr(svc.incidencia_model, "listar", lambda **kw: [])
+
+    assert svc.generar_resumen_turno_detallado(AHORA, None, ClienteFalso()) == (svc.MENSAJE_SIN_INCIDENCIAS_TURNO, False)
+
+
+def test_generar_resumen_turno_sigue_devolviendo_solo_el_texto(monkeypatch):
+    _resumen(monkeypatch, [{"Tipo": "Sabotaje", "Total": 3}])
+
+    resumen = svc.generar_resumen_turno(AHORA, None, ClienteFalso(_texto("Hubo 3 sabotajes.")))
+
+    assert resumen == "Hubo 3 sabotajes."
