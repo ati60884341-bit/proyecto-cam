@@ -231,5 +231,5 @@ def test_el_resumen_automatico_tambien_puede_salir_sensible(ctx, monkeypatch):
     r = hilo.tarea()
     hilo.respuesta_lista.emit(r.texto, r.sensible)
 
-    assert ctx.hablado == [MENSAJE_SENSIBLE_VOZ]
+    assert ctx.hablado == ["El resumen está en pantalla."]      # spec 6.2(b): mensaje propio del resumen de cierre
     assert ctx.registros == [(1, "[resumen de turno]", "En tu turno hubo 1 pánico")]

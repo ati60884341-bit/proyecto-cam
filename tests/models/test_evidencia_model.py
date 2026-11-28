@@ -32,3 +32,12 @@ def test_listar_filtra_por_tipo_de_archivo_sin_cambiar_lo_existente(consultas):
 
     assert "e.TipoArchivo = ?" in consultas[0][0] and consultas[0][1] == (200, "Patio", "Foto")
     assert "TipoArchivo = ?" not in consultas[1][0] and consultas[1][1] == (200,)
+
+
+def test_listar_y_obtener_traen_el_tipo_de_la_incidencia_ligada(consultas):
+    evidencia_model.listar()
+    evidencia_model.obtener(5)
+
+    for sql, _ in consultas:
+        assert "i.Tipo AS TipoIncidencia" in sql
+        assert "LEFT JOIN cam.Incidencias i ON i.IdIncidencia = e.IdIncidencia" in sql

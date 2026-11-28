@@ -75,3 +75,12 @@ def test_los_verbos_de_encender_y_apagar_se_llevan_al_infinitivo(entrada, espera
 def test_reconectar_se_lleva_al_infinitivo():
     assert normalizar("reconecta la camara del patio") == "reconectar la camara del patio"
     assert normalizar("reconecte la camara") == "reconectar la camara"
+
+
+@pytest.mark.parametrize("entrada, esperado", [
+    ("mira acerca el patio", "acercar el patio"), ("bueno sí", "si"), ("ok toma una foto", "tomar una foto"),
+    ("eh, disculpa, aleja el patio", "alejar el patio"), ("entonces cancela", "cancelar"),
+    ("oiga abre incidencias", "abrir incidencias"),
+])
+def test_las_muletillas_de_apertura_se_quitan(entrada, esperado):
+    assert normalizar(entrada) == esperado

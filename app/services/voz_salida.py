@@ -74,6 +74,10 @@ class GestorDeVoz:
     def hablando(self):
         """True mientras habla (hasta su limite) y COLA_TRAS_VOZ_SEG despues."""
         with self._cv:
+            if self._cola:
+                # el microfono pregunta esto a cada rato: si hay frases en cola y el motor se colgo, se relevan aqui
+                # (sin esto, lo encolado no se diria hasta que llegara otro decir())
+                self._reanimar_si_esta_colgado()
             if self._hablando_ahora:
                 return (self._reloj() - self._inicio) < self._limite
             return self._fin is not None and (self._reloj() - self._fin) < self.COLA_TRAS_VOZ_SEG

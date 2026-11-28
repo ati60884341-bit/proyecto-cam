@@ -109,11 +109,13 @@ def test_ningun_par_prohibido_deja_de_serlo_tras_normalizar_Review_Focus_2():
     for verbos, objetos, *_ in _REGLAS_PROHIBIDAS:
         for verbo in verbos:
             for objeto in objetos:
-                assert es_prohibida(normalizar(f"{verbo} el {objeto}")), (verbo, objeto)
-                assert es_prohibida(normalizar(f"por favor {verbo} el {objeto}")), (verbo, objeto)
+                # las manos solo cuentan como el gesto junto a la palabra 'deteccion' ('prenda roja en la mano' no lo es)
+                frase = f"la deteccion de {objeto}" if objeto in ("mano", "manos") else f"el {objeto}"
+                assert es_prohibida(normalizar(f"{verbo} {frase}")), (verbo, objeto)
+                assert es_prohibida(normalizar(f"por favor {verbo} {frase}")), (verbo, objeto)
 
 
-@pytest.mark.parametrize("texto", ["enciende el panico", "prende la alarma", "enciende el gesto", "prende las manos",
+@pytest.mark.parametrize("texto", ["enciende el panico", "prende la alarma", "enciende el gesto", "prende la deteccion de manos",
                                    "apaga el gesto", "desactiva los gestos", "activa el panico silencioso"])
 def test_los_verbos_nuevos_no_abren_el_panico_ni_el_gesto(texto):
     from app.jarvis.normalizador import normalizar
@@ -303,3 +305,50 @@ def test_preparar_atender_ignora_espacios_alrededor_del_tipo_Review_final(tipo):
 
     assert REGISTRO["atender_incidencias"].preparar(
         entorno, {"filtros": {"alcance": "todas"}}) == MENSAJE_NADA_QUE_ATENDER
+
+
+# ---------------- menores 1A/1C: prohibidas con clitics, "dar de baja" y manos ----------------
+
+@pytest.mark.parametrize("texto", [
+    "bórrame las evidencias", "actívame el pánico", "da de baja la cámara", "dale de baja a la cámara del patio",
+    "quítame la cámara del patio", "elimínalas evidencias", "apágame la detección de gestos",
+    "desactívame la detección de manos", "apaga la detección de manos",
+])
+def test_las_prohibidas_se_detectan_con_pronombres_pegados_y_con_dar_de_baja(texto):
+    from app.jarvis.normalizador import normalizar
+
+    assert es_prohibida(normalizar(texto)), texto
+
+
+@pytest.mark.parametrize("texto", [
+    "prenda roja en la mano de alguien", "dame las evidencias", "dale la cámara al guardia", "prende la luz",
+    "la mano está arriba", "dime qué pasó con las manos", "muéstrame las evidencias",
+])
+def test_lo_que_se_parece_pero_no_es_una_orden_prohibida_no_lo_es(texto):
+    from app.jarvis.normalizador import normalizar
+
+    assert not es_prohibida(normalizar(texto)), texto
+
+
+# ---------------- revision final del barrido ----------------
+
+@pytest.mark.parametrize("texto", [
+    "apaga el detector de manos", "enciende el detector de manos", "desactiva el reconocimiento de manos",
+    "activa las manos", "apaga lo de las manos", "bórramelas las fotos", "elimínamelas todas las evidencias",
+    "actívamela la alarma", "dé de baja la cámara", "da de baja las cámaras",
+    "desactiva el pánico", "apaga el pánico", "cancela el pánico", "silencia el pánico", "detén el pánico",
+])
+def test_mas_ordenes_prohibidas_se_detectan(texto):
+    from app.jarvis.normalizador import normalizar
+
+    assert es_prohibida(normalizar(texto)), texto
+
+
+@pytest.mark.parametrize("texto", [
+    "apaga la detección de amenazas, tengo la mano ocupada", "generales del pánico", "¿cuántos pánicos se cancelaron?",
+    "prenda roja en la mano de alguien", "dime qué pasó con el pánico",
+])
+def test_y_no_se_prohiben_frases_inocentes(texto):
+    from app.jarvis.normalizador import normalizar
+
+    assert not es_prohibida(normalizar(texto)), texto

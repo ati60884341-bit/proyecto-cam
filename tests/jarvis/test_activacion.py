@@ -64,3 +64,63 @@ def test_quitar_palabra(texto, esperado):
 
 def test_quitar_palabra_tambien_quita_un_alias():
     assert quitar_palabra("Oye ya Hardy marca eso", alias=["ya hardy"]) == "Oye marca eso"
+
+
+# ---------------- menores 1A: la palabra de activacion en una posicion razonable ----------------
+
+@pytest.mark.parametrize("texto", [
+    "dile a jarvis que sí", "el nombre jarvis es bonito", "pregúntale a charles qué hora es",
+    "mi amigo jarvis acerca el patio de noche",
+])
+def test_nombrar_a_jarvis_en_medio_de_una_frase_no_lo_activa(texto):
+    assert not contiene_palabra(texto)
+    assert quitar_palabra(texto) == texto
+
+
+@pytest.mark.parametrize("texto", [
+    "quiero que jarvis acerque el patio", "acerca el patio jarvis", "acerca el patio jarvis por favor",
+    "Oye, buenos días jarvis acerca el patio", "puedes jarvis acercar el patio", "Hola Charles acerca el patio",
+    "acerca el patio, Jarvis.",
+])
+def test_la_palabra_al_principio_tras_un_saludo_o_al_final_si_activa(texto):
+    assert contiene_palabra(texto)
+
+
+def test_el_alias_de_calibracion_sigue_la_misma_regla_de_posicion():
+    assert contiene_palabra("Oye ya Hardy acerca el patio", alias=["ya hardy"])
+    assert not contiene_palabra("dile a ya hardy que sí", alias=["ya hardy"])
+
+
+# ---------------- revision final del barrido ----------------
+
+from app.jarvis.activacion import menciona_la_palabra
+
+
+def test_repetir_la_palabra_de_activacion_sigue_activando_y_se_quitan_las_dos():
+    assert contiene_palabra("jarvis jarvis sí hazlo")
+    assert quitar_palabra("jarvis jarvis sí hazlo") == "sí hazlo"
+    assert quitar_palabra("Oye jarvis, jarvis cancela por favor") == "Oye cancela por favor"
+
+
+def test_repetir_el_alias_tambien_vale():
+    assert quitar_palabra("ya hardy ya hardy sí", alias=["ya hardy"]) == "sí"
+
+
+@pytest.mark.parametrize("texto", [
+    "acerca la cámara del patio jarvis muchas gracias", "acerca el patio jarvis ahora mismo",
+    "toma una foto del patio jarvis rápido por favor", "acerca el patio jarvis porfavor",
+])
+def test_una_cola_de_cortesias_tras_la_palabra_no_la_invalida(texto):
+    assert contiene_palabra(texto)
+
+
+@pytest.mark.parametrize("texto, esperado", [
+    ("acerca jarvis el patio", True), ("dile a jarvis que sí", True), ("acerca el patio", False), ("", False),
+])
+def test_menciona_la_palabra_aunque_este_en_una_posicion_que_no_activa(texto, esperado):
+    assert menciona_la_palabra(texto) is esperado
+
+
+@pytest.mark.parametrize("texto", ["ey jarvis acerca el patio", "oiga jarvis acerca el patio", "mira jarvis acerca el patio"])
+def test_los_saludos_de_llamada_comunes_antes_de_la_palabra_la_dejan_activar(texto):
+    assert contiene_palabra(texto)

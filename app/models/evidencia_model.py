@@ -28,9 +28,10 @@ def listar(limite=200, zona=None, desde=None, hasta=None, tipo_archivo=None):
     where = (" WHERE " + " AND ".join(condiciones)) if condiciones else ""
     return query(
         "SELECT TOP (?) e.IdEvidencia, z.Nombre AS Zona, e.TipoArchivo, e.RutaArchivo, e.HashSHA256, "
-        "e.FechaCaptura, u.NombreCompleto AS Usuario "
+        "e.FechaCaptura, u.NombreCompleto AS Usuario, i.Tipo AS TipoIncidencia "
         "FROM cam.Evidencias e JOIN cam.Zonas z ON z.IdZona = e.IdZona "
-        "LEFT JOIN cam.Usuarios u ON u.IdUsuario = e.IdUsuario"
+        "LEFT JOIN cam.Usuarios u ON u.IdUsuario = e.IdUsuario "
+        "LEFT JOIN cam.Incidencias i ON i.IdIncidencia = e.IdIncidencia"
         + where + " ORDER BY e.FechaCaptura DESC",
         (limite, *params),
     )
@@ -38,8 +39,10 @@ def listar(limite=200, zona=None, desde=None, hasta=None, tipo_archivo=None):
 
 def obtener(id_evidencia):
     return query_one(
-        "SELECT e.IdEvidencia, z.Nombre AS Zona, e.TipoArchivo, e.RutaArchivo, e.HashSHA256, e.FechaCaptura "
-        "FROM cam.Evidencias e JOIN cam.Zonas z ON z.IdZona = e.IdZona WHERE e.IdEvidencia = ?",
+        "SELECT e.IdEvidencia, z.Nombre AS Zona, e.TipoArchivo, e.RutaArchivo, e.HashSHA256, e.FechaCaptura, "
+        "i.Tipo AS TipoIncidencia "
+        "FROM cam.Evidencias e JOIN cam.Zonas z ON z.IdZona = e.IdZona "
+        "LEFT JOIN cam.Incidencias i ON i.IdIncidencia = e.IdIncidencia WHERE e.IdEvidencia = ?",
         (id_evidencia,),
     )
 

@@ -14,6 +14,14 @@ VARIANTES_BASE = frozenset({"jarvis", "yarvis", "harvis", "jarbis", "yarbis", "c
 
 _PALABRA = re.compile(r"\w+")
 
+# La palabra solo activa al principio (precedida unicamente de saludos y cortesias) o al final ('acerca el patio,
+# jarvis'). Nombrar a jarvis en medio de una frase ('dile a jarvis que si') no lo activa.
+_ANTES = frozenset({"hola", "oye", "hey", "ey", "oiga", "ok", "okay", "buenas", "buenos", "dias", "tardes", "noches", "por", "favor",
+                    "porfa", "disculpa", "perdona", "perdon", "mira", "eh", "bueno", "entonces", "me", "puedes",
+                    "podrias", "podria", "quiero", "necesito", "quisiera", "gustaria", "que", "ahora", "ya", "si"})
+_DESPUES = frozenset({"por", "favor", "porfa", "porfavor", "gracias", "muchas", "muchisimas", "ahora", "mismo",
+                      "ya", "rapido", "rapidito", "pues"})
+
 
 def _plano(token):
     return sin_tildes(token.lower())
@@ -27,23 +35,40 @@ def _secuencias_de_alias(alias):
     return [t for t in (_tokens(a) for a in alias) if t]
 
 
-def _spans(texto, alias):
-    """Tramos (inicio, fin) del texto original que son la palabra de activacion."""
+def _posicion_valida(tokens, primero, ultimo, la_palabra=frozenset()):
+    """`la_palabra`: las demas variantes/alias de la palabra de activacion; repetirla ('jarvis jarvis si') no la invalida."""
+    antes = [t[2] for t in tokens[:primero]]
+    despues = [t[2] for t in tokens[ultimo + 1:]]
+    return (all(t in _ANTES or t in la_palabra for t in antes)
+            or all(t in _DESPUES or t in la_palabra for t in despues) or len(despues) <= 1)
+
+
+def _spans(texto, alias, validar_posicion=True):
+    """Tramos (inicio, fin) del texto original que son la palabra de activacion (en una posicion valida)."""
     tokens = [(m.start(), m.end(), _plano(m.group())) for m in _PALABRA.finditer(texto)]
     secuencias = _secuencias_de_alias(alias)
+    la_palabra = VARIANTES_BASE | {t for sec in secuencias for t in sec}
     encontrados, i = [], 0
     while i < len(tokens):
         if tokens[i][2] in VARIANTES_BASE:
-            encontrados.append((tokens[i][0], tokens[i][1]))
+            if not validar_posicion or _posicion_valida(tokens, i, i, la_palabra):
+                encontrados.append((tokens[i][0], tokens[i][1]))
             i += 1
             continue
         for sec in secuencias:
             if [t[2] for t in tokens[i:i + len(sec)]] == sec:
-                encontrados.append((tokens[i][0], tokens[i + len(sec) - 1][1]))
+                if not validar_posicion or _posicion_valida(tokens, i, i + len(sec) - 1, la_palabra):
+                    encontrados.append((tokens[i][0], tokens[i + len(sec) - 1][1]))
                 i += len(sec) - 1
                 break
         i += 1
     return encontrados
+
+
+def menciona_la_palabra(texto: str, alias: Iterable[str] = ()) -> bool:
+    """La palabra aparece, ACTIVE O NO (en una posicion que no activa: 'dile a jarvis que...'). Sirve para avisar en
+    pantalla por que no paso nada."""
+    return bool(_spans(texto, alias, validar_posicion=False))
 
 
 def contiene_palabra(texto: str, alias: Iterable[str] = ()) -> bool:

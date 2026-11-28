@@ -109,6 +109,7 @@ class AsistenteVozFalso(QObject):
     error_reconocimiento = pyqtSignal(str)
     escuchando = pyqtSignal(bool)
     no_entendido = pyqtSignal()
+    descartado_por_voz_propia = pyqtSignal()
     started = pyqtSignal()
     finished = pyqtSignal()
     instancias = []

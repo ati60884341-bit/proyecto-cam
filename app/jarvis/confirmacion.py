@@ -4,25 +4,36 @@ Una sola a la vez: una nueva REEMPLAZA a la anterior. Vence a los 15 s y NUNCA s
 Un 'si' o 'no' sin pendiente no significa nada. La frase de respuesta debe ser solo eso (con un
 'por favor' a lo sumo): 'si el patio' o 'no se' no confirman ni cancelan."""
 from dataclasses import dataclass
+from types import MappingProxyType
 from datetime import datetime, timedelta
 from typing import Callable, Optional
 
 _ACEPTAR = frozenset({"si", "dale", "confirmo", "hazlo", "ejecutalo", "ejecuta", "adelante", "acepto"})
 _CANCELAR = frozenset({"no", "cancelar", "olvidalo"})
 _CORTESIA = frozenset({"por", "favor", "porfa", "porfavor"})
+PALABRAS_DE_CONFIRMACION = _ACEPTAR | _CANCELAR | _CORTESIA     # publico: la calibracion no las acepta de alias
 
 
 def clasificar_respuesta(texto_normalizado: str) -> Optional[str]:
     """'aceptar' | 'cancelar' | None segun la frase, haya o no algo pendiente. El nucleo la usa para
     IGNORAR un 'si' o un 'no' sueltos cuando no hay nada que confirmar."""
     palabras = [p for p in texto_normalizado.split() if p not in _CORTESIA]
-    if not palabras or len(palabras) > 2:
+    if not palabras or len(palabras) > 3:       # 'no no no' / 'si si' valen; mas palabras ya es otra frase
         return None
     if all(p in _ACEPTAR for p in palabras):
         return "aceptar"
     if all(p in _CANCELAR for p in palabras):
         return "cancelar"
     return None
+
+
+def _congelar(valor):
+    """Copia profunda de solo lectura: un dict -> MappingProxyType, una lista -> tupla."""
+    if isinstance(valor, dict):
+        return MappingProxyType({k: _congelar(v) for k, v in valor.items()})
+    if isinstance(valor, (list, tuple)):
+        return tuple(_congelar(v) for v in valor)
+    return valor
 
 
 @dataclass(frozen=True)
@@ -47,7 +58,9 @@ class GestorDeConfirmacion:
         self.pendiente()  # si la anterior ya vencio, queda como vencida y no cuenta como reemplazada
         self.reemplazada = self._pendiente
         creada = self._ahora()
-        self._pendiente = Pendiente(tuple(acciones), origen, descripcion, creada,
+        # lo que se confirma es lo que se mostro: una copia congelada, ajena a quien la propuso
+        self._pendiente = Pendiente(tuple((nombre, _congelar(ranuras)) for nombre, ranuras in acciones), origen,
+                                    descripcion, creada,
                                     creada + timedelta(seconds=self.SEGUNDOS))
         return self._pendiente
 
