@@ -84,11 +84,10 @@ Usuarios de demo (clave para ambos: `123456`):
    pone rojo, suena una alerta y se exporta automaticamente un video con los
    8 segundos previos + una foto del "culpable acercandose" (2s antes del
    bloqueo), ambos firmados SHA-256. Se crea una incidencia tipo `Sabotaje`.
-6. **Comandos de voz**: activar el checkbox del microfono y decir
-   *"patio ampliar"* o *"ingreso capturar"* (zona + accion, sin palabra de
-   activacion; o usar el campo de texto manual si no hay microfono en la
-   sala). Ver el manual completo de comandos en la seccion 5 de este
-   documento, o con el boton "Ver manual de comandos" del panel derecho.
+6. **Hablarle a Jarvis**: activar el checkbox del microfono y decir
+   *"jarvis, acerca el patio"* (o escribir la frase en el campo de texto, sin
+   la palabra "jarvis"). Ver la seccion 5c de este documento, o el boton
+   "Ver manual de comandos" del panel derecho.
 7. **Modo panico silencioso**: levantar una mano (o ambas) frente a la camara
    de Ingreso por 3 segundos — el panel muestra en vivo "mano detectada,
    sosteniendo X.Xs / 3.0s" (o usar el boton manual). No suena nada; se crea
@@ -117,9 +116,10 @@ Usuarios de demo (clave para ambos: `123456`):
 
 ## 5. Manual de comandos de voz
 
-Formato simple: diga la **zona** y luego la **accion** (en cualquier orden,
-sin palabra de activacion). El campo de texto manual del dashboard acepta
-las mismas frases, sin microfono. Zonas reconocidas: `ingreso`, `patio`,
+Las frases cortas de siempre (*"patio ampliar"*, *"ingreso capturar"*) siguen
+funcionando; ahora toda frase pasa por Jarvis (seccion 5c): por voz hay que
+decir **"jarvis"**, y el campo de texto manual del dashboard acepta las mismas
+frases sin esa palabra. Zonas reconocidas: `ingreso`, `patio`,
 `estacionamiento`, `pasillo`, y cualquier zona nueva que haya agregado desde
 la pestana "Camaras". El reconocimiento usa espanol latino (`es-PE`).
 
@@ -214,6 +214,34 @@ ollama pull qwen2.5:1.5b-instruct
 - **Limitacion conocida:** solo el LLM es local. El reconocimiento de voz
   sigue usando Google (necesita internet); el asistente por texto escrito
   funciona 100% sin conexion.
+
+## 5c. Jarvis: hablarle al programa como a una persona
+
+Toda frase, escrita o hablada, pasa por un **unico punto** (el nucleo de Jarvis) que la entiende con reglas
+deterministas (sin LLM), le asigna un **nivel de riesgo** y decide: ejecutar, pedir confirmacion o rechazar.
+El LLM local solo redacta las respuestas de datos (seccion 5b).
+
+- **Por voz** se activa con *"jarvis"* (o *"Charles"*: en ingles el reconocedor lo transcribe asi, medido 0/8
+  como "jarvis" y 8/8 como "Charles"; ver `docs/resultados/medicion_voz_y_latencia.md`). El texto escrito
+  no la exige. La interfaz muestra **Escuché: «...»** con lo que reconocio.
+- **Calibrar**: boton "Calibrar «jarvis»", 5 intentos; las transcripciones que aparecen en al menos 2 se guardan
+  como alias en `jarvis_config.json` (local por equipo, ignorado por git; se borra para quitar los alias). La
+  calibracion nunca acepta palabras comunes, verbos de comando, zonas ni confirmaciones como alias. **La palabra
+  de activacion no es un control de acceso**: quien diga "Charles, toma una foto" ejecuta.
+- **Acciones**: acercar, alejar, restablecer zoom, mover, ampliar, vista general, capturar evidencia y
+  activar / apagar la deteccion de amenazas (*"jarvis, apaga la detección de amenazas"*). Apagarla (y todo lo
+  de alto impacto) **pide confirmacion**: tarjeta amarilla visible desde cualquier pantalla, 15 segundos, se acepta con *"jarvis, si"* / *"dale"*, un "si" escrito o el
+  boton; **al vencer no se ejecuta nada**.
+- **Siempre a mano** (por voz solo responde "Eso se hace a mano en pantalla"): activar el panico, eliminar
+  evidencias, quitar camaras, configurar Telegram, la deteccion de gesto y crear usuarios.
+- **Voz de salida**: un gestor con cola; el microfono se ignora mientras Jarvis habla y hasta 0,7 s despues, y
+  una respuesta con un panico o una amenaza se muestra solo en pantalla (la voz dice "La informacion esta en
+  pantalla"). La casilla "Silenciar la voz de Jarvis" deja todo en pantalla.
+- **Auditoria**: cada accion queda en `ComandosVoz` con `Origen` (voz, texto, boton) y `ConfirmadaPor` (voz,
+  texto, boton, directa); requiere correr `db/06_auditoria_comandos.sql` (la app funciona sin ella).
+- **Limites medidos** (ver `docs/resultados/medicion_voz_y_latencia.md`): audio sintetico, no la voz ni el
+  microfono reales; el reconocimiento usa Google (internet); lo no verificado en hardware esta en
+  `docs/resultados/prueba_manual_jarvis_1c.md`.
 
 ## 6. Alertas instantaneas a Telegram
 
