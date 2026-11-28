@@ -1,13 +1,27 @@
 """Adaptador entre Jarvis y el programa (spec 5.2: el ejecutor llama a los controladores existentes, nunca a los
 modelos, para heredar sus reglas). Implementa el protocolo `Entorno` del nucleo; cada metodo devuelve el texto
-del resultado. No decide nada: solo traduce."""
+del resultado. No decide nada: solo traduce. Unica excepcion: la verificacion de una evidencia y la lista de
+incidencias atendibles LEEN de los modelos (sin efectos), y atender_varias escribe con el seguro del modelo."""
+from datetime import datetime, timedelta
+
+from app.jarvis.acciones import MENSAJE_NADA_QUE_ATENDER
+from app.models import evidencia_model, incidencia_model
+from app.services import hash_service
+from app.services.asistente_herramientas import sin_tildes
+from app.services.asistente_sensibilidad import es_sensible
+
+_NO_ATENDIBLES = ("Panico", "Amenaza")
 
 
 class EntornoMonitoreo:
-    def __init__(self, controlador, ir_a_dashboard=lambda: None):
+    def __init__(self, controlador, ir_a_dashboard=lambda: None, navegador=None, turnos=None, ahora=datetime.now):
         self._c = controlador
         self._ir_a_dashboard = ir_a_dashboard
+        self._navegador = navegador
+        self._turnos = turnos
+        self._ahora = ahora
 
+    # ---------------- camaras ----------------
     def zoom(self, zona, accion):
         return self._c._ajustar_zoom(zona, accion)
 
@@ -29,6 +43,11 @@ class EntornoMonitoreo:
             return f"Evidencia capturada en {zona}"
         return f"No pude capturar: no hay imagen en {zona}"
 
+    def reconectar(self, zona):
+        if self._c.reconectar_camara(zona):
+            return f"Reconexión solicitada para {zona}"
+        return f"No hay cámara activa en {zona}"
+
     def amenaza(self, activar):
         if self._c.deteccion_amenaza_activa == bool(activar):
             return "La detección de amenazas ya estaba activa" if activar else "La detección de amenazas ya estaba apagada"
@@ -37,3 +56,96 @@ class EntornoMonitoreo:
 
     def zonas_con_camara(self):
         return list(self._c.hilos_camara)
+
+    # ---------------- estado y fatiga ----------------
+    def confirmar_fatiga(self):
+        if not self._c.fatiga.solicitud_activa:
+            return "No hay ninguna solicitud de atención pendiente."
+        self._c._confirmar_fatiga()
+        return "Gracias, confirmado."
+
+    def estado_camaras(self):
+        zonas = list(self._c.hilos_camara)
+        if not zonas:
+            return "No hay cámaras activas."
+        estados = self._c.estado_por_zona
+        caidas = [z for z in zonas if estados.get(z) == "sin_senal"]
+        sabotaje = [z for z in zonas if estados.get(z) == "sabotaje"]
+        conectando = [z for z in zonas if z not in estados]
+        partes = []
+        if caidas:
+            partes.append(f"Cámaras caídas: {', '.join(caidas)}.")
+        if sabotaje:
+            partes.append(f"Posible sabotaje en: {', '.join(sabotaje)}.")
+        if conectando:
+            partes.append(f"Conectando: {', '.join(conectando)}.")
+        return " ".join(partes) or "Todas las cámaras están conectadas."
+
+    def estado_turno(self):
+        if self._turnos is None:
+            return "No puedo consultar el turno aquí."
+        inicio = self._turnos.fecha_inicio_actual
+        if inicio is None:
+            return "No hay un turno abierto."
+        horas, minutos = divmod(max(0, int((self._ahora() - inicio).total_seconds() // 60)), 60)
+        return f"Llevas {horas} h {minutos} min de turno." if horas else f"Llevas {minutos} min de turno."
+
+    # ---------------- pantallas ----------------
+    def abrir_pantalla(self, pantalla, filtros):
+        if self._navegador is None:
+            return "No puedo abrir pantallas aquí."
+        return self._navegador.abrir(pantalla, filtros)
+
+    # ---------------- turnos ----------------
+    def abrir_turno(self):
+        if self._turnos is None:
+            return "No puedo abrir turnos aquí."
+        if self._turnos.id_turno_actual is not None:
+            return "Ya hay un turno abierto."
+        self._turnos.abrir()
+        return "Turno abierto."
+
+    def cerrar_turno(self):
+        if self._turnos is None:
+            return "No puedo cerrar turnos aquí."
+        if self._turnos.id_turno_actual is None:
+            return "No hay un turno abierto."
+        self._turnos.cerrar()
+        return "Turno cerrado."
+
+    # ---------------- incidencias y evidencias ----------------
+    def incidencias_atendibles(self, filtros):
+        """Sin atender y NUNCA Panico/Amenaza (se piden asi al modelo y se descartan de nuevo aqui)."""
+        consulta = {"atendida": False, "excluir_tipos": _NO_ATENDIBLES}
+        if filtros.get("zona"):
+            consulta["zona"] = filtros["zona"]
+        if filtros.get("tipo"):
+            consulta["tipo"] = filtros["tipo"]
+        if filtros.get("minutos"):
+            consulta["desde"] = self._ahora() - timedelta(minutes=filtros["minutos"])
+        filas = incidencia_model.listar(**consulta)
+        prohibidos = {sin_tildes(t.lower()) for t in _NO_ATENDIBLES}
+        return [f for f in filas if sin_tildes(str(f.get("Tipo", "")).lower()) not in prohibidos]
+
+    def atender_incidencias(self, ids):
+        if not ids:
+            return MENSAJE_NADA_QUE_ATENDER
+        atendidas = incidencia_model.atender_varias(ids)
+        if not atendidas:
+            return MENSAJE_NADA_QUE_ATENDER
+        if len(atendidas) < len(ids):
+            return f"Atendí {len(atendidas)} de {len(ids)}: las demás ya estaban atendidas."
+        return f"Atendí {len(atendidas)} incidencia{'s' if len(atendidas) != 1 else ''}."
+
+    def verificar_evidencia(self, numero):
+        """(texto, sensible): una evidencia de panico/amenaza se verifica en pantalla, la voz no la nombra."""
+        fila = evidencia_model.obtener(numero)
+        if fila is None:
+            return f"No existe la evidencia {numero}.", False
+        estado = hash_service.verificar_archivo(fila["RutaArchivo"], fila["HashSHA256"])
+        texto = {
+            "integra": f"La evidencia {numero} está íntegra: la firma SHA-256 coincide.",
+            "alterada": f"ATENCIÓN: la evidencia {numero} fue alterada o reemplazada: la firma SHA-256 no coincide.",
+            "no_encontrado": f"No encuentro el archivo de la evidencia {numero}; no puedo verificarla.",
+        }.get(estado, f"No pude leer el archivo de la evidencia {numero}.")
+        return texto, es_sensible("listar_evidencias", [fila])

@@ -29,6 +29,35 @@ class CamaraFalsa(QObject):
     def capturar_snapshot(self):
         return None
 
+    def forzar_reconexion(self):
+        self.reconexiones = getattr(self, "reconexiones", 0) + 1
+
+
+class NavegadorFalso:
+    """Mismo contrato que NavegadorDeApp: guarda lo que se le pide abrir."""
+
+    def __init__(self):
+        self.abiertas = []
+
+    def abrir(self, pantalla, filtros):
+        self.abiertas.append((pantalla, dict(filtros)))
+        return f"Abriendo {pantalla}."
+
+
+class TurnosFalso:
+    """Mismo contrato que TurnoController para el adaptador."""
+
+    def __init__(self, id_turno_actual=None, fecha_inicio_actual=None):
+        self.id_turno_actual = id_turno_actual
+        self.fecha_inicio_actual = fecha_inicio_actual
+        self.llamadas = []
+
+    def abrir(self):
+        self.llamadas.append("abrir")
+
+    def cerrar(self):
+        self.llamadas.append("cerrar")
+
 
 class EtiquetaFalsa:
     """QLabel falso: guarda el ultimo texto."""

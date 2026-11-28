@@ -118,3 +118,154 @@ def test_amenaza_apaga_y_enciende_y_avisa_si_ya_estaba(ctx):
 
 def test_zonas_con_camara_son_las_de_los_hilos(ctx):
     assert ctx.e.zonas_con_camara() == ["Patio"]
+
+
+# ---------------- Fase 2: estado, fatiga, turnos, atender, verificar y pantallas ----------------
+
+import hashlib
+from datetime import datetime, timedelta
+
+from app.jarvis.acciones import MENSAJE_NADA_QUE_ATENDER
+from conftest import NavegadorFalso, RelojFalso, TurnosFalso
+
+
+@pytest.fixture
+def amp(construir_controlador, monkeypatch):
+    reloj = RelojFalso()
+    navegador, turnos = NavegadorFalso(), TurnosFalso()
+    controlador, vista = construir_controlador(ahora=reloj, navegador=navegador, turnos=turnos)
+    controlador.hilos_camara.update({"Patio": CamaraFalsa(), "Ingreso": CamaraFalsa(), "Pasillo": CamaraFalsa()})
+    entorno = controlador.entorno
+    return type("Amp", (), dict(c=controlador, v=vista, e=entorno, reloj=reloj, nav=navegador, turnos=turnos))
+
+
+def test_reconectar_llama_al_hilo_o_dice_que_no_hay_camara(amp):
+    assert amp.e.reconectar("Patio") == "Reconexión solicitada para Patio"
+    assert amp.c.hilos_camara["Patio"].reconexiones == 1
+    assert amp.e.reconectar("Estacionamiento") == "No hay cámara activa en Estacionamiento"
+
+
+def test_confirmar_fatiga_solo_con_una_solicitud_activa_Review_Focus_2(amp, monkeypatch):
+    confirmadas = []
+    monkeypatch.setattr(amp.c.fatiga, "confirmar", lambda: confirmadas.append(1))
+    monkeypatch.setattr(type(amp.c.fatiga), "solicitud_activa", property(lambda self: False))
+
+    assert amp.e.confirmar_fatiga() == "No hay ninguna solicitud de atención pendiente."
+    assert confirmadas == []
+
+    monkeypatch.setattr(type(amp.c.fatiga), "solicitud_activa", property(lambda self: True))
+    assert amp.e.confirmar_fatiga() == "Gracias, confirmado."
+    assert confirmadas == [1]
+
+
+def test_estado_de_camaras(amp):
+    assert amp.e.estado_camaras() == "Conectando: Patio, Ingreso, Pasillo."
+    amp.c.estado_por_zona.update({"Patio": "sin_senal", "Ingreso": "sabotaje", "Pasillo": "conectada"})
+    assert amp.e.estado_camaras() == "Cámaras caídas: Patio. Posible sabotaje en: Ingreso."
+    amp.c.estado_por_zona.update({"Patio": "conectada", "Ingreso": "conectada"})
+    assert amp.e.estado_camaras() == "Todas las cámaras están conectadas."
+    amp.c.hilos_camara.clear()
+    assert amp.e.estado_camaras() == "No hay cámaras activas."
+
+
+def test_el_controlador_guarda_el_estado_de_cada_zona(amp):
+    amp.c._on_estado("Patio", "sin_senal")
+
+    assert amp.c.estado_por_zona == {"Patio": "sin_senal"}
+
+
+def test_estado_del_turno(amp):
+    assert amp.e.estado_turno() == "No hay un turno abierto."
+    amp.turnos.fecha_inicio_actual = amp.reloj.t - timedelta(minutes=83)
+    assert amp.e.estado_turno() == "Llevas 1 h 23 min de turno."
+    amp.turnos.fecha_inicio_actual = amp.reloj.t - timedelta(minutes=5)
+    assert amp.e.estado_turno() == "Llevas 5 min de turno."
+
+
+def test_abrir_y_cerrar_turno(amp):
+    assert amp.e.cerrar_turno() == "No hay un turno abierto." and amp.turnos.llamadas == []
+    assert amp.e.abrir_turno() == "Turno abierto." and amp.turnos.llamadas == ["abrir"]
+    amp.turnos.id_turno_actual = 7
+    assert amp.e.abrir_turno() == "Ya hay un turno abierto." and amp.turnos.llamadas == ["abrir"]
+    assert amp.e.cerrar_turno() == "Turno cerrado." and amp.turnos.llamadas == ["abrir", "cerrar"]
+
+
+def test_abrir_pantalla_delega_o_se_disculpa(amp, construir_controlador):
+    assert amp.e.abrir_pantalla("incidencias", {"zona": "Patio"}) == "Abriendo incidencias."
+    assert amp.nav.abiertas == [("incidencias", {"zona": "Patio"})]
+    sin_navegador, _ = construir_controlador()
+    assert sin_navegador.entorno.abrir_pantalla("incidencias", {}) == "No puedo abrir pantallas aquí."
+
+
+def test_incidencias_atendibles_pide_al_modelo_sin_panico_ni_amenaza_Review_Focus_1(amp, monkeypatch):
+    pedidas = []
+    filas = [{"IdIncidencia": 1, "Tipo": "Sabotaje"}, {"IdIncidencia": 2, "Tipo": "Panico"},
+             {"IdIncidencia": 3, "Tipo": "amenaza"}]
+    monkeypatch.setattr("app.models.incidencia_model.listar", lambda **kw: pedidas.append(kw) or filas)
+
+    resultado = amp.e.incidencias_atendibles({"zona": "Patio", "tipo": "Sabotaje", "minutos": 60})
+
+    assert resultado == [{"IdIncidencia": 1, "Tipo": "Sabotaje"}]            # el modelo falso devolvio Panico: se descarta
+    assert pedidas == [{"zona": "Patio", "tipo": "Sabotaje", "desde": amp.reloj.t - timedelta(minutes=60),
+                        "atendida": False, "excluir_tipos": ("Panico", "Amenaza")}]
+
+
+def test_incidencias_atendibles_sin_filtros_solo_pide_lo_basico(amp, monkeypatch):
+    pedidas = []
+    monkeypatch.setattr("app.models.incidencia_model.listar", lambda **kw: pedidas.append(kw) or [])
+
+    amp.e.incidencias_atendibles({"alcance": "todas"})
+
+    assert pedidas == [{"atendida": False, "excluir_tipos": ("Panico", "Amenaza")}]
+
+
+@pytest.mark.parametrize("devueltos, esperado", [
+    ([1, 2, 3], "Atendí 3 incidencias."), ([1], "Atendí 1 incidencia."),
+    ([1, 2], "Atendí 2 de 3: las demás ya estaban atendidas."), ([], MENSAJE_NADA_QUE_ATENDER),
+])
+def test_atender_incidencias_informa_lo_que_de_verdad_se_atendio(amp, monkeypatch, devueltos, esperado):
+    monkeypatch.setattr("app.models.incidencia_model.atender_varias", lambda ids: devueltos)
+
+    ids = [1, 2, 3] if esperado != "Atendí 1 incidencia." else [1]
+    assert amp.e.atender_incidencias(ids) == esperado
+
+
+def test_atender_sin_ids_no_toca_el_modelo(amp, monkeypatch):
+    monkeypatch.setattr("app.models.incidencia_model.atender_varias",
+                        lambda ids: pytest.fail("no debia llamarse"))
+
+    assert amp.e.atender_incidencias([]) == MENSAJE_NADA_QUE_ATENDER
+
+
+@pytest.mark.parametrize("fila, estado, texto, sensible", [
+    (None, None, "No existe la evidencia 5.", False),
+    ({"RutaArchivo": "C:/ev/manual_x.jpg", "HashSHA256": "a"}, "integra",
+     "La evidencia 5 está íntegra: la firma SHA-256 coincide.", False),
+    ({"RutaArchivo": "C:/ev/manual_x.jpg", "HashSHA256": "a"}, "alterada",
+     "ATENCIÓN: la evidencia 5 fue alterada o reemplazada: la firma SHA-256 no coincide.", False),
+    ({"RutaArchivo": "C:/ev/manual_x.jpg", "HashSHA256": "a"}, "no_encontrado",
+     "No encuentro el archivo de la evidencia 5; no puedo verificarla.", False),
+    ({"RutaArchivo": "C:/ev/manual_x.jpg", "HashSHA256": "a"}, "ilegible",
+     "No pude leer el archivo de la evidencia 5.", False),
+    ({"RutaArchivo": "C:/ev/panico_x.jpg", "HashSHA256": "a"}, "integra",
+     "La evidencia 5 está íntegra: la firma SHA-256 coincide.", True),
+    ({"RutaArchivo": "C:/ev/amenaza_x.jpg", "HashSHA256": "a"}, "alterada",
+     "ATENCIÓN: la evidencia 5 fue alterada o reemplazada: la firma SHA-256 no coincide.", True),
+])
+def test_verificar_evidencia(amp, monkeypatch, fila, estado, texto, sensible):
+    monkeypatch.setattr("app.models.evidencia_model.obtener", lambda i: fila)
+    monkeypatch.setattr("app.services.hash_service.verificar_archivo", lambda ruta, hash_: estado)
+
+    assert amp.e.verificar_evidencia(5) == (texto, sensible)
+
+
+def test_verificar_una_evidencia_real_en_disco(amp, monkeypatch, tmp_path):
+    ruta = tmp_path / "panico_1.jpg"
+    ruta.write_bytes(b"foto")
+    firma = hashlib.sha256(b"foto").hexdigest()
+    monkeypatch.setattr("app.models.evidencia_model.obtener",
+                        lambda i: {"RutaArchivo": str(ruta), "HashSHA256": firma})
+
+    assert amp.e.verificar_evidencia(1)[0].startswith("La evidencia 1 está íntegra")
+    ruta.write_bytes(b"otra")
+    assert amp.e.verificar_evidencia(1)[0].startswith("ATENCIÓN")

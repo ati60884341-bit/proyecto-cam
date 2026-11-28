@@ -47,7 +47,8 @@ class _PuenteTelegram(QObject):
 
 class MonitoreoController:
     def __init__(self, dashboard_view, usuario, camaras, obtener_turno_actual, *, gestor_voz=None, tarjeta=None,
-                 ahora=datetime.now, ir_a_dashboard=None, ruta_alias=RUTA_CONFIG_JARVIS):
+                 ahora=datetime.now, ir_a_dashboard=None, ruta_alias=RUTA_CONFIG_JARVIS, navegador=None,
+                 turnos=None):
         self.view = dashboard_view
         self.usuario = usuario
         self.obtener_turno_actual = obtener_turno_actual
@@ -82,7 +83,9 @@ class MonitoreoController:
         if tarjeta is not None:
             tarjeta.aceptada.connect(self._aceptar_por_boton)
             tarjeta.cancelada.connect(self._cancelar_por_boton)
-        self.entorno = EntornoMonitoreo(self, ir_a_dashboard or (lambda: None))
+        self.estado_por_zona = {}            # 'conectada' | 'sin_senal' | 'sabotaje', segun lo ultimo que informo cada camara
+        self.entorno = EntornoMonitoreo(self, ir_a_dashboard or (lambda: None), navegador=navegador, turnos=turnos,
+                                        ahora=ahora)
         self.jarvis = Jarvis(self.entorno, lambda: list(self.zonas_por_nombre), alias=cargar_alias(ruta_alias),
                              ahora=ahora)
 
@@ -308,9 +311,10 @@ class MonitoreoController:
         hilo = self.hilos_camara.get(zona)
         if not hilo:
             self.view.registrar_evento(f"No hay camara activa en {zona} para reconectar.")
-            return
+            return False
         hilo.forzar_reconexion()
         self.view.registrar_evento(f"[CAMARA] Reconexion solicitada para {zona}.")
+        return True
 
     # ---------------- camara: frame, zoom y estado ----------------
     def _aplicar_zoom(self, frame, factor):
@@ -354,6 +358,7 @@ class MonitoreoController:
             self.view.lbl_estado_gesto.setText("Deteccion de gesto: activa (sin manos arriba)")
 
     def _on_estado(self, zona, estado):
+        self.estado_por_zona[zona] = estado
         zf = self.view.zona_widget(zona)
         if zf:
             zf.actualizar_estado(estado)
@@ -511,7 +516,9 @@ class MonitoreoController:
         etiqueta = {"voz": "VOZ", "boton": "BOTON"}.get(origen, "COMANDO")
         self.view.registrar_evento(f'[{etiqueta}] "{entrada.texto}" -> {texto}')
         if origen == "voz" and resultado.texto_hablado:
-            self._decir(resultado.texto_hablado)
+            # lo sensible se ve completo en pantalla pero la voz solo dice el mensaje neutro (segunda defensa: el
+            # nucleo ya lo deja asi en texto_hablado)
+            self._decir(MENSAJE_SENSIBLE_VOZ if resultado.sensible else resultado.texto_hablado)
         if resultado.tipo in self._AUDITADOS:
             self._auditar(entrada.texto, texto, origen, resultado.confirmada_por)
 
