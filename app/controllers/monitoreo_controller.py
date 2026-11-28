@@ -1,25 +1,30 @@
+import math
 import os
-import threading
 import time
 from datetime import datetime, timedelta
 
 from PyQt6.QtCore import QTimer, QObject, pyqtSignal
 from PyQt6.QtWidgets import QApplication
 
-from app.config import EVIDENCIAS_DIR, VENCIMIENTO_RECUADRO_SEG, RESUMEN_HORAS_SIN_TURNO
+from app.config import EVIDENCIAS_DIR, VENCIMIENTO_RECUADRO_SEG, RESUMEN_HORAS_SIN_TURNO, RUTA_CONFIG_JARVIS
 from app.models import zona_model, incidencia_model, evidencia_model, fatiga_model, comando_model, turno_model
 from app.services.camera_service import CamaraThread
 from app.services.hash_service import firmar_archivo
 from app.services.fatiga_service import AuditorFatiga
-from app.services.voice_service import AsistenteVozThread, interpretar_comando, hablar, registrar_zona
+from app.services.voice_service import AsistenteVozThread, registrar_zona
+from app.services.voz_salida import GestorDeVoz
 from app.services.panic_service import DetectorPanicoThread
 from app.services.amenaza_service import DetectorAmenazaThread
-from app.services.asistente_herramientas import debe_derivarse_al_asistente
-from app.services.asistente_service import AsistenteThread, responder_detallado, generar_resumen_turno_detallado
+from app.services.asistente_service import (
+    AsistenteThread, responder_detallado, generar_resumen_turno_detallado, iniciar_calentamiento,
+)
 from app.services.asistente_sensibilidad import MENSAJE_SENSIBLE_VOZ
 from app.services.ptz_service import MovimientoPTZThread
 from app.services import telegram_service
 from app.views.UI.zona_ampliada_dialog import ZonaAmpliadaDialog
+from app.controllers.entorno_monitoreo import EntornoMonitoreo
+from app.jarvis.calibracion import SesionDeCalibracion, cargar_alias, guardar_alias
+from app.jarvis.nucleo import Entrada, Jarvis
 
 import cv2
 
@@ -41,7 +46,8 @@ class _PuenteTelegram(QObject):
 
 
 class MonitoreoController:
-    def __init__(self, dashboard_view, usuario, camaras, obtener_turno_actual):
+    def __init__(self, dashboard_view, usuario, camaras, obtener_turno_actual, *, gestor_voz=None, tarjeta=None,
+                 ahora=datetime.now, ir_a_dashboard=None, ruta_alias=RUTA_CONFIG_JARVIS):
         self.view = dashboard_view
         self.usuario = usuario
         self.obtener_turno_actual = obtener_turno_actual
@@ -54,6 +60,31 @@ class MonitoreoController:
         self.dialogos_ampliados = {}
         self.factor_zoom = {}
         self.hilo_ptz = None
+
+        # Jarvis: TODA frase (escrita o hablada) pasa por Jarvis.procesar; el entorno traduce sus acciones a este
+        # controlador (hereda sus reglas) y la voz de salida es un gestor con cola
+        self.voz = gestor_voz if gestor_voz is not None else GestorDeVoz()
+        self.tarjeta = tarjeta
+        self.view.voz_silenciada.connect(self.voz.silenciar)
+        self._sesion_calibracion = None      # SesionDeCalibracion mientras se calibra la palabra de activacion
+        self._timer_calibracion = QTimer()   # una calibracion sin terminar se cancela sola a los 60 s
+        self._timer_calibracion.setSingleShot(True)
+        self._timer_calibracion.setInterval(self.CALIBRACION_SEGUNDOS * 1000)
+        self._timer_calibracion.timeout.connect(lambda: self._cancelar_calibracion('se acabó el tiempo'))
+        self.view.calibracion_solicitada.connect(self._calibrar)
+        self._ruta_alias = ruta_alias
+        self._ahora = ahora
+        self._origen_pendiente = None        # canal por el que se propuso la confirmacion viva
+        self._descripcion_en_tarjeta = None
+        self._timer_confirmacion = QTimer()  # cuenta regresiva y vencimiento de la tarjeta
+        self._timer_confirmacion.setInterval(500)
+        self._timer_confirmacion.timeout.connect(self._tick_confirmacion)
+        if tarjeta is not None:
+            tarjeta.aceptada.connect(self._aceptar_por_boton)
+            tarjeta.cancelada.connect(self._cancelar_por_boton)
+        self.entorno = EntornoMonitoreo(self, ir_a_dashboard or (lambda: None))
+        self.jarvis = Jarvis(self.entorno, lambda: list(self.zonas_por_nombre), alias=cargar_alias(ruta_alias),
+                             ahora=ahora)
 
         self._puente_telegram = _PuenteTelegram()
         self._puente_telegram.resultado.connect(
@@ -101,9 +132,12 @@ class MonitoreoController:
         self.fatiga.confirmado.connect(self._fatiga_confirmada_ok)
         self.fatiga.iniciar()
 
+        iniciar_calentamiento()   # el LLM carga en segundo plano: la primera pregunta no paga el arranque en frio
+
     # margenes entre arranques de hilos nativos (ver _programar_arranque_nativo):
     # se eligieron observando cuanto tarda cada uno en terminar de verdad, no
     # solo en "empezar" - un margen mas corto dejaba crashes intermitentes
+    CALIBRACION_SEGUNDOS = 60
     PASO_ARRANQUE_SEG = 0.8
     PASO_ARRANQUE_PANICO_SEG = 2.5
     PASO_ARRANQUE_AMENAZA_SEG = 2.5
@@ -186,6 +220,15 @@ class MonitoreoController:
         self.view.registrar_evento(f"[AMENAZA] {mensaje}")
         self.view.lbl_estado_amenaza.setText(f"Deteccion de amenazas: {mensaje}")
         self.detector_amenaza = None
+
+    @property
+    def deteccion_amenaza_activa(self):
+        return self.detector_amenaza is not None
+
+    def establecer_deteccion_amenaza(self, activar):
+        """Activa o apaga la deteccion y deja la casilla de la vista en el mismo estado (la usa Jarvis)."""
+        self._alternar_deteccion_amenaza(activar)
+        self.view.set_deteccion_amenaza(activar)
 
     def _alternar_deteccion_amenaza(self, activar):
         if activar:
@@ -405,14 +448,15 @@ class MonitoreoController:
 
     # ---------------- captura manual de evidencia ----------------
     def capturar_evidencia(self, zona):
+        """True si guardo la foto; False si no hay camara, zona o imagen (Jarvis lo necesita para informar)."""
         hilo = self.hilos_camara.get(zona)
         zona_info = self.zonas_por_nombre.get(zona)
         if not hilo or not zona_info:
-            return
+            return False
         frame = hilo.capturar_snapshot()
         if frame is None:
             self.view.registrar_evento(f"No hay imagen disponible en {zona} para capturar evidencia.")
-            return
+            return False
 
         marca_tiempo = time.strftime("%Y%m%d_%H%M%S")
         ruta = os.path.join(EVIDENCIAS_DIR, f"manual_{zona}_{marca_tiempo}.jpg".replace(" ", "_"))
@@ -422,8 +466,13 @@ class MonitoreoController:
             zona_info["IdZona"], ruta, "Foto", hash_archivo, id_usuario=self.usuario["IdUsuario"],
         )
         self.view.registrar_evento(f"[EVIDENCIA] Captura manual en {zona} firmada SHA-256: {hash_archivo[:16]}...")
+        return True
 
     # ---------------- ampliar zona ----------------
+    def cerrar_ventanas_ampliadas(self):
+        for dialogo in self.dialogos_ampliados.values():
+            dialogo.close()
+
     def ampliar_zona(self, zona):
         dialogo = self.dialogos_ampliados.get(zona)
         if dialogo is None:
@@ -432,33 +481,102 @@ class MonitoreoController:
         dialogo.show()
         dialogo.raise_()
 
-    # ---------------- comandos (voz / manual) ----------------
+    # ---------------- comandos (voz / manual): todo pasa por Jarvis ----------------
+    _AUDITADOS = ("ejecutado", "confirmada", "cancelada", "vencida", "prohibida", "error")
+
     def _procesar_comando_manual(self, texto):
-        accion, zona, _ = interpretar_comando(texto)
-        if self._derivar_al_asistente(texto, accion):
+        self._atender(Entrada(texto, "texto"))
+
+    def _atender(self, entrada, origen=None):
+        self._aplicar(entrada, self.jarvis.procesar(entrada), origen or entrada.origen)
+
+    def _aplicar(self, entrada, resultado, origen):
+        if resultado.tipo != "vencida":
+            # lo que ya vencio se avisa PRIMERO y con SU origen: si no, el aviso viejo sonaria despues de la propuesta
+            # nueva (parecen la misma) y le borraria el origen a la nueva
+            self._reportar_vencimiento()
+        self._mostrar_resultado(entrada, resultado, origen)
+        if resultado.tipo == "pendiente":
+            self._origen_pendiente = origen
+        self._sincronizar_tarjeta()
+
+    def _mostrar_resultado(self, entrada, resultado, origen):
+        """Pantalla, voz y auditoria de un Resultado de Jarvis (las ordenes escritas no se dicen en voz alta)."""
+        if resultado.tipo == "datos":
+            self._iniciar_asistente(lambda: responder_detallado(resultado.consulta), entrada.texto, "ASISTENTE", origen)
             return
-        resultado = self._ejecutar_comando(accion, zona)
-        comando_model.registrar(self.usuario["IdUsuario"], texto, resultado)
-        self.view.registrar_evento(f"[COMANDO] \"{texto}\" -> {resultado}")
+        texto = resultado.texto_pantalla
+        if resultado.tipo == "ignorado" and not texto:
+            return
+        etiqueta = {"voz": "VOZ", "boton": "BOTON"}.get(origen, "COMANDO")
+        self.view.registrar_evento(f'[{etiqueta}] "{entrada.texto}" -> {texto}')
+        if origen == "voz" and resultado.texto_hablado:
+            self._decir(resultado.texto_hablado)
+        if resultado.tipo in self._AUDITADOS:
+            self._auditar(entrada.texto, texto, origen, resultado.confirmada_por)
+
+    def _auditar(self, comando, resultado, origen, confirmada_por):
+        """ComandosVoz: Comando y Resultado son NVARCHAR(200). Una BD caida no debe abortar el slot de Qt."""
+        try:
+            comando_model.registrar(
+                self.usuario["IdUsuario"], comando[:200], resultado[:200],
+                origen=origen if origen in ("voz", "texto", "boton") else None, confirmada_por=confirmada_por)
+        except Exception as exc:
+            self.view.registrar_evento(f"[AUDITORIA] no se pudo registrar: {exc}")
+
+    # ---------------- confirmacion pendiente: tarjeta, cuenta regresiva y botones ----------------
+    def _aceptar_por_boton(self):
+        self._aplicar(Entrada("[botón] Aceptar", "texto"), self.jarvis.aceptar_por_boton(), "boton")
+
+    def _cancelar_por_boton(self):
+        self._aplicar(Entrada("[botón] Cancelar", "texto"), self.jarvis.cancelar_por_boton(), "boton")
+
+    def _tick_confirmacion(self):
+        self._sincronizar_tarjeta()
+
+    def _reportar_vencimiento(self):
+        """Una confirmacion vencida se avisa UNA vez (pantalla, y voz si se propuso hablando) y no se ejecuta."""
+        try:
+            resultado = self.jarvis.revisar_vencimiento()
+            if resultado is not None:
+                origen, self._origen_pendiente = self._origen_pendiente or "texto", None
+                self._aplicar(Entrada("[confirmación]", "texto"), resultado, origen)
+        except Exception as exc:
+            self.view.registrar_evento(f"[CONFIRMACION] error al revisar el vencimiento: {exc}")
+
+    def _sincronizar_tarjeta(self):
+        """Deja la tarjeta y el temporizador como la pendiente de Jarvis: mostrada con los segundos que quedan, o
+        oculta. Nunca propaga: se llama desde un temporizador y desde slots de Qt."""
+        try:
+            self._reportar_vencimiento()
+            pendiente = self.jarvis.pendiente()
+            if pendiente is None:
+                if self.tarjeta is not None:
+                    self.tarjeta.ocultar()
+                self._descripcion_en_tarjeta = None
+                self._timer_confirmacion.stop()
+                return
+            restante = max(0, math.ceil((pendiente.vence - self._ahora()).total_seconds()))
+            if self.tarjeta is not None:
+                if self._descripcion_en_tarjeta != pendiente.descripcion:
+                    self.tarjeta.mostrar(pendiente.descripcion, restante)
+                    self._descripcion_en_tarjeta = pendiente.descripcion
+                else:
+                    self.tarjeta.actualizar_segundos(restante)
+            if not self._timer_confirmacion.isActive():
+                self._timer_confirmacion.start()
+        except Exception as exc:
+            self.view.registrar_evento(f"[CONFIRMACION] error al actualizar la tarjeta: {exc}")
 
     # ---------------- asistente conversacional ----------------
-    def _derivar_al_asistente(self, texto, accion):
-        """Una pregunta (o una frase que ningun comando reconoce) va al asistente
-        de datos; la decision vive en `debe_derivarse_al_asistente` para poder
-        evaluarla sin la UI."""
-        if not debe_derivarse_al_asistente(texto, accion):
-            return False
-        self._iniciar_asistente(lambda: responder_detallado(texto), texto, "ASISTENTE")
-        return True
-
-    def _iniciar_asistente(self, tarea, comando, etiqueta):
+    def _iniciar_asistente(self, tarea, comando, etiqueta, origen=None):
         if self.hilo_asistente is not None:
             self.view.registrar_evento("[ASISTENTE] Asistente ocupado, espera la respuesta anterior.")
             return
         hilo = AsistenteThread(tarea)
         hilo.respuesta_lista.connect(
-            lambda respuesta, sensible: self._on_respuesta_asistente(comando, etiqueta, respuesta, sensible))
-        hilo.no_disponible.connect(lambda mensaje: self._on_asistente_no_disponible(comando, mensaje))
+            lambda respuesta, sensible: self._on_respuesta_asistente(comando, etiqueta, respuesta, sensible, origen))
+        hilo.no_disponible.connect(lambda mensaje: self._on_asistente_no_disponible(comando, mensaje, origen))
         hilo.finished.connect(lambda h=hilo: self._asistente_terminado(h))
         self.hilo_asistente = hilo
         hilo.start()
@@ -468,19 +586,19 @@ class MonitoreoController:
             self.hilo_asistente = None
         hilo.deleteLater()
 
-    def _on_respuesta_asistente(self, comando, etiqueta, respuesta, sensible=False):
-        # ComandosVoz.Resultado es NVARCHAR(200): se trunca solo al guardar
-        comando_model.registrar(self.usuario["IdUsuario"], comando[:200], respuesta[:200])
+    def _on_respuesta_asistente(self, comando, etiqueta, respuesta, sensible=False, origen=None):
+        # ComandosVoz.Resultado es NVARCHAR(200): _auditar lo trunca solo al guardar
+        self._auditar(comando, respuesta, origen, "directa")
         self.view.registrar_evento(f"[{etiqueta}] \"{comando}\" -> {respuesta}")
         # lo sensible (panico, amenazas) se ve completo en pantalla pero no se dice en voz alta
         self._decir(MENSAJE_SENSIBLE_VOZ if sensible else respuesta)
 
-    def _on_asistente_no_disponible(self, comando, mensaje):
-        comando_model.registrar(self.usuario["IdUsuario"], comando[:200], mensaje[:200])
+    def _on_asistente_no_disponible(self, comando, mensaje, origen=None):
+        self._auditar(comando, mensaje, origen, None)
         self.view.registrar_evento(f"[ASISTENTE] {mensaje}")
 
     def _decir(self, texto):
-        threading.Thread(target=hablar, args=(texto,), daemon=True).start()
+        self.voz.decir(texto)
 
     def _cortar_asistente(self):
         """Un QThread vivo al cerrar la app aborta el proceso; y una respuesta
@@ -497,10 +615,11 @@ class MonitoreoController:
     def _on_resumen_solicitado(self):
         abierto = turno_model.turno_abierto(self.usuario["IdUsuario"])
         desde = abierto["FechaInicio"] if abierto else datetime.now() - timedelta(hours=RESUMEN_HORAS_SIN_TURNO)
-        self.generar_resumen(desde)
+        self.generar_resumen(desde, origen="boton")
 
-    def generar_resumen(self, desde, hasta=None):
-        self._iniciar_asistente(lambda: generar_resumen_turno_detallado(desde, hasta), "[resumen de turno]", "RESUMEN")
+    def generar_resumen(self, desde, hasta=None, origen=None):
+        self._iniciar_asistente(
+            lambda: generar_resumen_turno_detallado(desde, hasta), "[resumen de turno]", "RESUMEN", origen)
 
     def _alternar_voz(self, activar, indice_microfono=None):
         if activar:
@@ -510,19 +629,21 @@ class MonitoreoController:
             # equipos (negociacion del driver de audio) - sin este aviso
             # inmediato, la casilla se ve "pegada" mientras tanto
             self.view.lbl_estado_voz.setText("Conectando microfono (puede tardar hasta 15-20s)...")
-            self.hilo_voz = AsistenteVozThread(device_index=indice_microfono)
-            self.hilo_voz.comando_reconocido.connect(self._on_comando_voz_reconocido)
+            # el hilo ignora el microfono mientras Jarvis habla (y 0,7 s despues) y toda grabacion que se solape con
+            # su voz: asi no se oye a si mismo
+            self.hilo_voz = AsistenteVozThread(
+                device_index=indice_microfono, esta_hablando=lambda: self.voz.hablando, hablo_desde=self.voz.hablo_desde)
+            self.hilo_voz.hipotesis_reconocidas.connect(self._on_hipotesis_voz)
             self.hilo_voz.error_reconocimiento.connect(
                 lambda msg: self.view.lbl_estado_voz.setText(f"Asistente: {msg}")
             )
             self.hilo_voz.escuchando.connect(
                 lambda s: self.view.lbl_estado_voz.setText("Asistente escuchando..." if s else "Asistente activo")
             )
-            self.hilo_voz.no_entendido.connect(
-                lambda: self.view.lbl_estado_voz.setText("Asistente activo (no se entendio el ultimo audio)")
-            )
+            self.hilo_voz.no_entendido.connect(self._on_no_entendido)
             self.hilo_voz.start()
         else:
+            self._cancelar_calibracion("micrófono apagado")
             if self.hilo_voz:
                 # no se bloquea la UI esperando: puede tardar unos segundos en
                 # terminar el listen() en curso; se limpia sola al finalizar
@@ -531,34 +652,65 @@ class MonitoreoController:
                 self.hilo_voz = None
             self.view.lbl_estado_voz.setText("Asistente apagado")
 
-    def _on_comando_voz_reconocido(self, accion, zona, texto):
-        if self._derivar_al_asistente(texto, accion):
-            return
-        resultado = self._ejecutar_comando(accion, zona)
-        comando_model.registrar(self.usuario["IdUsuario"], texto, resultado)
-        self.view.registrar_evento(f"[VOZ] \"{texto}\" -> {resultado}")
-        threading.Thread(target=hablar, args=(resultado,), daemon=True).start()
+    def _on_no_entendido(self):
+        self.view.lbl_estado_voz.setText("Asistente activo (no se entendio el ultimo audio)")
+        if self._sesion_calibracion is not None:
+            self._alimentar_calibracion([])                  # un intento que el reconocedor no entendio
 
-    def _ejecutar_comando(self, accion, zona):
-        zona_nombre = zona.capitalize() if zona else None
-        if accion == "ampliar" and zona_nombre in self.hilos_camara:
-            self.ampliar_zona(zona_nombre)
-            return f"Ampliando {zona_nombre}"
-        if accion == "capturar":
-            if zona_nombre in self.hilos_camara:
-                self.capturar_evidencia(zona_nombre)
-                return f"Evidencia capturada en {zona_nombre}"
-            return "Indique una zona valida para capturar evidencia"
-        if accion in ("zoom_in", "zoom_out", "zoom_reset"):
-            if zona_nombre not in self.hilos_camara:
-                return "Indique una zona valida para hacer zoom"
-            return self._ajustar_zoom(zona_nombre, accion)
-        if accion.startswith("mover_"):
-            direccion = accion.split("_", 1)[1]
-            return self._mover_camara(zona_nombre, direccion)
-        if accion == "vista_general":
-            return "Mostrando vista general de las zonas"
-        return "Comando no reconocido"
+    # ---------------- calibracion de la palabra de activacion ----------------
+    def _aviso_calibracion(self, texto):
+        self.view.lbl_calibracion.setText(texto)
+        self.view.registrar_evento(f"[CALIBRACION] {texto}")
+
+    def _calibrar(self):
+        """Un boton: arranca la calibracion (5 intentos) o, si ya hay una en curso, la cancela."""
+        if self._sesion_calibracion is not None:
+            self._cancelar_calibracion("cancelada por ti")
+            return
+        if self.hilo_voz is None or not self.hilo_voz.isRunning():
+            self._aviso_calibracion("Activa primero el micrófono para calibrar.")
+            return
+        self._sesion_calibracion = SesionDeCalibracion()
+        self._timer_calibracion.start()
+        self._progreso_calibracion()
+
+    def _progreso_calibracion(self):
+        quedan = self._sesion_calibracion.restantes
+        self.view.lbl_calibracion.setText(
+            f"Di «jarvis» una vez por intento (quedan {quedan}). Pulsa de nuevo el botón para cancelar.")
+
+    def _alimentar_calibracion(self, hipotesis):
+        if self._sesion_calibracion.agregar(hipotesis):
+            self._terminar_calibracion()
+        else:
+            self._progreso_calibracion()
+
+    def _terminar_calibracion(self):
+        resultado = self._sesion_calibracion.resultado()
+        self._sesion_calibracion = None
+        self._timer_calibracion.stop()
+        mensaje = resultado.resumen()
+        if resultado.alias:
+            try:
+                guardar_alias(resultado.alias, self._ruta_alias)
+                self.jarvis.actualizar_alias(cargar_alias(self._ruta_alias))
+            except OSError as exc:
+                mensaje = f"No pude guardar la calibración: {exc}"
+        self._aviso_calibracion(mensaje)
+
+    def _cancelar_calibracion(self, motivo):
+        if self._sesion_calibracion is None:
+            return
+        self._sesion_calibracion = None
+        self._timer_calibracion.stop()
+        self._aviso_calibracion(f"Calibración cancelada ({motivo}); no se cambió nada.")
+
+    def _on_hipotesis_voz(self, hipotesis):
+        self.view.lbl_escucho.setText(f"Escuché: «{hipotesis[0]}»")
+        if self._sesion_calibracion is not None:
+            self._alimentar_calibracion(list(hipotesis))     # calibrando: ninguna frase se ejecuta
+            return
+        self._atender(Entrada(hipotesis[0], "voz", tuple(hipotesis)))
 
     def _mover_camara(self, zona, direccion):
         camara = self.camaras_por_zona.get(zona)
@@ -664,6 +816,10 @@ class MonitoreoController:
     # ---------------- apagado ----------------
     def detener(self):
         self._cortar_asistente()
+        self._timer_confirmacion.stop()
+        self._sesion_calibracion = None
+        self._timer_calibracion.stop()
+        self.voz.detener()
         # se pide el paro de todos los hilos primero (en paralelo) y luego
         # se espera cada uno: mucho mas rapido que detener+esperar de a uno
         for hilo in self.hilos_camara.values():

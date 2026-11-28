@@ -17,3 +17,40 @@ def test_dashboard_view_se_construye_con_una_camara():
     vista = DashboardView([camara])
 
     assert "Patio" in vista.zona_frames
+
+
+def test_set_deteccion_amenaza_marca_la_casilla_sin_emitir_la_senal():
+    vista = DashboardView([])
+    emitidas = []
+    vista.deteccion_amenaza_alternada.connect(emitidas.append)
+    assert vista.chk_amenaza.isChecked() is True
+
+    vista.set_deteccion_amenaza(False)
+    assert vista.chk_amenaza.isChecked() is False
+    vista.set_deteccion_amenaza(True)
+    assert vista.chk_amenaza.isChecked() is True
+
+    assert emitidas == []
+
+
+def test_dashboard_tiene_lo_escuchado_y_la_casilla_de_silencio():
+    vista = DashboardView([])
+    emitidas = []
+    vista.voz_silenciada.connect(emitidas.append)
+
+    vista.lbl_escucho.setText("Escuché: «hola»")
+    vista.chk_silencio.setChecked(True)
+    vista.chk_silencio.setChecked(False)
+
+    assert vista.lbl_escucho.text() == "Escuché: «hola»"
+    assert emitidas == [True, False]
+
+
+def test_el_boton_de_calibracion_emite_la_senal_una_vez():
+    vista = DashboardView([])
+    solicitudes = []
+    vista.calibracion_solicitada.connect(lambda: solicitudes.append(1))
+
+    vista.btn_calibrar.click()
+
+    assert solicitudes == [1] and vista.lbl_calibracion.text() == ""

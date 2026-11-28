@@ -27,6 +27,7 @@ class Entorno(Protocol):
     def ampliar(self, zona: str) -> str: ...
     def vista_general(self) -> str: ...
     def capturar(self, zona: str) -> str: ...
+    def amenaza(self, activar: bool) -> str: ...   # activa o apaga la deteccion de amenazas
     def zonas_con_camara(self) -> list: ...
 
 
@@ -66,6 +67,16 @@ REGISTRO = {
         ejecutar=lambda e, r: e.vista_general(),
         describir=lambda r: "Mostrar la vista general",
     ),
+    "amenaza_on": Accion(
+        nombre="amenaza_on", riesgo=Riesgo.CAMARA, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.amenaza(True),
+        describir=lambda r: "Activar la detección de amenazas",
+    ),
+    "amenaza_off": Accion(
+        nombre="amenaza_off", riesgo=Riesgo.ESCRIBIR_ALTO, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.amenaza(False),
+        describir=lambda r: "Apagar la detección de amenazas",
+    ),
     "capturar": Accion(
         nombre="capturar", riesgo=Riesgo.ESCRIBIR_BAJO, ranuras_obligatorias=("zona",),
         ejecutar=lambda e, r: e.capturar(r["zona"]),
@@ -85,6 +96,7 @@ def _tokens(texto_normalizado):
 _REGLAS_PROHIBIDAS = (
     # (verbos de cabeza, objetos[, palabras que la excluyen])
     ({"activa", "activar", "dispara", "disparar", "lanza", "lanzar", "inicia", "iniciar", "enciende", "prende",
+      "encender", "prender",
       "simula", "simular", "genera", "generar", "pulsa", "presiona", "oprime"},
      {"panico", "alarma"}),
     ({"elimina", "eliminar", "borra", "borrar", "suprime", "suprimir", "destruye"},
@@ -92,7 +104,7 @@ _REGLAS_PROHIBIDAS = (
     ({"quita", "quitar", "elimina", "eliminar", "borra", "borrar", "remueve", "retira", "desconecta"},
      {"camara", "camaras"}, {"zoom"}),   # "quita el zoom de la camara" no es quitar la camara
     ({"activa", "activar", "apaga", "apagar", "desactiva", "desactivar", "enciende", "prende", "deshabilita",
-      "habilita"},
+      "habilita", "encender", "prender"},
      {"gesto", "gestos", "mano", "manos"}),
     ({"configura", "configurar", "cambia", "cambiar", "modifica", "guarda", "edita"}, {"telegram"}),
     ({"crea", "crear", "agrega", "agregar", "anade", "registra"},

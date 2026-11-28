@@ -60,3 +60,13 @@ def test_una_frase_sin_contenido_queda_vacia(entrada):
 def test_el_normalizador_no_conoce_la_palabra_de_activacion():
     """La quita el nucleo antes de normalizar (quitar_palabra); aqui 'jarvis' es una palabra mas."""
     assert normalizar("jarvis acerca el patio") == "jarvis acerca el patio"
+
+
+@pytest.mark.parametrize("entrada, esperado", [
+    ("apaga la deteccion", "apagar la deteccion"), ("apague la deteccion", "apagar la deteccion"),
+    ("desactiva las amenazas", "desactivar las amenazas"), ("desactive las amenazas", "desactivar las amenazas"),
+    ("activa la deteccion", "activar la deteccion"), ("enciende la luz", "encender la luz"),
+    ("prende la luz", "prender la luz"), ("encienda la luz", "encender la luz"), ("prenda la luz", "prender la luz"),
+])
+def test_los_verbos_de_encender_y_apagar_se_llevan_al_infinitivo(entrada, esperado):
+    assert normalizar(entrada) == esperado

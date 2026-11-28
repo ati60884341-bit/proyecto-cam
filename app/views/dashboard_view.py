@@ -9,82 +9,66 @@ from PyQt6.QtWidgets import (
 from app.views.UI.zona_frame import ZonaFrame
 
 MANUAL_COMANDOS_HTML = """
-<h2>Manual de comandos de voz</h2>
-<p>Formato simple: diga la <b>zona</b> y luego la <b>accion</b> (en cualquier
-orden). No hace falta ninguna palabra de activacion. El campo de texto manual
-del panel de la derecha acepta las mismas frases, sin necesidad de microfono.</p>
-<p>Zonas validas: <b>ingreso, patio, estacionamiento, pasillo</b> (o el nombre
-de cualquier zona nueva que haya agregado en "Camaras").</p>
-<p><b>Si no reconoce bien:</b> elija su microfono real en el desplegable
-(no el "por defecto de Windows", que puede apuntar a un Bluetooth
-desconectado), hable claro y cerca, y evite ruido de fondo. El reconocimiento
-usa espanol latino.</p>
-<p><b>Nota:</b> al activar la casilla, el microfono puede tardar hasta 15-20
-segundos en conectar en algunos equipos — vera "Conectando microfono..."
-mientras tanto, es normal, espere a que diga "escuchando".</p>
+<h2>Jarvis: háblale al programa como a una persona</h2>
+<p>Por <b>voz</b> se activa diciendo <b>"jarvis"</b> al principio o en medio de la frase:
+<i>"jarvis, ¿puedes acercar el patio?"</i>. Un tercero que hable cerca del micrófono sin decir
+"jarvis" no ejecuta nada. En el campo de texto <b>no hace falta</b> decirlo: escribe la frase tal cual.
+Se entienden cortesías ("por favor", "me puedes"), conjugaciones ("acerca", "acércalo") y preguntas libres.</p>
+<p>Si el micrófono entiende tu "jarvis" mal (en inglés casi siempre lo transcribe <b>"Charles"</b>, y eso
+también activa), pulsa <b>Calibrar «jarvis»</b>, di "jarvis" 5 veces, una por intento, y el programa guarda
+cómo te lo transcribe. Durante la calibración ninguna frase se ejecuta. Se guarda en <i>jarvis_config.json</i>
+de este equipo. <b>La palabra de activación no es un control de acceso</b>: quien diga "Charles, toma una foto"
+ejecuta.</p>
+<p><b>Lo que entendió:</b> bajo la casilla del micrófono aparece <b>Escuché: «...»</b> con lo que
+reconoció, para que detectes errores de reconocimiento. La casilla <b>Silenciar la voz de Jarvis</b> deja las
+respuestas solo en pantalla.</p>
+<p><b>Si no reconoce bien:</b> elige tu micrófono real en el desplegable (no el "por defecto de Windows", que
+puede apuntar a un Bluetooth desconectado), habla claro y cerca. Al activar la casilla el micrófono puede tardar
+15-20 segundos en conectar ("Conectando microfono..."): es normal. El reconocimiento usa español latino y necesita
+internet.</p>
+<p>Zonas válidas: <b>ingreso, patio, estacionamiento, pasillo</b> (o el nombre de cualquier zona nueva que hayas
+agregado en "Camaras").</p>
 
-<h3>Ver una zona en pantalla completa</h3>
+<h3>Controlar las cámaras</h3>
 <ul>
-<li><i>"&lt;zona&gt; ampliar"</i> — ej. "patio ampliar"</li>
-<li><i>"&lt;zona&gt; mostrar"</i> / <i>"&lt;zona&gt; pantalla completa"</i></li>
+<li><i>"jarvis, acerca el patio"</i> / <i>"aleja el estacionamiento"</i> / <i>"regresa el zoom a normal en el patio"</i></li>
+<li><i>"mueve la cámara del pasillo a la derecha"</i> (izquierda, derecha, arriba, abajo; solo cámaras RTSP con
+motor Pan/Tilt y ONVIF, como la Tapo C510W)</li>
+<li><i>"amplía el ingreso"</i> o <i>"muéstrame el patio"</i> — pantalla completa de la zona</li>
+<li><i>"vista general"</i> — vuelve al centro de monitoreo y cierra las ventanas ampliadas</li>
+<li><i>"toma una foto del patio"</i> / <i>"captura el ingreso"</i> — guarda una evidencia firmada SHA-256.
+Solo con un verbo de captura y la zona; "foto del patio" a secas es una consulta, no una captura.</li>
+</ul>
+<p>El zoom es digital, de x1.0 a x3.0 en pasos de x0.5.</p>
+
+<h3>Preguntas sobre los datos</h3>
+<p>Escribe o di una pregunta, ej. <i>"qué pasó en el patio en la última hora"</i> o <i>"cuántas
+evidencias hay en el ingreso"</i>. Un asistente local (Ollama) la responde; se muestra y se dice en voz alta. Si la
+respuesta involucra un pánico o una amenaza, <b>solo se muestra en pantalla</b> y la voz dice "La información
+está en pantalla". El botón "Generar resumen del turno" narra las incidencias del turno.</p>
+
+<h3>Detección de amenazas</h3>
+<ul>
+<li><i>"jarvis, activa la detección de amenazas"</i> — se hace en el acto.</li>
+<li><i>"jarvis, apaga la detección de amenazas"</i> — <b>pide confirmación</b> (ver abajo).</li>
 </ul>
 
-<h3>Capturar evidencia</h3>
-<ul>
-<li><i>"&lt;zona&gt; capturar"</i> — ej. "ingreso capturar"</li>
-<li><i>"&lt;zona&gt; foto"</i> / <i>"&lt;zona&gt; evidencia"</i></li>
-</ul>
+<h3>Confirmar o cancelar</h3>
+<p>Lo que desactiva una protección aparece en una <b>tarjeta amarilla arriba de la ventana</b> (visible desde
+cualquier pantalla) con cuenta regresiva de <b>15 segundos</b>. Se acepta diciendo <b>"jarvis, sí"</b> ("dale",
+"confirmo", "hazlo"), escribiendo "sí" en el campo de texto o con el botón <b>Aceptar</b>; se cancela con
+<b>"jarvis, no"</b> ("cancela", "olívidalo"), "no" escrito o el botón <b>Cancelar</b>. Si pasan los
+15 segundos <b>no se ejecuta nada</b>. Un "sí" suelto, sin nada pendiente, se ignora.</p>
 
-<h3>Zoom digital</h3>
-<ul>
-<li><i>"&lt;zona&gt; acercar"</i> / <i>"&lt;zona&gt; zoom"</i> — acerca un paso</li>
-<li><i>"&lt;zona&gt; alejar"</i> — aleja un paso</li>
-<li><i>"&lt;zona&gt; zoom normal"</i> / <i>"&lt;zona&gt; quitar zoom"</i> — vuelve a 1x</li>
-</ul>
-<p>El zoom tambien se aplica a la vista ampliada de esa zona si esta abierta.</p>
+<h3>Lo que NO se puede por voz (se hace a mano)</h3>
+<p>Activar el <b>pánico</b>, <b>eliminar evidencias</b>, <b>quitar cámaras</b>, configurar <b>Telegram</b>,
+activar o apagar la detección de <b>gesto</b> y crear usuarios. Si lo pides, Jarvis responde "Eso se hace a mano
+en pantalla" y no hace nada.</p>
 
-<h3>Mover la camara (PTZ real, ej. Tapo C510W)</h3>
-<ul>
-<li><i>"&lt;zona&gt; mover izquierda"</i> — ej. "patio mover izquierda"</li>
-<li><i>"&lt;zona&gt; mover derecha"</i></li>
-<li><i>"&lt;zona&gt; mover arriba"</i></li>
-<li><i>"&lt;zona&gt; mover abajo"</i></li>
-<li><i>"&lt;zona&gt; girar izquierda"</i></li>
-</ul>
-<p>Solo funciona con camaras RTSP que tengan motor Pan/Tilt y soporten ONVIF
-(como la Tapo C510W). Se necesita el usuario/clave de la "Cuenta de camara"
-(RTSP) configurados en la app Tapo; el puerto ONVIF de Tapo es 2020.</p>
-
-<h3>Vista general</h3>
-<ul>
-<li><i>"vista general"</i> (no necesita zona)</li>
-</ul>
-
-<h3>Preguntas libres (asistente local)</h3>
-<p>Escriba o diga una pregunta sobre los datos del sistema, ej.
-<i>"que paso en el patio en la ultima hora"</i>, <i>"cuantas evidencias hay
-en el ingreso"</i>. Entiende una zona y un tiempo ("ultima hora", "hace 30
-minutos", "hoy"); un modelo local (Ollama) redacta la respuesta, que se
-muestra y se habla. El boton "Generar resumen del turno" narra las
-incidencias del turno actual.</p>
-
-<h3>Modo panico silencioso</h3>
-<p>No es un comando de voz (para no delatar al operador): active primero la
-casilla "Activar deteccion de gesto" (se apaga por defecto para no competir
-con el arranque de las camaras y ahorrar CPU/RAM); luego levante una mano
-(o ambas) frente a la camara de <b>Ingreso</b> durante 3 segundos. Si no
-quiere activar la deteccion de gesto, use el boton "Simular Modo Panico" del
-panel derecho, que funciona siempre.</p>
-
-<h3>Ejemplos completos</h3>
-<ul>
-<li>"patio ampliar"</li>
-<li>"ingreso capturar"</li>
-<li>"estacionamiento acercar"</li>
-<li>"estacionamiento alejar"</li>
-<li>"patio mover derecha"</li>
-<li>"vista general"</li>
-</ul>
+<h3>Modo pánico silencioso</h3>
+<p>No es un comando de voz (para no delatar al operador): activa primero la casilla "Activar deteccion de gesto"
+y levanta una mano (o ambas) frente a la cámara de <b>Ingreso</b> durante 3 segundos, o usa el botón "Simular
+Modo Panico".</p>
 """
 
 
@@ -99,6 +83,8 @@ class DashboardView(QWidget):
     deteccion_gesto_alternada = pyqtSignal(bool)
     deteccion_amenaza_alternada = pyqtSignal(bool)
     resumen_solicitado = pyqtSignal()
+    voz_silenciada = pyqtSignal(bool)   # True = Jarvis solo responde en pantalla
+    calibracion_solicitada = pyqtSignal()
 
     def __init__(self, camaras, parent=None):
         super().__init__(parent)
@@ -147,6 +133,19 @@ class DashboardView(QWidget):
         v.addWidget(self.chk_voz)
         self.lbl_estado_voz = QLabel("Asistente apagado")
         v.addWidget(self.lbl_estado_voz)
+        self.lbl_escucho = QLabel("Escuché: —")   # lo que reconocio el microfono, para detectar errores de reconocimiento
+        self.lbl_escucho.setWordWrap(True)
+        v.addWidget(self.lbl_escucho)
+        self.chk_silencio = QCheckBox("Silenciar la voz de Jarvis (solo pantalla)")
+        self.chk_silencio.toggled.connect(self.voz_silenciada.emit)
+        v.addWidget(self.chk_silencio)
+        self.btn_calibrar = QPushButton("Calibrar «jarvis»")
+        self.btn_calibrar.setToolTip("Di «jarvis» 5 veces para que el programa aprenda cómo te lo transcribe el micrófono")
+        self.btn_calibrar.clicked.connect(self.calibracion_solicitada.emit)
+        v.addWidget(self.btn_calibrar)
+        self.lbl_calibracion = QLabel("")
+        self.lbl_calibracion.setWordWrap(True)
+        v.addWidget(self.lbl_calibracion)
 
         fila_manual = QHBoxLayout()
         self.campo_comando = QLineEdit()
@@ -210,6 +209,12 @@ class DashboardView(QWidget):
         panel_derecho.addWidget(grupo_registro, stretch=1)
 
         layout_raiz.addWidget(panel_derecho_widget, stretch=0)
+
+    def set_deteccion_amenaza(self, activo):
+        """Deja la casilla en `activo` sin emitir la senal (el cambio ya lo hizo quien llama)."""
+        bloqueado = self.chk_amenaza.blockSignals(True)
+        self.chk_amenaza.setChecked(bool(activo))
+        self.chk_amenaza.blockSignals(bloqueado)
 
     # ---------------- zonas / camaras ----------------
     def _agregar_tile(self, camara):

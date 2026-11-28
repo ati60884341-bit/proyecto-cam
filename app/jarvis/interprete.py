@@ -16,7 +16,8 @@ from app.services.asistente_reglas import zonas_mencionadas
 @dataclass(frozen=True)
 class Intencion:
     tipo: str                      # "comando" | "datos" | "prohibida"
-    accion: Optional[str] = None   # zoom_in | zoom_out | zoom_reset | mover | ampliar | vista_general | capturar
+    accion: Optional[str] = None   # zoom_in | zoom_out | zoom_reset | mover | ampliar | vista_general | capturar |
+                                   # amenaza_on | amenaza_off
     zona: Optional[str] = None
     direccion: Optional[str] = None
     orden_explicita: bool = False
@@ -27,6 +28,8 @@ _DIRECCIONES = ("izquierda", "derecha", "arriba", "abajo")
 _VERBOS_MOVER = {"mover", "girar", "voltear", "rotar", "apuntar", "inclinar"}
 _VERBOS_REINICIAR = {"regresar", "restablecer", "quitar", "resetear", "volver", "devolver"}
 _VERBOS_VER = {"mostrar", "ver"}
+_VERBOS_ENCENDER = {"activar", "encender", "prender"}
+_VERBOS_APAGAR = {"apagar", "desactivar"}
 _VERBOS_CAPTURA = {"tomar", "sacar", "capturar", "hacer"}
 _TODO = {"todo", "todas", "todos", "general"}
 _DATOS = {"foto", "fotos", "fotografia", "fotografias", "evidencia", "evidencias", "incidencia", "incidencias",
@@ -76,6 +79,12 @@ def interpretar(texto: str, zonas: Sequence[str]) -> Intencion:
 
     def comando(accion, direccion=None, orden_explicita=False):
         return _comando(accion, zona, direccion, orden_explicita, ambigua)
+
+    if palabras & {"amenaza", "amenazas"}:
+        if cabeza in _VERBOS_ENCENDER:
+            return Intencion("comando", accion="amenaza_on")
+        if cabeza in _VERBOS_APAGAR:
+            return Intencion("comando", accion="amenaza_off")
 
     if "vista general" in norma or (cabeza in _VERBOS_VER and palabras & _TODO and not mencionadas):
         return _comando("vista_general", None)

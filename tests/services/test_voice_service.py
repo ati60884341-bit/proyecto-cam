@@ -62,20 +62,20 @@ def test_transcribir_propaga_los_errores_reales_para_que_el_hilo_los_informe():
 def _espiar(hilo):
     eventos = {"hipotesis": [], "comando": [], "no_entendido": 0}
     hilo.hipotesis_reconocidas.connect(eventos["hipotesis"].append)
-    hilo.comando_reconocido.connect(lambda accion, zona, texto: eventos["comando"].append((accion, zona, texto)))
     hilo.no_entendido.connect(lambda: eventos.__setitem__("no_entendido", eventos["no_entendido"] + 1))
     return eventos
 
 
-def test_atender_emite_las_hipotesis_y_el_comando_de_siempre_con_la_primera():
+def test_atender_emite_las_hipotesis_en_orden_y_ya_no_interpreta():
     hilo = vs.AsistenteVozThread()
     eventos = _espiar(hilo)
 
     hilo._atender(b"audio", ReconocedorFalso(DOS_ALTERNATIVAS))
 
     assert eventos["hipotesis"] == [["Hola Charles acerca el patio", "hola jarvis acerca el patio"]]
-    assert eventos["comando"] == [("zoom_in", "patio", "Hola Charles acerca el patio")]   # compatibilidad hasta el plan 1C
     assert eventos["no_entendido"] == 0
+    assert not hasattr(hilo, "comando_reconocido")       # el camino anterior se retiro (plan 1C)
+    assert not hasattr(vs, "hablar")                     # la voz de salida es el GestorDeVoz
 
 
 def test_atender_sin_hipotesis_emite_no_entendido():
