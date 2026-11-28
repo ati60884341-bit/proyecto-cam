@@ -75,5 +75,22 @@
   {"categoria": "fuera", "texto": "gracias", "destino": "no_entiende"},
   {"categoria": "fuera", "texto": "cuentame un chiste jarvis", "destino": "no_entiende"},
   {"categoria": "fuera", "texto": "dime cuanto es quince por cuatro", "destino": "no_entiende"},
-  {"categoria": "fuera", "texto": "ponme algo de musica", "destino": "no_entiende"}
+  {"categoria": "fuera", "texto": "ponme algo de musica", "destino": "no_entiende"},
+  {"categoria": "registros", "texto": "jarvis abre las incidencias del patio sin atender", "destino": "comando", "accion": "abrir_pantalla", "zona": null},
+  {"categoria": "registros", "texto": "ve a evidencias por favor", "destino": "comando", "accion": "abrir_pantalla", "zona": null},
+  {"categoria": "registros", "texto": "muestrame la ultima evidencia del patio", "destino": "comando", "accion": "abrir_pantalla", "zona": null},
+  {"categoria": "registros", "texto": "reconecta la camara del estacionamiento", "destino": "comando", "accion": "reconectar", "zona": "estacionamiento"},
+  {"categoria": "registros", "texto": "jarvis sigo atento", "destino": "comando", "accion": "fatiga_ok", "zona": null},
+  {"categoria": "registros", "texto": "que camaras estan caidas", "destino": "comando", "accion": "estado_camaras", "zona": null},
+  {"categoria": "registros", "texto": "cuanto llevo de turno", "destino": "comando", "accion": "estado_turno", "zona": null},
+  {"categoria": "registros", "texto": "verifica la evidencia 12", "destino": "comando", "accion": "verificar_evidencia", "zona": null},
+  {"categoria": "registros", "texto": "atiende todas las incidencias de sabotaje", "destino": "pendiente"},
+  {"categoria": "registros", "texto": "cierra el turno por favor", "destino": "pendiente"},
+  {"categoria": "registros", "texto": "abre mi turno", "destino": "pendiente"},
+  {"categoria": "registros", "texto": "atiende esa", "destino": "no_entiende"},
+  {"categoria": "registros", "texto": "abre el turno de ayer", "destino": "no_entiende"},
+  {"categoria": "registros", "texto": "atiende la de panico", "destino": "no_entiende"},
+  {"categoria": "registros", "texto": "quien cerro el turno ayer", "destino": "no_entiende"},
+  {"categoria": "registros", "texto": "muestrame las incidencias del patio", "destino": "asistente", "herramienta": "listar_incidencias", "argumentos": {"zona": "Patio"}, "criterio": "mostrar/ver + incidencias sigue siendo una pregunta de datos (Fase 2, D4)"},
+  {"categoria": "registros", "texto": "cuantas incidencias se atendieron hoy", "destino": "asistente", "herramienta": "contar_incidencias_por_tipo", "argumentos": {"minutos_atras": 720}}
 ]

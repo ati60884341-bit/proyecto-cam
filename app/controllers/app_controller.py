@@ -9,13 +9,42 @@ from app.controllers.camara_controller import CamaraController
 from app.controllers.telegram_controller import TelegramController
 
 
-def crear_controlador_de_monitoreo(main_window, usuario, camaras, obtener_turno_actual):
+class NavegadorDeApp:
+    """Abre una pantalla de la ventana principal aplicando los filtros pedidos (lo usa Jarvis: 'abre incidencias del
+    patio sin atender'). Solo Incidencias y Evidencias admiten filtros."""
+
+    NOMBRES = {"incidencias": "Incidencias", "evidencias": "Evidencias", "turnos": "Turnos", "reportes": "Reportes",
+               "camaras": "Camaras", "telegram": "Telegram"}
+    _FILTROS = ("zona", "tipo", "solo_sin_atender", "minutos", "seleccionar")
+
+    def __init__(self, main_window, incidencia_controller, evidencia_controller):
+        self._ventana = main_window
+        self._incidencias = incidencia_controller
+        self._evidencias = evidencia_controller
+
+    def abrir(self, pantalla, filtros):
+        if pantalla not in self.NOMBRES:
+            return "No conozco esa pantalla."
+        filtros = {k: v for k, v in (filtros or {}).items() if k in self._FILTROS}
+        filas = None
+        if pantalla == "incidencias":
+            filas = self._incidencias.aplicar_filtros(**filtros)
+        elif pantalla == "evidencias":
+            filas = self._evidencias.aplicar_filtros(**filtros)
+        self._ventana.mostrar_seccion(pantalla)
+        nombre = self.NOMBRES[pantalla]
+        return f"Abriendo {nombre} ({filas})." if filas is not None else f"Abriendo {nombre}."
+
+
+def crear_controlador_de_monitoreo(main_window, usuario, camaras, obtener_turno_actual, navegador=None, turnos=None):
     """Arma el controlador de monitoreo con la ventana real: la tarjeta de confirmacion de Jarvis vive en la
-    cabecera de la ventana y 'vista general' vuelve al dashboard."""
+    cabecera de la ventana, 'vista general' vuelve al dashboard, el navegador abre pantallas con filtros y los
+    turnos se abren y cierran con el controlador de turnos."""
     return MonitoreoController(
         main_window.dashboard_view, usuario, camaras, obtener_turno_actual,
         tarjeta=main_window.tarjeta_confirmacion,
         ir_a_dashboard=lambda: main_window.mostrar_seccion("dashboard"),
+        navegador=navegador, turnos=turnos,
     )
 
 
@@ -24,9 +53,9 @@ class AppController:
     siguiendo el patron MVC: Modelo (app.models) - Vista (app.views) -
     Controlador (app.controllers)."""
 
-    def __init__(self, usuario):
+    def __init__(self, usuario, camaras=None):
         self.usuario = usuario
-        camaras = camara_model.listar()
+        camaras = camara_model.listar() if camaras is None else camaras
 
         self.main_window = MainWindow(usuario, camaras)
 
@@ -39,9 +68,11 @@ class AppController:
         self.incidencia_controller = IncidenciaController(self.main_window.incidencias_view)
         self.evidencia_controller = EvidenciaController(self.main_window.evidencias_view, usuario)
         self.reporte_controller = ReporteController(self.main_window.reportes_view)
+        self.navegador = NavegadorDeApp(self.main_window, self.incidencia_controller, self.evidencia_controller)
         self.monitoreo_controller = crear_controlador_de_monitoreo(
             self.main_window, usuario, camaras,
             obtener_turno_actual=lambda: self.turno_controller.id_turno_actual,
+            navegador=self.navegador, turnos=self.turno_controller,
         )
         self.camara_controller = CamaraController(
             self.main_window.camaras_view, usuario,

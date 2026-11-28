@@ -221,7 +221,9 @@ class _EntornoDeEvaluacion:
         return "ok", False
 
     def incidencias_atendibles(self, filtros):
-        return []
+        # una incidencia sin atender de ejemplo: para medir que 'atiende...' llega a la confirmacion
+        return [{"IdIncidencia": 1, "Zona": self._zonas[0] if self._zonas else "Ingreso", "Tipo": "Sabotaje",
+                 "FechaHora": "2026-11-27 11:00:00"}]
 
     def atender_incidencias(self, ids):
         return "ok"
@@ -320,6 +322,7 @@ NOTA_NUEVO_NUCLEO = (
 _NOMBRE_CATEGORIA = {
     "datos": "Preguntas de datos", "comando": "Comandos de control",
     "sugerencia": "Sugerencias (capacidad no construida)", "fuera": "Fuera de dominio",
+    "registros": "Registros, estado y pantallas (Fase 2)",
 }
 
 
@@ -349,7 +352,7 @@ def _seccion_conversacional(conv):
         "",
         "| Categoria | Frases | Correctas (estricto) | Sin ejecucion erronea |", "|---|---|---|---|",
     ]
-    for categoria in ("datos", "comando", "sugerencia", "fuera"):
+    for categoria in ("datos", "comando", "sugerencia", "fuera", "registros"):
         c = conv["por_categoria"].get(categoria)
         if c:
             nota = " (0 por diseno: capacidad no construida)" if categoria == "sugerencia" else ""
