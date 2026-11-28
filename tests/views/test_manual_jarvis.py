@@ -121,3 +121,27 @@ def test_existe_la_lista_de_prueba_manual_de_la_fase_2():
         texto = f.read()
     for punto in ("pánico", "Atender", "sigo atento", "Verificar", "Qué anotar"):
         assert punto in texto, punto
+
+
+# ---------------- menores 1C: el manual dice lo que el codigo hace ----------------
+
+def test_el_manual_no_trae_erratas_ni_promete_de_mas_en_la_calibracion():
+    assert "olívidalo" not in MANUAL_COMANDOS_HTML and "olvídalo" in MANUAL_COMANDOS_HTML
+    assert "Durante la calibración ninguna frase se ejecuta" not in MANUAL_COMANDOS_HTML
+    assert "ninguna frase hablada" in MANUAL_COMANDOS_HTML and "escritas" in MANUAL_COMANDOS_HTML
+
+
+def test_el_manual_explica_donde_vale_la_palabra_de_activacion_y_las_ordenes_de_una_en_una():
+    assert "en medio de la frase" not in MANUAL_COMANDOS_HTML
+    assert "al principio" in MANUAL_COMANDOS_HTML and "al final" in MANUAL_COMANDOS_HTML
+    assert "Dime una orden a la vez" in MANUAL_COMANDOS_HTML
+    assert "¿sí?" in MANUAL_COMANDOS_HTML
+
+
+def test_la_lista_de_prueba_de_1c_no_promete_de_mas_en_la_calibracion():
+    ruta = os.path.join(os.path.dirname(README), "docs", "resultados", "prueba_manual_jarvis_1c.md")
+    with open(ruta, encoding="utf-8") as f:
+        texto = f.read()
+
+    assert "nada se ejecuta aunque digas una orden" not in texto
+    assert "ninguna orden hablada se ejecuta" in texto

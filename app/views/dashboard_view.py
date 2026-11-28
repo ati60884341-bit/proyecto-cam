@@ -10,13 +10,15 @@ from app.views.UI.zona_frame import ZonaFrame
 
 MANUAL_COMANDOS_HTML = """
 <h2>Jarvis: háblale al programa como a una persona</h2>
-<p>Por <b>voz</b> se activa diciendo <b>"jarvis"</b> al principio o en medio de la frase:
-<i>"jarvis, ¿puedes acercar el patio?"</i>. Un tercero que hable cerca del micrófono sin decir
+<p>Por <b>voz</b> se activa diciendo <b>"jarvis"</b> al principio de la frase (tras un saludo, ej. "hola jarvis")
+o al final: <i>"jarvis, ¿puedes acercar el patio?"</i>, <i>"acerca el patio, jarvis"</i>. Nombrarlo en medio de una
+frase ("dile a jarvis que...") no lo activa. Un tercero que hable cerca del micrófono sin decir
 "jarvis" no ejecuta nada. En el campo de texto <b>no hace falta</b> decirlo: escribe la frase tal cual.
 Se entienden cortesías ("por favor", "me puedes"), conjugaciones ("acerca", "acércalo") y preguntas libres.</p>
 <p>Si el micrófono entiende tu "jarvis" mal (en inglés casi siempre lo transcribe <b>"Charles"</b>, y eso
 también activa), pulsa <b>Calibrar «jarvis»</b>, di "jarvis" 5 veces, una por intento, y el programa guarda
-cómo te lo transcribe. Durante la calibración ninguna frase se ejecuta. Se guarda en <i>jarvis_config.json</i>
+cómo te lo transcribe. Durante la calibración ninguna frase hablada se ejecuta (las órdenes escritas en el campo
+de texto sí). Se guarda en <i>jarvis_config.json</i>
 de este equipo. <b>La palabra de activación no es un control de acceso</b>: quien diga "Charles, toma una foto"
 ejecuta.</p>
 <p><b>Lo que entendió:</b> bajo la casilla del micrófono aparece <b>Escuché: «...»</b> con lo que
@@ -53,11 +55,16 @@ está en pantalla". El botón "Generar resumen del turno" narra las incidencias 
 <li><i>"jarvis, apaga la detección de amenazas"</i> — <b>pide confirmación</b> (ver abajo).</li>
 </ul>
 
+<h3>Una orden a la vez</h3>
+<p>Di <b>una sola orden por frase</b>: <i>"apaga la detección de amenazas y toma una foto"</i> no ejecuta ninguna y
+responde <b>"Dime una orden a la vez"</b>. Una pregunta como <i>"¿sí?"</i> no confirma ni cancela: responde con un
+"sí" o un "no" claros.</p>
+
 <h3>Confirmar o cancelar</h3>
 <p>Lo que desactiva una protección aparece en una <b>tarjeta amarilla arriba de la ventana</b> (visible desde
 cualquier pantalla) con cuenta regresiva de <b>15 segundos</b>. Se acepta diciendo <b>"jarvis, sí"</b> ("dale",
 "confirmo", "hazlo"), escribiendo "sí" en el campo de texto o con el botón <b>Aceptar</b>; se cancela con
-<b>"jarvis, no"</b> ("cancela", "olívidalo"), "no" escrito o el botón <b>Cancelar</b>. Si pasan los
+<b>"jarvis, no"</b> ("cancela", "olvídalo"), "no" escrito o el botón <b>Cancelar</b>. Si pasan los
 15 segundos <b>no se ejecuta nada</b>. Un "sí" suelto, sin nada pendiente, se ignora.</p>
 
 <h3>Lo que NO se puede por voz (se hace a mano)</h3>

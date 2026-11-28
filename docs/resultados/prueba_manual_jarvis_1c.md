@@ -38,7 +38,7 @@ el origen de las órdenes). Ollama debe estar corriendo (`ollama serve`) con el 
 ## 4. Calibración
 
 - [ ] Sin micrófono activo, pulsa "Calibrar «jarvis»" → pide activar el micrófono.
-- [ ] Con micrófono: pulsa el botón y di "jarvis" 5 veces (una por intento) → muestra el resumen ("Reconocí «jarvis» en N de 5…" y los alias nuevos si los hay). Durante la calibración, nada se ejecuta aunque digas una orden.
+- [ ] Con micrófono: pulsa el botón y di "jarvis" 5 veces (una por intento) → muestra el resumen ("Reconocí «jarvis» en N de 5…" y los alias nuevos si los hay). Durante la calibración ninguna orden hablada se ejecuta (las escritas sí).
 - [ ] Revisa `jarvis_config.json` en la carpeta del proyecto: solo alias plausibles (ninguna palabra común como "toma" o "sí").
 
 ## 5. Auditoría y datos
