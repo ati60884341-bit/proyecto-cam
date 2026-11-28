@@ -4,7 +4,7 @@ La CABEZA de la frase (su primer verbo, ya en infinitivo gracias al normalizador
 el resto llena las ranuras (zona, direccion). Todo lo que no sea un comando reconocido es 'datos': el
 asistente de datos ya responde 'no entendi' cuando no sabe. Ante duda sobre una accion que escribe
 (dos zonas, sin zona) NUNCA se adivina: se marca la ranura como faltante."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional, Sequence
 
 from app.jarvis.acciones import es_prohibida
@@ -22,6 +22,7 @@ class Intencion:
     direccion: Optional[str] = None
     orden_explicita: bool = False
     faltantes: tuple = ()
+    ranuras: dict = field(default_factory=dict)   # ranuras extra (pantalla, filtros, numero...)
 
 
 _DIRECCIONES = ("izquierda", "derecha", "arriba", "abajo")
@@ -62,7 +63,7 @@ def _objeto_pegado_al_verbo(tokens):
     return len(tokens) > i and tokens[i] in _OBJETOS_CAPTURA
 
 
-def interpretar(texto: str, zonas: Sequence[str]) -> Intencion:
+def interpretar(texto: str, zonas: Sequence[str], ahora=None) -> Intencion:
     # el nucleo ya quita la palabra de activacion; aqui tambien (es idempotente) para que la
     # frase se pueda interpretar sola
     norma = normalizar(quitar_palabra(texto))

@@ -115,3 +115,4 @@ def test_los_verbos_nuevos_no_abren_el_panico_ni_el_gesto(texto):
     from app.jarvis.normalizador import normalizar
 
     assert es_prohibida(normalizar(texto))
+

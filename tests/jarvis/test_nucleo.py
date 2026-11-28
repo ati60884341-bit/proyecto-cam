@@ -561,3 +561,113 @@ def test_las_respuestas_cortas_siguen_funcionando(jarvis, entorno):
     texto(jarvis, "apaga la detección de amenazas")
 
     assert voz(jarvis, "jarvis y", "jarvis sí").tipo == "confirmada"
+
+
+# ---------------- Fase 2: ranuras extra, resolver antes de proponer y salida sensible ----------------
+
+from app.jarvis.acciones import REGISTRO, Accion, Riesgo
+from app.jarvis.interprete import Intencion
+from app.services.asistente_sensibilidad import MENSAJE_SENSIBLE_VOZ
+
+
+def _con_accion_de_prueba(monkeypatch, nombre, riesgo, ejecutar, preparar=None, ranuras_intencion=None, faltantes=()):
+    monkeypatch.setitem(REGISTRO, nombre, Accion(
+        nombre=nombre, riesgo=riesgo, ranuras_obligatorias=(), ejecutar=ejecutar,
+        describir=lambda r: r.get("descripcion", "Accion de prueba"), preparar=preparar))
+    monkeypatch.setattr("app.jarvis.nucleo.interpretar", lambda texto, zonas, ahora=None: Intencion(
+        "comando", accion=nombre, ranuras=ranuras_intencion or {}, faltantes=faltantes))
+
+
+def test_preparar_resuelve_el_conjunto_antes_de_proponer_y_se_ejecuta_solo_al_confirmar(jarvis, entorno, monkeypatch):
+    ejecutadas = []
+    _con_accion_de_prueba(
+        monkeypatch, "prueba_alta", Riesgo.ESCRIBIR_ALTO, lambda e, r: ejecutadas.append(r) or "Hecho",
+        preparar=lambda e, r: {"ids": [1, 2], "descripcion": "Atender 2 incidencias de prueba"})
+
+    r = texto(jarvis, "haz la prueba")
+
+    assert r.tipo == "pendiente" and "Atender 2 incidencias de prueba" in r.texto_pantalla
+    assert ejecutadas == [] and entorno.llamadas == []
+    assert texto(jarvis, "sí").tipo == "confirmada"
+    assert ejecutadas == [{"ids": [1, 2], "descripcion": "Atender 2 incidencias de prueba"}]
+
+
+def test_si_preparar_devuelve_texto_es_sin_efecto_y_no_hay_pendiente(jarvis, monkeypatch):
+    _con_accion_de_prueba(monkeypatch, "prueba_alta", Riesgo.ESCRIBIR_ALTO, lambda e, r: "Hecho",
+                          preparar=lambda e, r: "No hay nada que atender")
+
+    r = texto(jarvis, "haz la prueba")
+
+    assert (r.tipo, r.texto_pantalla, r.texto_hablado) == ("sin_efecto", "No hay nada que atender",
+                                                           "No hay nada que atender")
+    assert jarvis.pendiente() is None
+
+
+def test_si_preparar_lanza_es_error_y_no_hay_pendiente_Review_Focus_3(jarvis, monkeypatch):
+    def falla(e, r):
+        raise RuntimeError("bd caida")
+
+    _con_accion_de_prueba(monkeypatch, "prueba_alta", Riesgo.ESCRIBIR_ALTO, lambda e, r: "Hecho", preparar=falla)
+
+    r = texto(jarvis, "haz la prueba")
+
+    assert r.tipo == "error" and jarvis.pendiente() is None
+
+
+def test_las_ranuras_de_la_intencion_llegan_al_ejecutor(jarvis, monkeypatch):
+    recibidas = []
+    _con_accion_de_prueba(monkeypatch, "prueba_leer", Riesgo.LEER, lambda e, r: recibidas.append(r) or "ok",
+                          ranuras_intencion={"pantalla": "incidencias", "filtros": {"zona": "Patio"}})
+
+    r = texto(jarvis, "haz la prueba")
+
+    assert r.tipo == "ejecutado" and recibidas == [{"pantalla": "incidencias", "filtros": {"zona": "Patio"}}]
+
+
+def test_un_ejecutor_sensible_marca_el_resultado_y_la_voz_dice_el_mensaje_neutro(jarvis, monkeypatch):
+    _con_accion_de_prueba(monkeypatch, "prueba_leer", Riesgo.LEER, lambda e, r: ("La evidencia 5 está íntegra", True))
+
+    r = texto(jarvis, "haz la prueba")
+
+    assert r.sensible is True and r.texto_pantalla == "La evidencia 5 está íntegra"
+    assert r.texto_hablado == MENSAJE_SENSIBLE_VOZ
+
+
+def test_un_ejecutor_normal_no_es_sensible(jarvis, monkeypatch):
+    _con_accion_de_prueba(monkeypatch, "prueba_leer", Riesgo.LEER, lambda e, r: "ok")
+
+    r = texto(jarvis, "haz la prueba")
+
+    assert r.sensible is False and r.texto_hablado == "ok"
+
+
+def test_al_confirmar_tambien_se_respeta_lo_sensible(jarvis, monkeypatch):
+    _con_accion_de_prueba(monkeypatch, "prueba_alta", Riesgo.ESCRIBIR_ALTO, lambda e, r: ("Detalle", True))
+    texto(jarvis, "haz la prueba")
+
+    r = texto(jarvis, "sí")
+
+    assert r.tipo == "confirmada" and r.sensible is True and r.texto_hablado == MENSAJE_SENSIBLE_VOZ
+
+
+@pytest.mark.parametrize("faltante, esperado", [
+    ("numero", "Indica el número de la evidencia."), ("pantalla", "Indica qué pantalla abrir."),
+    ("referencia", "Indica cuáles: «todas», una zona o un tipo, o «la última del patio»."),
+])
+def test_faltantes_nuevos(jarvis, monkeypatch, faltante, esperado):
+    _con_accion_de_prueba(monkeypatch, "prueba_leer", Riesgo.LEER, lambda e, r: "ok", faltantes=(faltante,))
+
+    r = texto(jarvis, "haz la prueba")
+
+    assert r.tipo == "faltante" and r.texto_pantalla == esperado
+
+
+def test_jarvis_pasa_su_reloj_al_interprete(entorno, reloj, monkeypatch):
+    recibidos = []
+    monkeypatch.setattr("app.jarvis.nucleo.interpretar",
+                        lambda texto, zonas, ahora=None: recibidos.append(ahora) or Intencion("datos"))
+    j = Jarvis(entorno, lambda: ZONAS, ahora=reloj)
+
+    texto(j, "algo")
+
+    assert recibidos == [reloj.t]

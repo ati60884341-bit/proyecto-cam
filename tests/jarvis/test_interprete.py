@@ -127,3 +127,13 @@ def test_lo_que_no_es_una_orden_de_amenazas_no_es_amenaza_on_ni_off(texto):
 @pytest.mark.parametrize("texto", ["apaga el gesto", "desactiva la deteccion de gestos", "enciende el panico"])
 def test_el_gesto_y_el_panico_siguen_prohibidos(texto):
     assert _t(texto)[0] == "prohibida"
+
+
+# ---------------- Fase 2 ----------------
+
+def test_interpretar_acepta_el_reloj_y_las_ranuras_extra_por_defecto_estan_vacias():
+    from datetime import datetime
+
+    i = interpretar("acerca el patio", ZONAS, ahora=datetime(2026, 11, 28, 12, 0))
+
+    assert i.ranuras == {} and interpretar("acerca el patio", ZONAS).ranuras == {}

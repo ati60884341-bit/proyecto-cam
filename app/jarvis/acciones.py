@@ -6,7 +6,7 @@ gesto -que es el mecanismo del panico silencioso-, crear usuarios) NO existen en
 `es_prohibida` las reconoce para responder 'eso se hace a mano', sin ejecutarlas ni nombrarlas."""
 from dataclasses import dataclass
 from enum import Enum
-from typing import Callable, Protocol
+from typing import Callable, Optional, Protocol, Union
 
 
 class Riesgo(Enum):
@@ -36,8 +36,11 @@ class Accion:
     nombre: str
     riesgo: Riesgo
     ranuras_obligatorias: tuple
-    ejecutar: Callable[[Entorno, dict], str]
+    ejecutar: Callable[[Entorno, dict], Union[str, tuple]]   # str, o (str, sensible) si la respuesta es sensible
     describir: Callable[[dict], str]
+    # solo ESCRIBIR_ALTO/EXTERNO: resuelve el conjunto ANTES de proponer. Devuelve las ranuras completas a
+    # confirmar (con ids, descripcion...) o un str = no hay nada que proponer
+    preparar: Optional[Callable[[Entorno, dict], Union[dict, str]]] = None
 
 
 def _zoom(accion, verbo):
