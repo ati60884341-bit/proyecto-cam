@@ -199,6 +199,19 @@ _GRACIAS = {"gracias", "muchas gracias", "mil gracias", "gracias por todo"}
 _DESPEDIDAS = {"adios", "chao", "chau", "hasta luego", "hasta pronto", "nos vemos"}
 
 
+_RELLENO_DE_SUGERIR = r"(?: (?:revisar|ahora|primero|mirar|hacer|hoy|ver))*"
+_SUGERIR = tuple(re.compile(patron) for patron in (
+    r"que (?:me )?(?:recomiendas|sugieres|recomienda|sugiere)" + _RELLENO_DE_SUGERIR,
+    r"que (?:camara |zona |incidencia )?(?:debo|deberia|tengo que|tendria que) (?:revisar|mirar|atender|ver|hacer)"
+    r"(?: primero| ahora)*",
+    r"que (?:reviso|miro|atiendo|hago|veo)(?: primero| ahora)*",
+    r"hay algo(?: raro| pendiente| importante| urgente| sospechoso)?"
+    r"(?: que (?:deba|debo|deberia|tenga que) (?:atender|revisar|mirar|ver))?",
+    r"mostrar lo mas (?:importante|urgente)",
+    r"sugiere(?:me)? que (?:hacer|accion tomar|accion hacer)(?: con (?:el|la) ultim[oa] \w+)?",
+))   # peticiones ABIERTAS, frase entera: 'que hago con la evidencia 5' o 'ayudame a vigilar el patio' no lo son
+
+
 def _respuesta_de_saludo(texto):
     """'hola', 'buenos dias', 'gracias', 'chao': la respuesta fija, o None. Solo la frase ENTERA (nada mas)."""
     plano = " ".join(re.sub(r"[¿?¡!,.;:()\"'«»]", " ", sin_tildes(texto.lower())).split())
@@ -243,6 +256,8 @@ def interpretar(texto: str, zonas: Sequence[str], ahora=None) -> Intencion:
     if es_prohibida(norma):
         return Intencion("prohibida")
 
+    if any(patron.fullmatch(norma) for patron in _SUGERIR):
+        return Intencion("comando", accion="sugerir")
     if norma in _AYUDA:
         return Intencion("comando", accion="ayuda")
     if norma in _SILENCIO_ON:

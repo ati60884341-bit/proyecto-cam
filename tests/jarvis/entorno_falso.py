@@ -8,6 +8,8 @@ class EntornoFalso:
         self.atendibles = []                                  # filas que devuelve incidencias_atendibles
         self.lecturas = []                                    # lecturas del entorno (no son acciones)
         self.respuesta_verificar = ("La evidencia está íntegra", False)
+        self.pendientes = []                                  # filas que devuelve incidencias_pendientes
+        self.camaras = {}                                     # lo que devuelve estado_de_camaras
         self.hay_turno = None                                 # None = no se sabe; True/False = lo que dice turno_abierto
 
     def _registrar(self, nombre, *args):
@@ -88,6 +90,14 @@ class EntornoFalso:
 
     def zonas_con_camara(self):
         return list(self.zonas)
+
+    def incidencias_pendientes(self):
+        self.lecturas.append(("incidencias_pendientes",))
+        return list(self.pendientes)
+
+    def estado_de_camaras(self):
+        self.lecturas.append(("estado_de_camaras",))
+        return dict(self.camaras)
 
     def silenciar(self, silenciado):
         self._registrar("silenciar", silenciado)

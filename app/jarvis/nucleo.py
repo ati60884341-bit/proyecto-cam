@@ -18,6 +18,7 @@ from app.jarvis import dialogo
 from app.jarvis.aclaracion import GestorDeAclaracion, completar
 from app.jarvis.contexto import Contexto
 from app.jarvis.interprete import Intencion, interpretar
+from app.jarvis.sugerencias import sugerir
 from app.jarvis.normalizador import normalizar
 from app.services.asistente_herramientas import sin_tildes
 from app.services.asistente_reglas import zonas_mencionadas
@@ -150,19 +151,22 @@ class Jarvis:
             resultado = _resultado_fijo("error", MENSAJE_ERROR)
         return replace(resultado, texto=self._texto_usado)
 
-    def proponer(self, acciones, origen: str, descripcion: str) -> Resultado:
-        """Deja una confirmacion pendiente (la usan las sugerencias y las acciones de alto impacto)."""
+    def proponer(self, acciones, origen: str, descripcion: str, sensible: bool = False) -> Resultado:
+        """Deja una confirmacion pendiente (la usan las sugerencias y las acciones de alto impacto). Con `sensible` la
+        pantalla dice todo y la VOZ solo el mensaje neutro (spec 6.2c: sugerencia de la regla 1)."""
         try:
             if not acciones or any(nombre not in REGISTRO for nombre, _ in acciones):
                 return _resultado_fijo("error", MENSAJE_ERROR)   # nunca una pendiente que no se puede ejecutar
-            pendiente = self._gestor.proponer(acciones, origen, descripcion)
-            hablado = f"{descripcion}. ¿Lo hago?"
-            pantalla = f"{hablado} Di «jarvis, sí» o usa el botón (15 s)."
+            pendiente = self._gestor.proponer(acciones, origen, descripcion, sensible)
+            pregunta = f"{descripcion}. ¿Lo hago?"
+            pantalla = f"{pregunta} Di «jarvis, sí» o usa el botón (15 s)."
+            hablado = f"{MENSAJE_SENSIBLE_VOZ} ¿Lo hago?" if sensible else pregunta
             if self._gestor.reemplazada is not None:
                 hablado = f"Reemplazo la confirmación anterior. {hablado}"
                 pantalla = f"Reemplazo la confirmación anterior. {pantalla}"
             # la VOZ no dice la frase que confirma: un eco residual del altavoz no debe poder confirmar solo
-            return Resultado("pendiente", texto_pantalla=pantalla, texto_hablado=hablado, pendiente=pendiente)
+            return Resultado("pendiente", texto_pantalla=pantalla, texto_hablado=hablado, pendiente=pendiente,
+                             sensible=sensible)
         except Exception:
             traceback.print_exc()
             return _resultado_fijo("error", MENSAJE_ERROR)
@@ -325,7 +329,15 @@ class Jarvis:
             return self._aceptar("voz")
         return None
 
+    def _sugerir(self):
+        """'¿que me recomiendas?': las REGLAS leen el estado y proponen una o dos acciones; nada se ejecuta sin 'si'."""
+        s = sugerir(self._entorno.incidencias_pendientes(), self._entorno.estado_de_camaras(),
+                    self._entorno.zonas_con_camara())
+        return self.proponer(s.acciones, "sugerencia", s.descripcion, sensible=s.sensible)
+
     def _comando(self, intencion, principal=True):
+        if intencion.accion == "sugerir":
+            return self._sugerir()
         if intencion.faltantes:
             faltante = intencion.faltantes[0]
             if faltante == "referencia" and "referencia" in intencion.ranuras:
@@ -490,7 +502,7 @@ class Jarvis:
             return Resultado("ignorado")
         if any(nombre not in REGISTRO for nombre, _ in pendiente.acciones):
             return _resultado_fijo("error", MENSAJE_ERROR)        # la accion ya no existe: no se ejecuta nada
-        textos, sensible = [], False
+        textos, sensible = [], pendiente.sensible
         for nombre, ranuras in pendiente.acciones:
             try:
                 texto_accion, es_sensible_accion = _texto_y_sensible(REGISTRO[nombre].ejecutar(self._entorno, ranuras))

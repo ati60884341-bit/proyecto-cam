@@ -43,6 +43,7 @@ class Pendiente:
     descripcion: str
     creada: datetime
     vence: datetime
+    sensible: bool = False    # la VOZ no dice su contenido (sugerencia de la regla 1)
 
 
 class GestorDeConfirmacion:
@@ -54,14 +55,14 @@ class GestorDeConfirmacion:
         self._vencida: Optional[Pendiente] = None
         self.reemplazada: Optional[Pendiente] = None
 
-    def proponer(self, acciones, origen: str, descripcion: str) -> Pendiente:
+    def proponer(self, acciones, origen: str, descripcion: str, sensible: bool = False) -> Pendiente:
         self.pendiente()  # si la anterior ya vencio, queda como vencida y no cuenta como reemplazada
         self.reemplazada = self._pendiente
         creada = self._ahora()
         # lo que se confirma es lo que se mostro: una copia congelada, ajena a quien la propuso
         self._pendiente = Pendiente(tuple((nombre, _congelar(ranuras)) for nombre, ranuras in acciones), origen,
                                     descripcion, creada,
-                                    creada + timedelta(seconds=self.SEGUNDOS))
+                                    creada + timedelta(seconds=self.SEGUNDOS), sensible)
         return self._pendiente
 
     def pendiente(self) -> Optional[Pendiente]:

@@ -43,6 +43,8 @@ class Entorno(Protocol):
     def incidencias_atendibles(self, filtros: dict) -> list: ...   # lo mas reciente primero; NUNCA Panico/Amenaza
     def atender_incidencias(self, ids: list) -> str: ...
     def zonas_con_camara(self) -> list: ...
+    def incidencias_pendientes(self) -> list: ...   # sin atender del turno abierto (o ultimas 8 h); lectura, todos los tipos
+    def estado_de_camaras(self) -> dict: ...        # {zona: conectada|sin_senal|sabotaje} de las zonas con camara
     def silenciar(self, silenciado: bool) -> str: ...   # calla (o devuelve) la VOZ; la pantalla sigue igual
 
 

@@ -234,6 +234,14 @@ class _EntornoDeEvaluacion:
     def zonas_con_camara(self):
         return self._zonas
 
+    def incidencias_pendientes(self):
+        # un sabotaje sin atender de ejemplo: asi la sugerencia llega a la confirmacion
+        return [{"IdIncidencia": 1, "Zona": self._zonas[0] if self._zonas else "Ingreso", "Tipo": "Sabotaje",
+                 "FechaHora": "2026-11-27 11:00:00"}]
+
+    def estado_de_camaras(self):
+        return {}
+
     def silenciar(self, silenciado):
         return "ok"
 
