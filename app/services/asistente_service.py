@@ -268,7 +268,7 @@ class AsistenteThread(QThread):
     escapar una excepcion: en un hilo, un fallo no atrapado cae al
     excepthook de PyQt y puede abortar el proceso entero sin traceback."""
 
-    respuesta_lista = pyqtSignal(str)
+    respuesta_lista = pyqtSignal(str, bool)   # texto, sensible (la voz no debe leer lo sensible)
     no_disponible = pyqtSignal(str)
 
     def __init__(self, tarea, parent=None):
@@ -277,7 +277,11 @@ class AsistenteThread(QThread):
 
     def run(self):
         try:
-            self.respuesta_lista.emit(self._tarea())
+            resultado = self._tarea()
+            if isinstance(resultado, RespuestaAsistente):
+                self.respuesta_lista.emit(resultado.texto, resultado.sensible)
+            else:
+                self.respuesta_lista.emit(str(resultado), False)
         except AsistenteNoDisponible as exc:
             self.no_disponible.emit(str(exc))
         except Exception as exc:

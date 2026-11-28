@@ -89,12 +89,12 @@ class DetectorAmenazaFalso:
 
 
 class AsistenteFalso(QObject):
-    """Reemplaza AsistenteThread: mismas senales reales (respuesta_lista y
-    no_disponible con UN str) y las de QThread que el controlador conecta
+    """Reemplaza AsistenteThread: mismas senales reales (respuesta_lista con
+    (str, bool) y no_disponible con UN str) y las de QThread que el controlador conecta
     (started/finished sin argumentos). No ejecuta la tarea: el test la
     llama a mano para controlar cuando y con que resultado."""
 
-    respuesta_lista = pyqtSignal(str)
+    respuesta_lista = pyqtSignal(str, bool)
     no_disponible = pyqtSignal(str)
     started = pyqtSignal()
     finished = pyqtSignal()

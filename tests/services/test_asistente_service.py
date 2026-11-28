@@ -271,14 +271,19 @@ def test_el_resumen_limita_las_filas_enviadas_y_declara_el_total_del_conteo(monk
 def _correr(tarea):
     hilo = svc.AsistenteThread(tarea)
     respuestas, caidas = [], []
-    hilo.respuesta_lista.connect(respuestas.append)
+    hilo.respuesta_lista.connect(lambda texto, sensible: respuestas.append((texto, sensible)))
     hilo.no_disponible.connect(caidas.append)
     hilo.run()
     return respuestas, caidas
 
 
-def test_asistente_thread_emite_respuesta_lista():
-    assert _correr(lambda: "listo") == (["listo"], [])
+def test_asistente_thread_emite_respuesta_lista_como_no_sensible():
+    assert _correr(lambda: "listo") == ([("listo", False)], [])
+
+
+def test_asistente_thread_pasa_la_bandera_de_una_RespuestaAsistente():
+    assert _correr(lambda: svc.RespuestaAsistente("x", True)) == ([("x", True)], [])
+    assert _correr(lambda: svc.RespuestaAsistente("y", False)) == ([("y", False)], [])
 
 
 def test_asistente_thread_emite_no_disponible_ante_AsistenteNoDisponible():
