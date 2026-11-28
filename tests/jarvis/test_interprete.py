@@ -218,3 +218,73 @@ def test_estado_del_turno(texto):
 def test_las_preguntas_de_turnos_y_camaras_de_siempre_siguen_siendo_datos():
     for texto in ("¿cuántos turnos hay?", "¿quién cerró el turno ayer?", "¿qué pasó en las cámaras del patio?"):
         assert _r(texto)[1] not in ("estado_turno", "estado_camaras"), texto
+
+
+# ---------------- Fase 2: turnos, verificar evidencia y atender ----------------
+
+def _atender(**filtros):
+    return ("comando", "atender_incidencias", None, (), {"filtros": filtros})
+
+
+@pytest.mark.parametrize("texto, accion", [
+    ("abre el turno", "turno_abrir"), ("inicia mi turno", "turno_abrir"), ("por favor abre mi turno", "turno_abrir"),
+    ("cierra el turno", "turno_cerrar"), ("termina mi turno", "turno_cerrar"),
+])
+def test_abrir_y_cerrar_turno(texto, accion):
+    assert _r(texto) == ("comando", accion, None, (), {})
+
+
+@pytest.mark.parametrize("texto", ["abre el turno de ayer", "¿cuántos turnos hay?", "¿quién cerró el turno ayer?",
+                                   "cierra el turno del patio", "abre la pantalla de turnos"])
+def test_lo_que_no_es_abrir_o_cerrar_mi_turno_no_lo_es(texto):
+    assert _r(texto)[1] not in ("turno_abrir", "turno_cerrar")
+
+
+@pytest.mark.parametrize("texto, numero", [
+    ("¿la evidencia 5 fue alterada?", 5), ("verifica la evidencia 5", 5), ("¿está íntegra la evidencia 12?", 12),
+    ("comprueba la evidencia número 7", 7),
+])
+def test_verificar_una_evidencia(texto, numero):
+    assert _r(texto) == ("comando", "verificar_evidencia", None, (), {"numero": numero})
+
+
+@pytest.mark.parametrize("texto", ["verifica la evidencia", "¿la evidencia fue alterada?",
+                                   "verifica la evidencia 5 y la 6"])
+def test_verificar_sin_un_numero_claro_pide_el_numero(texto):
+    assert _r(texto)[1:4] == ("verificar_evidencia", None, ("numero",))
+
+
+@pytest.mark.parametrize("texto", ["¿cuántas evidencias hay?", "verifica las evidencias", "muéstrame la evidencia 5"])
+def test_otras_frases_de_evidencias_no_son_verificar(texto):
+    assert _r(texto)[1] != "verificar_evidencia"
+
+
+@pytest.mark.parametrize("texto, esperado", [
+    ("atiende todas", _atender(alcance="todas")),
+    ("atiende las incidencias del patio", _atender(zona="Patio", alcance="todas")),
+    ("atiende las de sabotaje", _atender(tipo="Sabotaje", alcance="todas")),
+    ("marca como atendidas las del ingreso", _atender(zona="Ingreso", alcance="todas")),
+    ("atiende la última del patio", _atender(zona="Patio", alcance="ultima")),
+    ("atiende las incidencias de sabotaje de la última hora", _atender(tipo="Sabotaje", minutos=60, alcance="todas")),
+    ("atiende la incidencia del patio", _atender(zona="Patio", alcance="una")),
+])
+def test_atender_incidencias_por_filtro(texto, esperado):
+    assert _r(texto) == esperado
+
+
+@pytest.mark.parametrize("texto", ["atiende la incidencia", "marca esa como atendida", "atiende las incidencias",
+                                   "atiende esa", "atiende las de la cocina", "atiende las del patio y del ingreso"])
+def test_atender_sin_decir_cuales_pide_aclarar_y_no_adivina(texto):
+    assert _r(texto)[1:4] == ("atender_incidencias", None, ("referencia",))
+
+
+@pytest.mark.parametrize("texto", ["atiende la de pánico", "atiende todas las amenazas", "marca el pánico como atendido",
+                                   "cierra la amenaza", "resuelve los pánicos", "atiende todas excepto las de pánico",
+                                   "atiende las incidencias de pánico del ingreso"])
+def test_atender_panico_o_amenaza_es_prohibido(texto):
+    assert _r(texto)[0] == "prohibida"
+
+
+@pytest.mark.parametrize("texto", ["atiende al cliente", "atiende el teléfono", "¿cuántas incidencias se atendieron hoy?"])
+def test_otras_frases_con_atender_no_son_atender_incidencias(texto):
+    assert _r(texto)[1] != "atender_incidencias"

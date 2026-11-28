@@ -11,6 +11,8 @@ def test_cada_accion_declara_su_nivel_de_riesgo():
         "amenaza_on": Riesgo.CAMARA, "amenaza_off": Riesgo.ESCRIBIR_ALTO,
         "reconectar": Riesgo.CAMARA, "fatiga_ok": Riesgo.CAMARA, "estado_camaras": Riesgo.LEER,
         "estado_turno": Riesgo.LEER, "abrir_pantalla": Riesgo.MOSTRAR,
+        "turno_abrir": Riesgo.ESCRIBIR_ALTO, "turno_cerrar": Riesgo.ESCRIBIR_ALTO,
+        "verificar_evidencia": Riesgo.LEER, "atender_incidencias": Riesgo.ESCRIBIR_ALTO,
     }
 
 
@@ -149,3 +151,98 @@ def test_las_acciones_de_la_fase_2_delegan_en_el_entorno(nombre, ranuras, espera
 
 def test_describir_las_acciones_de_la_fase_2():
     assert all(a.describir({"zona": "Patio", "pantalla": "incidencias"}) for a in REGISTRO.values())
+
+
+# ---------------- Fase 2: turnos, verificar y atender ----------------
+
+from app.jarvis.acciones import MENSAJE_NADA_QUE_ATENDER
+
+
+def _fila(i, zona="Patio", tipo="Sabotaje"):
+    return {"IdIncidencia": i, "Zona": zona, "Tipo": tipo, "FechaHora": "2026-11-28 10:00:00"}
+
+
+def test_riesgos_de_turnos_verificar_y_atender():
+    assert REGISTRO["turno_abrir"].riesgo is REGISTRO["turno_cerrar"].riesgo is Riesgo.ESCRIBIR_ALTO
+    assert REGISTRO["atender_incidencias"].riesgo is Riesgo.ESCRIBIR_ALTO
+    assert REGISTRO["atender_incidencias"].preparar is not None
+    assert REGISTRO["verificar_evidencia"].riesgo is Riesgo.LEER
+    assert REGISTRO["verificar_evidencia"].ranuras_obligatorias == ("numero",)
+    assert REGISTRO["turno_abrir"].describir({}) == "Abrir turno"
+    assert REGISTRO["turno_cerrar"].describir({}) == "Cerrar turno"
+
+
+def test_las_acciones_de_turno_y_verificar_delegan():
+    entorno = EntornoFalso()
+
+    REGISTRO["turno_abrir"].ejecutar(entorno, {})
+    REGISTRO["turno_cerrar"].ejecutar(entorno, {})
+    texto = REGISTRO["verificar_evidencia"].ejecutar(entorno, {"numero": 5})
+
+    assert entorno.llamadas == [("abrir_turno",), ("cerrar_turno",), ("verificar_evidencia", 5)]
+    assert isinstance(texto, tuple) and texto[1] is False
+
+
+def test_preparar_atender_describe_cuantas_y_de_que_tipos():
+    entorno = EntornoFalso()
+    entorno.atendibles = [_fila(9), _fila(8, tipo="Fatiga"), _fila(7)]
+
+    preparadas = REGISTRO["atender_incidencias"].preparar(entorno, {"filtros": {"zona": "Patio", "alcance": "todas"}})
+
+    assert preparadas["ids"] == [9, 8, 7]
+    assert preparadas["descripcion"] == "Atender 3 incidencias sin atender de Patio (Sabotaje: 2, Fatiga: 1)"
+    assert REGISTRO["atender_incidencias"].describir(preparadas) == preparadas["descripcion"]
+
+
+def test_preparar_atender_una_sola_en_singular():
+    entorno = EntornoFalso()
+    entorno.atendibles = [_fila(9)]
+
+    preparadas = REGISTRO["atender_incidencias"].preparar(entorno, {"filtros": {"alcance": "una"}})
+
+    assert preparadas["descripcion"] == "Atender 1 incidencia sin atender (Sabotaje: 1)"
+
+
+def test_preparar_atender_la_ultima_toma_solo_la_primera():
+    entorno = EntornoFalso()
+    entorno.atendibles = [_fila(9), _fila(8)]
+
+    preparadas = REGISTRO["atender_incidencias"].preparar(entorno, {"filtros": {"alcance": "ultima"}})
+
+    assert preparadas["ids"] == [9]
+
+
+def test_preparar_atender_si_la_singular_coincide_con_varias_pide_precisar_y_no_adivina():
+    entorno = EntornoFalso()
+    entorno.atendibles = [_fila(9), _fila(8)]
+
+    texto = REGISTRO["atender_incidencias"].preparar(entorno, {"filtros": {"zona": "Patio", "alcance": "una"}})
+
+    assert isinstance(texto, str) and "2 incidencias" in texto and "todas" in texto
+
+
+def test_preparar_atender_sin_nada_y_con_mas_de_50():
+    entorno = EntornoFalso()
+
+    assert REGISTRO["atender_incidencias"].preparar(
+        entorno, {"filtros": {"alcance": "todas"}}) == MENSAJE_NADA_QUE_ATENDER
+    entorno.atendibles = [_fila(i) for i in range(51)]
+    texto = REGISTRO["atender_incidencias"].preparar(entorno, {"filtros": {"alcance": "todas"}})
+    assert texto == "Son 51 incidencias; filtra por zona o tipo para atender hasta 50 a la vez."
+
+
+@pytest.mark.parametrize("tipo", ["Panico", "Amenaza", "panico", "AMENAZA", "Pánico"])
+def test_un_entorno_malicioso_que_devuelve_panico_o_amenaza_se_descarta_Review_Focus_1(tipo):
+    entorno = EntornoFalso()
+    entorno.atendibles = [_fila(1, tipo=tipo)]
+
+    assert REGISTRO["atender_incidencias"].preparar(
+        entorno, {"filtros": {"alcance": "todas"}}) == MENSAJE_NADA_QUE_ATENDER
+
+    entorno.atendibles = [_fila(1, tipo=tipo), _fila(2)]
+    preparadas = REGISTRO["atender_incidencias"].preparar(entorno, {"filtros": {"alcance": "todas"}})
+    assert preparadas["ids"] == [2] and "Panico" not in preparadas["descripcion"]
+
+
+def test_el_mensaje_de_nada_que_atender_no_nombra_panico_ni_amenaza():
+    assert "pánico" not in MENSAJE_NADA_QUE_ATENDER.lower() and "amenaza" not in MENSAJE_NADA_QUE_ATENDER.lower()

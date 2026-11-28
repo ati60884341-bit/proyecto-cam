@@ -119,6 +119,57 @@ def _abrir_pantalla(norma, tokens, zonas, ahora):
     return Intencion("comando", accion="abrir_pantalla", ranuras={"pantalla": pantalla, "filtros": filtros})
 
 
+_ABRIR_TURNO = {"abrir", "iniciar", "inicia", "empezar", "empieza", "comenzar", "comienza"}
+_CERRAR_TURNO = {"cerrar", "terminar", "termina", "finalizar", "finaliza"}
+_RELLENO_TURNO = {"el", "mi", "un", "turno", "ya", "ahora"}
+_PALABRAS_DE_VERIFICAR = {"alterada", "alterado", "integra", "integro", "adulterada", "manipulada", "modificada",
+                          "verificar", "verifica", "comprobar", "comprueba", "autentica"}
+_YA_ATENDIDA = {"atendida", "atendidas", "atendido", "atendidos"}
+_PISTAS_DE_INCIDENCIA = {"incidencia", "incidencias", "alerta", "alertas", "evento", "eventos", "todas", "todos",
+                         "ultima", "ultimo", "esa", "ese", "las", "los"} | _YA_ATENDIDA
+_PLURAL_DE_ATENDER = {"las", "los", "incidencias", "alertas", "eventos"} | _YA_ATENDIDA
+_RELLENO_ATENDER = {"de", "del", "la", "las", "el", "los", "en", "a", "al", "por", "favor", "como", "todas", "todos",
+                    "ultima", "ultimo", "esa", "ese", "incidencia", "incidencias", "alerta", "alertas", "evento",
+                    "eventos", "pendiente", "pendientes", "sin", "atender", "y"} | _YA_ATENDIDA
+_UNIDADES_DE_TIEMPO = {"hora", "horas", "minuto", "minutos", "dia", "dias"}
+
+
+def _atender_incidencias(norma, tokens, zonas, ahora):
+    """Atender por FILTRO (zona, tipo, tiempo, 'todas', 'la ultima'). Lo que no se entiende entero o no dice cuales
+    se pregunta ('referencia'): nunca se adivina para una accion que escribe."""
+    palabras = set(tokens)
+    mencionadas = zonas_mencionadas(norma, zonas)
+    tipos = tipos_mencionados(norma)
+    if not (palabras & _PISTAS_DE_INCIDENCIA or mencionadas or tipos):
+        return None                                  # 'atiende al cliente' no es de incidencias
+    pedir_cual = Intencion("comando", accion="atender_incidencias", faltantes=("referencia",))
+    minutos, soportado = ventana_minutos(norma, ahora or datetime.now())
+    if not soportado or len(mencionadas) > 1 or len(tipos) > 1:
+        return pedir_cual
+    resto = quitar_tipos(quitar_zonas(" ".join(tokens[1:]), zonas)).split()
+    permitido = _RELLENO_ATENDER | (_PALABRAS_DE_TIEMPO if minutos else set())
+    if any(t not in permitido and not t.isdigit() for t in resto):
+        return pedir_cual
+    ultima = any(t in ("ultima", "ultimo") and (i + 1 >= len(tokens) or tokens[i + 1] not in _UNIDADES_DE_TIEMPO)
+                 for i, t in enumerate(tokens))
+    if ultima:
+        alcance = "ultima"
+    elif palabras & {"todas", "todos"} or palabras & _PLURAL_DE_ATENDER:
+        alcance = "todas"
+    else:
+        alcance = "una"
+    filtros = {"alcance": alcance}
+    if mencionadas:
+        filtros["zona"] = mencionadas[0]
+    if tipos:
+        filtros["tipo"] = tipos[0]
+    if minutos:
+        filtros["minutos"] = minutos
+    if not (mencionadas or tipos or minutos) and not (palabras & {"todas", "todos"} or ultima):
+        return pedir_cual                           # 'atiende esa' / 'atiende las incidencias': cuales?
+    return Intencion("comando", accion="atender_incidencias", ranuras={"filtros": filtros})
+
+
 def _comando(accion, zona, direccion=None, orden_explicita=False, zona_ambigua=False):
     faltantes = []
     if accion in _NECESITAN_ZONA and (zona is None or zona_ambigua):
@@ -166,6 +217,21 @@ def interpretar(texto: str, zonas: Sequence[str], ahora=None) -> Intencion:
     pantalla = _abrir_pantalla(norma, tokens, zonas, ahora)
     if pantalla is not None:
         return pantalla
+
+    if "turno" in tokens and tokens[1:] and all(t in _RELLENO_TURNO for t in tokens[1:]):
+        if cabeza in _ABRIR_TURNO:
+            return Intencion("comando", accion="turno_abrir")
+        if cabeza in _CERRAR_TURNO:
+            return Intencion("comando", accion="turno_cerrar")
+    if "evidencia" in palabras and palabras & _PALABRAS_DE_VERIFICAR:
+        numeros = [int(t) for t in tokens if t.isdigit()]
+        if len(numeros) == 1:
+            return Intencion("comando", accion="verificar_evidencia", ranuras={"numero": numeros[0]})
+        return Intencion("comando", accion="verificar_evidencia", faltantes=("numero",))
+    if cabeza == "atender" or (cabeza == "marcar" and palabras & _YA_ATENDIDA):
+        atencion = _atender_incidencias(norma, tokens, zonas, ahora)
+        if atencion is not None:
+            return atencion
 
     if "vista general" in norma or (cabeza in _VERBOS_VER and palabras & _TODO and not mencionadas):
         return _comando("vista_general", None)

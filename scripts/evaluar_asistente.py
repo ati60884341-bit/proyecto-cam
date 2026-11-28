@@ -211,6 +211,21 @@ class _EntornoDeEvaluacion:
     def abrir_pantalla(self, pantalla, filtros):
         return "ok"
 
+    def abrir_turno(self):
+        return "ok"
+
+    def cerrar_turno(self):
+        return "ok"
+
+    def verificar_evidencia(self, numero):
+        return "ok", False
+
+    def incidencias_atendibles(self, filtros):
+        return []
+
+    def atender_incidencias(self, ids):
+        return "ok"
+
     def zonas_con_camara(self):
         return self._zonas
 

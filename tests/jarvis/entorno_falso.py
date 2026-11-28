@@ -5,6 +5,9 @@ class EntornoFalso:
         self.zonas = list(zonas)
         self.llamadas = []
         self.falla = falla  # nombre del metodo que debe lanzar RuntimeError
+        self.atendibles = []                                  # filas que devuelve incidencias_atendibles
+        self.lecturas = []                                    # lecturas del entorno (no son acciones)
+        self.respuesta_verificar = ("La evidencia está íntegra", False)
 
     def _registrar(self, nombre, *args):
         if self.falla == nombre:
@@ -54,6 +57,26 @@ class EntornoFalso:
     def abrir_pantalla(self, pantalla, filtros):
         self._registrar("abrir_pantalla", pantalla, filtros)
         return f"Abriendo {pantalla}"
+
+    def abrir_turno(self):
+        self._registrar("abrir_turno")
+        return "Turno abierto."
+
+    def cerrar_turno(self):
+        self._registrar("cerrar_turno")
+        return "Turno cerrado."
+
+    def verificar_evidencia(self, numero):
+        self._registrar("verificar_evidencia", numero)
+        return self.respuesta_verificar
+
+    def incidencias_atendibles(self, filtros):
+        self.lecturas.append(("incidencias_atendibles", filtros))
+        return list(self.atendibles)
+
+    def atender_incidencias(self, ids):
+        self._registrar("atender", list(ids))
+        return f"Atendí {len(ids)} incidencias."
 
     def zonas_con_camara(self):
         return list(self.zonas)

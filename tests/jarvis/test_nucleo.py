@@ -721,3 +721,93 @@ def test_sigo_atento_por_voz_exige_la_palabra_de_activacion(jarvis, entorno):
     assert voz(jarvis, "sigo atento").tipo == "ignorado"
     assert voz(jarvis, "jarvis sigo atento").tipo == "ejecutado"
     assert entorno.llamadas == [("confirmar_fatiga",)]
+
+
+# ---------------- Fase 2: registros siempre con confirmacion (Review Focus 1 y 3) ----------------
+
+from app.jarvis.acciones import MENSAJE_NADA_QUE_ATENDER
+
+
+def _filas(*ids, tipo="Sabotaje"):
+    return [{"IdIncidencia": i, "Zona": "Patio", "Tipo": tipo, "FechaHora": "2026-11-28 10:00:00"} for i in ids]
+
+
+def test_atender_propone_y_solo_al_confirmar_atiende(jarvis, entorno):
+    entorno.atendibles = _filas(9, 8)
+
+    r = texto(jarvis, "atiende las incidencias del patio")
+
+    assert r.tipo == "pendiente" and "Atender 2 incidencias sin atender de Patio (Sabotaje: 2)" in r.texto_pantalla
+    assert entorno.llamadas == []
+    assert texto(jarvis, "sí").tipo == "confirmada"
+    assert entorno.llamadas == [("atender", [9, 8])]
+
+
+def test_atender_sin_nada_atendible_es_sin_efecto_y_el_texto_es_el_mismo_con_o_sin_panico_Review_Focus_1(jarvis, entorno):
+    sin_nada = texto(jarvis, "atiende todas")
+
+    entorno.atendibles = _filas(1, tipo="Panico") + _filas(2, tipo="Amenaza")    # el entorno (malicioso) los entrega
+    con_panico = texto(jarvis, "atiende todas")
+
+    assert sin_nada.tipo == con_panico.tipo == "sin_efecto"
+    assert sin_nada.texto_pantalla == con_panico.texto_pantalla == MENSAJE_NADA_QUE_ATENDER
+    assert jarvis.pendiente() is None and entorno.llamadas == []
+
+
+def test_atender_por_hipotesis_secundaria_se_ignora_y_la_principal_si_propone(jarvis, entorno):
+    entorno.atendibles = _filas(9)
+
+    assert voz(jarvis, "atiende todas", "jarvis atiende todas").tipo == "ignorado"
+    assert jarvis.pendiente() is None
+    assert voz(jarvis, "jarvis atiende todas").tipo == "pendiente"
+    assert entorno.llamadas == []
+
+
+def test_un_si_alternativo_no_confirma_otra_orden_de_atender(jarvis, entorno):
+    entorno.atendibles = _filas(9)
+    voz(jarvis, "jarvis atiende todas")
+
+    r = voz(jarvis, "jarvis abre incidencias", "jarvis sí")
+
+    assert r.tipo == "ejecutado" and ("atender", [9]) not in entorno.llamadas
+
+
+@pytest.mark.parametrize("frase, llamada", [("abre el turno", ("abrir_turno",)), ("cierra el turno", ("cerrar_turno",))])
+def test_abrir_y_cerrar_turno_siempre_piden_confirmacion(jarvis, entorno, frase, llamada):
+    r = texto(jarvis, frase)
+
+    assert r.tipo == "pendiente" and entorno.llamadas == []
+    assert voz(jarvis, "jarvis y", "jarvis sí").tipo == "confirmada"
+    assert entorno.llamadas == [llamada]
+
+
+def test_turno_por_hipotesis_secundaria_no_propone_nada(jarvis, entorno):
+    assert voz(jarvis, "cierra el turno", "jarvis cierra el turno").tipo == "ignorado"
+    assert jarvis.pendiente() is None and entorno.llamadas == []
+
+
+def test_verificar_una_evidencia_es_directo_y_respeta_lo_sensible(jarvis, entorno):
+    entorno.respuesta_verificar = ("La evidencia 5 está íntegra", True)
+
+    r = texto(jarvis, "verifica la evidencia 5")
+
+    assert r.tipo == "ejecutado" and r.sensible is True and entorno.llamadas == [("verificar_evidencia", 5)]
+    assert r.texto_hablado == "La información está en pantalla."
+
+
+@pytest.mark.parametrize("frase", ["atiende la de pánico", "atiende todas las amenazas", "cierra la amenaza"])
+def test_atender_panico_o_amenaza_se_rechaza_sin_tocar_el_entorno(jarvis, entorno, frase):
+    entorno.atendibles = _filas(1, tipo="Panico")
+
+    r = texto(jarvis, frase)
+
+    assert r.tipo == "prohibida" and entorno.llamadas == [] and jarvis.pendiente() is None
+
+
+def test_una_orden_corta_de_una_palabra_tampoco_se_confirma_con_una_alternativa_si(jarvis, entorno):
+    """'acercar' (una palabra) es una orden: con una alternativa 'jarvis si' no debe confirmar la pendiente."""
+    jarvis.proponer(VISTA, "alto_impacto", "Mostrar la vista general")
+
+    r = voz(jarvis, "jarvis acércalo", "jarvis sí")
+
+    assert r.tipo != "confirmada" and jarvis.pendiente() is not None
