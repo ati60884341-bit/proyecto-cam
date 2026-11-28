@@ -79,3 +79,38 @@ def test_una_consulta_de_otro_tipo_sin_filas_sensibles_no_lo_es(argumentos):
 
 def test_el_tipo_de_la_consulta_no_afecta_a_evidencias_ni_turnos():
     assert es_sensible("listar_historial_turnos", [{"Usuario": "u"}], {"tipo": "Panico"}) is False
+
+
+# ---------------- menores 1A: fallar cerrado y evidencias ligadas a una incidencia ----------------
+
+from decimal import Decimal
+
+import pytest as _pytest
+
+from app.services.asistente_sensibilidad import es_sensible as _es_sensible
+
+
+@_pytest.mark.parametrize("total, esperado", [
+    (2, True), (Decimal("2"), True), ("2", True), (2.5, True), ("0", False), (Decimal("0"), False), (0, False),
+    ("x", True), (None, True), ([], True), (float("nan"), True),
+])
+def test_el_total_de_un_conteo_por_tipo_falla_cerrado_si_no_es_un_numero_claro(total, esperado):
+    """Un Total Decimal o texto dejaba pasar un panico como no sensible: ante la duda, la voz calla."""
+    assert _es_sensible("contar_incidencias_por_tipo", [{"Tipo": "Panico", "Total": total}]) is esperado
+
+
+def test_un_tipo_que_no_es_sensible_no_se_vuelve_sensible_por_un_total_raro():
+    assert _es_sensible("contar_incidencias_por_tipo", [{"Tipo": "Sabotaje", "Total": "x"}]) is False
+
+
+@_pytest.mark.parametrize("tipo, esperado", [("Panico", True), ("Amenaza", True), ("panico", True), (" Amenaza ", True),
+                                             ("Sabotaje", False), ("Manual", False), (None, False)])
+def test_una_evidencia_ligada_por_IdIncidencia_a_un_panico_es_sensible_aunque_el_archivo_no_lo_diga(tipo, esperado):
+    fila = {"IdEvidencia": 5, "RutaArchivo": "C:/ev/manual_patio_1.jpg", "TipoIncidencia": tipo}
+
+    assert _es_sensible("listar_evidencias", [fila]) is esperado
+
+
+def test_el_nombre_del_archivo_sigue_marcando_lo_sensible_sin_tipo_de_incidencia():
+    assert _es_sensible("listar_evidencias", [{"RutaArchivo": "C:/ev/panico_1.jpg"}]) is True
+    assert _es_sensible("listar_evidencias", [{"RutaArchivo": "C:/ev/manual_1.jpg"}]) is False
