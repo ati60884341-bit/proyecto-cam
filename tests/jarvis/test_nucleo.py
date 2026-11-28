@@ -403,3 +403,74 @@ def test_si_falla_la_primera_accion_no_se_ejecuta_la_segunda(reloj):
 
     assert j.aceptar_por_boton().tipo == "error"
     assert entorno.llamadas == []
+
+
+# ---------------- plan 1C: confirmar por voz con varias hipotesis (Review Focus 1) ----------------
+
+VISTA = (("vista_general", {}),)
+
+
+def _con_pendiente(jarvis):
+    jarvis.proponer(VISTA, "alto_impacto", "Mostrar la vista general")
+
+
+def test_el_caso_medido_con_google_jarvis_y_jarvis_si_confirma(jarvis, entorno):
+    """Con audio sintetico 'jarvis si' dio como primera hipotesis 'jarvis y' y como segunda 'jarvis sí'."""
+    _con_pendiente(jarvis)
+
+    r = voz(jarvis, "jarvis y", "jarvis sí")
+
+    assert (r.tipo, r.confirmada_por) == ("confirmada", "voz")
+    assert entorno.llamadas == [("vista_general",)]
+
+
+def test_un_no_principal_sin_la_palabra_con_jarvis_si_secundario_no_confirma(jarvis, entorno):
+    _con_pendiente(jarvis)
+
+    assert voz(jarvis, "no", "jarvis sí").tipo == "ignorado"
+
+    assert entorno.llamadas == [] and jarvis.pendiente() is not None
+
+
+@pytest.mark.parametrize("principal, alternativa", [("jarvis no", "jarvis sí"), ("jarvis sí", "jarvis no"),
+                                                    ("no", "jarvis no")])
+def test_cualquier_no_con_la_palabra_cancela_aunque_otra_hipotesis_diga_si(jarvis, entorno, principal, alternativa):
+    _con_pendiente(jarvis)
+
+    assert voz(jarvis, principal, alternativa).tipo == "cancelada"
+
+    assert entorno.llamadas == [] and jarvis.pendiente() is None
+
+
+def test_ni_jarvis_y_ni_jarvis_a_secas_confirman_ni_cancelan(jarvis, entorno):
+    _con_pendiente(jarvis)
+
+    r = voz(jarvis, "jarvis y", "jarvis")
+
+    assert r.tipo not in ("confirmada", "cancelada")
+    assert entorno.llamadas == [] and jarvis.pendiente() is not None
+
+
+def test_sin_pendiente_jarvis_y_jarvis_si_se_ignora(jarvis, entorno):
+    assert voz(jarvis, "jarvis y", "jarvis sí").tipo == "ignorado"
+    assert entorno.llamadas == []
+
+
+def test_el_si_escrito_sigue_confirmando_con_varias_pendientes_resueltas_una_a_una(jarvis, entorno):
+    _con_pendiente(jarvis)
+
+    r = texto(jarvis, "sí")
+
+    assert (r.tipo, r.confirmada_por) == ("confirmada", "texto")
+
+
+def test_pendiente_devuelve_la_viva_y_none_al_resolverse_o_vencer(jarvis, reloj):
+    assert jarvis.pendiente() is None
+    _con_pendiente(jarvis)
+    assert jarvis.pendiente().descripcion == "Mostrar la vista general"
+    jarvis.aceptar_por_boton()
+    assert jarvis.pendiente() is None
+
+    _con_pendiente(jarvis)
+    reloj.avanzar(15)
+    assert jarvis.pendiente() is None

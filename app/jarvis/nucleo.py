@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Callable, Iterable, Optional, Sequence
 
 from app.jarvis.acciones import REGISTRO, Entorno, Riesgo
-from app.jarvis.activacion import elegir_hipotesis, quitar_palabra
+from app.jarvis.activacion import contiene_palabra, elegir_hipotesis, quitar_palabra
 from app.jarvis.confirmacion import GestorDeConfirmacion, Pendiente, clasificar_respuesta
 from app.jarvis.interprete import interpretar
 from app.jarvis.normalizador import normalizar
@@ -87,6 +87,14 @@ class Jarvis:
     def cancelar_por_boton(self) -> Resultado:
         return self._segura(self._cancelar)
 
+    def pendiente(self) -> Optional[Pendiente]:
+        """La confirmacion viva (la tarjeta de la ventana la muestra) o None."""
+        try:
+            return self._gestor.pendiente()
+        except Exception:
+            traceback.print_exc()
+            return None
+
     def revisar_vencimiento(self) -> Optional[Resultado]:
         try:
             vencida = self._gestor.tomar_vencida()
@@ -110,6 +118,9 @@ class Jarvis:
         principal = True
         if entrada.origen == "voz":
             hipotesis = entrada.hipotesis or (entrada.texto,)
+            decision = self._decidir_si_o_no_por_voz(hipotesis)
+            if decision is not None:
+                return decision
             texto = elegir_hipotesis(hipotesis, self._alias)
             if texto is None:
                 return Resultado("ignorado")
@@ -140,6 +151,23 @@ class Jarvis:
         if intencion.tipo == "datos":
             return Resultado("datos", consulta=sin_palabra)
         return self._comando(intencion, principal)
+
+    def _decidir_si_o_no_por_voz(self, hipotesis):
+        """Un 'si' o un 'no' hablado se decide mirando TODAS las hipotesis que traen la palabra (medido: 'jarvis
+        si' llego como 'jarvis y' y 'jarvis sí'). Cualquier 'no' cancela (el lado seguro); un 'si' acepta solo si la
+        hipotesis PRINCIPAL trae la palabra (asi un 'no' ajeno mal oido como 'jarvis si' no confirma). Sin
+        pendiente, un si/no sin mas se ignora. None = no es un si/no: sigue el flujo normal."""
+        clases = [clasificar_respuesta(normalizar(quitar_palabra(h, self._alias)))
+                  for h in hipotesis if contiene_palabra(h, self._alias)]
+        if not any(clases):
+            return None
+        if self._gestor.pendiente() is None:
+            return Resultado("ignorado")
+        if "cancelar" in clases:
+            return self._cancelar()
+        if "aceptar" in clases and contiene_palabra(hipotesis[0], self._alias):
+            return self._aceptar("voz")
+        return None
 
     def _comando(self, intencion, principal=True):
         if intencion.faltantes:
