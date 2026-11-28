@@ -44,3 +44,13 @@ def test_dashboard_tiene_lo_escuchado_y_la_casilla_de_silencio():
 
     assert vista.lbl_escucho.text() == "Escuché: «hola»"
     assert emitidas == [True, False]
+
+
+def test_el_boton_de_calibracion_emite_la_senal_una_vez():
+    vista = DashboardView([])
+    solicitudes = []
+    vista.calibracion_solicitada.connect(lambda: solicitudes.append(1))
+
+    vista.btn_calibrar.click()
+
+    assert solicitudes == [1] and vista.lbl_calibracion.text() == ""

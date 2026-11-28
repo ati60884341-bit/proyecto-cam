@@ -100,6 +100,7 @@ class DashboardView(QWidget):
     deteccion_amenaza_alternada = pyqtSignal(bool)
     resumen_solicitado = pyqtSignal()
     voz_silenciada = pyqtSignal(bool)   # True = Jarvis solo responde en pantalla
+    calibracion_solicitada = pyqtSignal()
 
     def __init__(self, camaras, parent=None):
         super().__init__(parent)
@@ -154,6 +155,13 @@ class DashboardView(QWidget):
         self.chk_silencio = QCheckBox("Silenciar la voz de Jarvis (solo pantalla)")
         self.chk_silencio.toggled.connect(self.voz_silenciada.emit)
         v.addWidget(self.chk_silencio)
+        self.btn_calibrar = QPushButton("Calibrar «jarvis»")
+        self.btn_calibrar.setToolTip("Di «jarvis» 5 veces para que el programa aprenda cómo te lo transcribe el micrófono")
+        self.btn_calibrar.clicked.connect(self.calibracion_solicitada.emit)
+        v.addWidget(self.btn_calibrar)
+        self.lbl_calibracion = QLabel("")
+        self.lbl_calibracion.setWordWrap(True)
+        v.addWidget(self.lbl_calibracion)
 
         fila_manual = QHBoxLayout()
         self.campo_comando = QLineEdit()

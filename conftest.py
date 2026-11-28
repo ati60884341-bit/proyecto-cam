@@ -52,12 +52,14 @@ class VistaFalsa(QObject):
     panico_manual = pyqtSignal()
     fatiga_confirmada = pyqtSignal()
     voz_silenciada = pyqtSignal(bool)
+    calibracion_solicitada = pyqtSignal()
 
     def __init__(self):
         super().__init__()
         self.eventos = []
         self.lbl_estado_voz = EtiquetaFalsa()
         self.lbl_escucho = EtiquetaFalsa()
+        self.lbl_calibracion = EtiquetaFalsa()
         self.lbl_estado_amenaza = types.SimpleNamespace(setText=lambda texto: None)
         self.deteccion_amenaza_marcada = []
 

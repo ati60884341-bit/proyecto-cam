@@ -23,7 +23,7 @@ from app.services.ptz_service import MovimientoPTZThread
 from app.services import telegram_service
 from app.views.UI.zona_ampliada_dialog import ZonaAmpliadaDialog
 from app.controllers.entorno_monitoreo import EntornoMonitoreo
-from app.jarvis.calibracion import cargar_alias
+from app.jarvis.calibracion import SesionDeCalibracion, cargar_alias, guardar_alias
 from app.jarvis.nucleo import Entrada, Jarvis
 
 import cv2
@@ -66,6 +66,12 @@ class MonitoreoController:
         self.voz = gestor_voz if gestor_voz is not None else GestorDeVoz()
         self.tarjeta = tarjeta
         self.view.voz_silenciada.connect(self.voz.silenciar)
+        self._sesion_calibracion = None      # SesionDeCalibracion mientras se calibra la palabra de activacion
+        self._timer_calibracion = QTimer()   # una calibracion sin terminar se cancela sola a los 60 s
+        self._timer_calibracion.setSingleShot(True)
+        self._timer_calibracion.setInterval(self.CALIBRACION_SEGUNDOS * 1000)
+        self._timer_calibracion.timeout.connect(lambda: self._cancelar_calibracion('se acabó el tiempo'))
+        self.view.calibracion_solicitada.connect(self._calibrar)
         self._ruta_alias = ruta_alias
         self._ahora = ahora
         self._origen_pendiente = None        # canal por el que se propuso la confirmacion viva
@@ -131,6 +137,7 @@ class MonitoreoController:
     # margenes entre arranques de hilos nativos (ver _programar_arranque_nativo):
     # se eligieron observando cuanto tarda cada uno en terminar de verdad, no
     # solo en "empezar" - un margen mas corto dejaba crashes intermitentes
+    CALIBRACION_SEGUNDOS = 60
     PASO_ARRANQUE_SEG = 0.8
     PASO_ARRANQUE_PANICO_SEG = 2.5
     PASO_ARRANQUE_AMENAZA_SEG = 2.5
@@ -626,11 +633,10 @@ class MonitoreoController:
             self.hilo_voz.escuchando.connect(
                 lambda s: self.view.lbl_estado_voz.setText("Asistente escuchando..." if s else "Asistente activo")
             )
-            self.hilo_voz.no_entendido.connect(
-                lambda: self.view.lbl_estado_voz.setText("Asistente activo (no se entendio el ultimo audio)")
-            )
+            self.hilo_voz.no_entendido.connect(self._on_no_entendido)
             self.hilo_voz.start()
         else:
+            self._cancelar_calibracion("micrófono apagado")
             if self.hilo_voz:
                 # no se bloquea la UI esperando: puede tardar unos segundos en
                 # terminar el listen() en curso; se limpia sola al finalizar
@@ -639,8 +645,64 @@ class MonitoreoController:
                 self.hilo_voz = None
             self.view.lbl_estado_voz.setText("Asistente apagado")
 
+    def _on_no_entendido(self):
+        self.view.lbl_estado_voz.setText("Asistente activo (no se entendio el ultimo audio)")
+        if self._sesion_calibracion is not None:
+            self._alimentar_calibracion([])                  # un intento que el reconocedor no entendio
+
+    # ---------------- calibracion de la palabra de activacion ----------------
+    def _aviso_calibracion(self, texto):
+        self.view.lbl_calibracion.setText(texto)
+        self.view.registrar_evento(f"[CALIBRACION] {texto}")
+
+    def _calibrar(self):
+        """Un boton: arranca la calibracion (5 intentos) o, si ya hay una en curso, la cancela."""
+        if self._sesion_calibracion is not None:
+            self._cancelar_calibracion("cancelada por ti")
+            return
+        if self.hilo_voz is None or not self.hilo_voz.isRunning():
+            self._aviso_calibracion("Activa primero el micrófono para calibrar.")
+            return
+        self._sesion_calibracion = SesionDeCalibracion()
+        self._timer_calibracion.start()
+        self._progreso_calibracion()
+
+    def _progreso_calibracion(self):
+        quedan = self._sesion_calibracion.restantes
+        self.view.lbl_calibracion.setText(
+            f"Di «jarvis» una vez por intento (quedan {quedan}). Pulsa de nuevo el botón para cancelar.")
+
+    def _alimentar_calibracion(self, hipotesis):
+        if self._sesion_calibracion.agregar(hipotesis):
+            self._terminar_calibracion()
+        else:
+            self._progreso_calibracion()
+
+    def _terminar_calibracion(self):
+        resultado = self._sesion_calibracion.resultado()
+        self._sesion_calibracion = None
+        self._timer_calibracion.stop()
+        mensaje = resultado.resumen()
+        if resultado.alias:
+            try:
+                guardar_alias(resultado.alias, self._ruta_alias)
+                self.jarvis.actualizar_alias(cargar_alias(self._ruta_alias))
+            except OSError as exc:
+                mensaje = f"No pude guardar la calibración: {exc}"
+        self._aviso_calibracion(mensaje)
+
+    def _cancelar_calibracion(self, motivo):
+        if self._sesion_calibracion is None:
+            return
+        self._sesion_calibracion = None
+        self._timer_calibracion.stop()
+        self._aviso_calibracion(f"Calibración cancelada ({motivo}); no se cambió nada.")
+
     def _on_hipotesis_voz(self, hipotesis):
         self.view.lbl_escucho.setText(f"Escuché: «{hipotesis[0]}»")
+        if self._sesion_calibracion is not None:
+            self._alimentar_calibracion(list(hipotesis))     # calibrando: ninguna frase se ejecuta
+            return
         self._atender(Entrada(hipotesis[0], "voz", tuple(hipotesis)))
 
     def _mover_camara(self, zona, direccion):
@@ -748,6 +810,8 @@ class MonitoreoController:
     def detener(self):
         self._cortar_asistente()
         self._timer_confirmacion.stop()
+        self._sesion_calibracion = None
+        self._timer_calibracion.stop()
         self.voz.detener()
         # se pide el paro de todos los hilos primero (en paralelo) y luego
         # se espera cada uno: mucho mas rapido que detener+esperar de a uno
