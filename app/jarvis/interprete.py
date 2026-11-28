@@ -31,9 +31,13 @@ _VERBOS_CAPTURA = {"tomar", "sacar", "capturar", "hacer"}
 _TODO = {"todo", "todas", "todos", "general"}
 _DATOS = {"foto", "fotos", "fotografia", "fotografias", "evidencia", "evidencias", "incidencia", "incidencias",
           "alerta", "alertas", "evento", "eventos", "turno", "turnos", "resumen", "imagen", "imagenes"}
-_OBJETOS_CAPTURA = {"foto", "fotos", "fotografia", "fotografias", "captura", "capturas", "imagen", "imagenes",
-                    "evidencia", "evidencias"}
-_ARTICULOS = {"una", "la", "el", "un", "otra", "unas", "las", "los"}
+# Solo el objeto en SINGULAR es una orden de capturar: "toma las fotos / fotos del patio" pide fotos que ya existen.
+_OBJETOS_CAPTURA = {"foto", "fotografia", "captura", "imagen", "evidencia"}
+_ARTICULOS = {"una", "la", "el", "un", "otra"}
+# referencias al pasado o a lo ya guardado: la frase es una consulta, no una orden de capturar ("la
+# captura es la unica accion que escribe")
+_REFERENCIA_AL_PASADO = {"ayer", "anoche", "anteayer", "carpeta", "guardada", "guardadas", "guardado", "guardados",
+                         "anterior", "anteriores", "pasado", "pasada", "paso"}
 _NECESITAN_ZONA = {"zoom_in", "zoom_out", "zoom_reset", "mover", "ampliar", "capturar"}
 
 
@@ -87,13 +91,15 @@ def interpretar(texto: str, zonas: Sequence[str]) -> Intencion:
         return comando("zoom_in")
 
     if cabeza in _VERBOS_MOVER:
-        direccion = next((d for d in _DIRECCIONES if d in palabras), None)
-        return comando("mover", direccion=direccion)
+        direcciones = [d for d in _DIRECCIONES if d in palabras]
+        # dos direcciones distintas ("a la derecha no a la izquierda") son ambiguas: nunca gana una por azar
+        return comando("mover", direccion=direcciones[0] if len(direcciones) == 1 else None)
 
     if cabeza == "ampliar" or "pantalla completa" in norma or (cabeza in _VERBOS_VER and mencionadas):
         return comando("ampliar")
 
-    if cabeza == "capturar" or (cabeza in _VERBOS_CAPTURA and _objeto_pegado_al_verbo(tokens)):
+    if not palabras & _REFERENCIA_AL_PASADO and (
+            cabeza == "capturar" or (cabeza in _VERBOS_CAPTURA and _objeto_pegado_al_verbo(tokens))):
         return comando("capturar", orden_explicita=True)
 
     return Intencion("datos")

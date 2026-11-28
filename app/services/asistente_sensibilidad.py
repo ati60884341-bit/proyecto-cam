@@ -13,6 +13,8 @@ MENSAJE_SENSIBLE_VOZ = "La información está en pantalla."
 _TIPOS_SENSIBLES = frozenset({"panico", "amenaza"})
 _PREFIJOS_EVIDENCIA = ("panico_", "amenaza_")
 _CONTEOS_POR_TIPO = frozenset({"contar_incidencias_por_tipo", "resumen_turno"})
+_HERRAMIENTAS_DE_INCIDENCIAS = frozenset(
+    {"listar_incidencias", "contar_incidencias_por_tipo", "contar_incidencias_por_zona"})
 
 
 def _tipo(fila):
@@ -28,7 +30,13 @@ def _total(fila):
     return total if isinstance(total, (int, float)) else 0
 
 
-def es_sensible(herramienta, filas):
+def es_sensible(herramienta, filas, argumentos=None):
+    """`argumentos` son los de la consulta. Una consulta FILTRADA por Panico/Amenaza es sensible aunque las
+    filas no nombren el tipo ('cuantos panicos hubo por zona' -> Ingreso 2) y aunque no haya filas: si 'sin
+    registros' se hablara y 'hay registros' no, quien escucha sabria si hubo un panico."""
+    if herramienta in _HERRAMIENTAS_DE_INCIDENCIAS and argumentos:
+        if str(argumentos.get("tipo") or "").strip().lower() in _TIPOS_SENSIBLES:
+            return True
     if herramienta == "listar_incidencias":
         return any(_tipo(f) in _TIPOS_SENSIBLES for f in filas)
     if herramienta == "listar_evidencias":

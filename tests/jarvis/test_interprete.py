@@ -66,3 +66,41 @@ def test_prohibidas(texto):
 
 def test_una_frase_vacia_va_a_datos():
     assert interpretar("", ZONAS) == Intencion("datos")
+
+
+# ---- revision final ----
+
+@pytest.mark.parametrize("texto", [
+    "mueve la camara del patio a la derecha no a la izquierda",
+    "mueve el patio a la derecha y luego a la izquierda",
+    "mueve la camara del patio hacia abajo a la izquierda",
+])
+def test_dos_direcciones_distintas_son_ambiguas_no_gana_la_primera_de_la_lista(texto):
+    """Antes ganaba la primera de la tupla (izquierda) aunque la frase empezara por 'derecha'."""
+    assert _t(texto) == ("comando", "mover", "Patio", None, False, ("direccion",))
+
+
+def test_la_misma_direccion_repetida_no_es_ambigua():
+    assert _t("mueve la camara del patio a la derecha derecha") == ("comando", "mover", "Patio", "derecha", False, ())
+
+
+@pytest.mark.parametrize("texto", [
+    "toma las fotos del patio de ayer", "saca las fotos del patio", "saca la foto del patio de la carpeta",
+    "captura la imagen de lo que paso ayer en el patio", "toma fotos del patio",
+    "saca la foto guardada del patio", "toma las evidencias del ingreso",
+])
+def test_pedir_fotos_existentes_no_es_una_orden_de_capturar_va_a_datos(texto):
+    """La captura es la unica accion que escribe: un objeto en plural, o una referencia al pasado o a lo ya
+    guardado, es una consulta."""
+    assert interpretar(texto, ZONAS).tipo == "datos"
+
+
+@pytest.mark.parametrize("texto, zona", [
+    ("toma una foto del patio", "Patio"), ("hazme una foto del patio", "Patio"), ("tomale una foto al patio", "Patio"),
+    ("saca una captura del estacionamiento", "Estacionamiento"), ("toma la foto del ingreso", "Ingreso"),
+    ("capturar evidencia en patio", "Patio"), ("saca otra foto del pasillo", "Pasillo"),
+])
+def test_las_ordenes_de_captura_en_singular_siguen_funcionando(texto, zona):
+    i = interpretar(texto, ZONAS)
+
+    assert (i.tipo, i.accion, i.zona, i.orden_explicita) == ("comando", "capturar", zona, True)

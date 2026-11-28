@@ -17,6 +17,8 @@ from app.jarvis.normalizador import normalizar
 
 MENSAJE_PROHIBIDA = "Eso se hace a mano en pantalla."
 MENSAJE_ERROR = "No pude ejecutar eso."
+MENSAJE_REPETIR = "No lo escuché con claridad; repítelo."
+_ESCRITURA = (Riesgo.ESCRIBIR_BAJO, Riesgo.ESCRIBIR_ALTO, Riesgo.EXTERNO)
 _FALTANTE = {"zona": "Indica en qué zona.", "direccion": "Indica hacia dónde."}
 
 
@@ -63,6 +65,8 @@ class Jarvis:
     def proponer(self, acciones, origen: str, descripcion: str) -> Resultado:
         """Deja una confirmacion pendiente (la usan las sugerencias y las acciones de alto impacto)."""
         try:
+            if not acciones or any(nombre not in REGISTRO for nombre, _ in acciones):
+                return _resultado_fijo("error", MENSAJE_ERROR)   # nunca una pendiente que no se puede ejecutar
             pendiente = self._gestor.proponer(acciones, origen, descripcion)
             texto = f"{descripcion}. ¿Lo hago? Di «jarvis, sí» o usa el botón (15 s)."
             if self._gestor.reemplazada is not None:
@@ -72,24 +76,42 @@ class Jarvis:
             traceback.print_exc()
             return _resultado_fijo("error", MENSAJE_ERROR)
 
+    # los botones y el vencimiento se conectan a slots de Qt: una excepcion no atrapada ahi aborta el proceso
     def aceptar_por_boton(self) -> Resultado:
-        return self._aceptar("boton")
+        return self._segura(lambda: self._aceptar("boton"))
 
     def cancelar_por_boton(self) -> Resultado:
-        return self._cancelar()
+        return self._segura(self._cancelar)
 
     def revisar_vencimiento(self) -> Optional[Resultado]:
-        vencida = self._gestor.tomar_vencida()
+        try:
+            vencida = self._gestor.tomar_vencida()
+        except Exception:
+            traceback.print_exc()
+            return None
         if vencida is None:
             return None
         return _resultado_fijo("vencida", "La confirmación venció; no se ejecutó nada.", pendiente=vencida)
 
+    @staticmethod
+    def _segura(funcion):
+        try:
+            return funcion()
+        except Exception:
+            traceback.print_exc()
+            return _resultado_fijo("error", MENSAJE_ERROR)
+
     # ---------------- flujo ----------------
     def _procesar(self, entrada):
+        principal = True
         if entrada.origen == "voz":
-            texto = elegir_hipotesis(entrada.hipotesis or (entrada.texto,), self._alias)
+            hipotesis = entrada.hipotesis or (entrada.texto,)
+            texto = elegir_hipotesis(hipotesis, self._alias)
             if texto is None:
                 return Resultado("ignorado")
+            # la hipotesis de menor confianza se acepta para comandos reversibles, pero NO para
+            # confirmar ni para escribir: ahi la palabra de activacion debe estar en la principal
+            principal = texto == hipotesis[0]
         else:
             texto = entrada.texto
 
@@ -100,6 +122,8 @@ class Jarvis:
 
         respuesta = self._gestor.respuesta(normal)
         if respuesta == "aceptar":
+            if not principal:
+                return _resultado_fijo("ignorado", MENSAJE_REPETIR)   # ej.: oyo "no" y "jarvis si": no se confirma
             return self._aceptar("voz" if entrada.origen == "voz" else "texto")
         if respuesta == "cancelar":
             return self._cancelar()
@@ -111,9 +135,9 @@ class Jarvis:
             return _resultado_fijo("prohibida", MENSAJE_PROHIBIDA)
         if intencion.tipo == "datos":
             return Resultado("datos", consulta=sin_palabra)
-        return self._comando(intencion)
+        return self._comando(intencion, principal)
 
-    def _comando(self, intencion):
+    def _comando(self, intencion, principal=True):
         if intencion.faltantes:
             return _resultado_fijo("faltante", _FALTANTE[intencion.faltantes[0]], accion=intencion.accion)
         zona = self._zona_con_camara(intencion.zona)
@@ -123,6 +147,9 @@ class Jarvis:
         accion = REGISTRO[intencion.accion]
         ranuras = {k: v for k, v in (("zona", zona), ("direccion", intencion.direccion)) if v is not None}
         etiqueta = f"mover_{intencion.direccion}" if accion.nombre == "mover" else accion.nombre
+
+        if not principal and accion.riesgo in _ESCRITURA:
+            return _resultado_fijo("ignorado", MENSAJE_REPETIR)
 
         directa = accion.riesgo in (Riesgo.LEER, Riesgo.MOSTRAR, Riesgo.CAMARA) or (
             accion.riesgo is Riesgo.ESCRIBIR_BAJO and intencion.orden_explicita and zona is not None)
@@ -141,11 +168,15 @@ class Jarvis:
         pendiente = self._gestor.aceptar()
         if pendiente is None:
             return Resultado("ignorado")
-        try:
-            textos = [REGISTRO[nombre].ejecutar(self._entorno, ranuras) for nombre, ranuras in pendiente.acciones]
-        except Exception:
-            traceback.print_exc()
-            return _resultado_fijo("error", MENSAJE_ERROR)
+        textos = []
+        for nombre, ranuras in pendiente.acciones:
+            try:
+                textos.append(REGISTRO[nombre].ejecutar(self._entorno, ranuras))
+            except Exception:
+                traceback.print_exc()
+                # fallo parcial: se informa lo que SI se hizo y lo que no (no se ejecutan las siguientes)
+                hecho = " ".join(textos)
+                return _resultado_fijo("error", f"{hecho} No pude completar: {nombre}.".strip() if hecho else MENSAJE_ERROR)
         nombre, ranuras = pendiente.acciones[0]
         texto = " ".join(textos)
         return _resultado_fijo("confirmada", texto, accion=nombre, zona=ranuras.get("zona"), confirmada_por=por)

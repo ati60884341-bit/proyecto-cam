@@ -206,9 +206,11 @@ def responder_detallado(texto, cliente=None, ahora=None):
         return RespuestaAsistente(MENSAJE_NO_PUDE_RESPONDER, False)
     consulta = descripcion_de_consulta(nombre, argumentos)
     if not filas:
-        return RespuestaAsistente(f"{MENSAJE_SIN_REGISTROS} (Consulta: {consulta}.)", False)
+        # sensible por la CONSULTA aun sin filas: si solo 'hay registros' se ocultara en la voz, el silencio delataria
+        return RespuestaAsistente(f"{MENSAJE_SIN_REGISTROS} (Consulta: {consulta}.)",
+                                  es_sensible(nombre, [], argumentos))
 
-    sensible = es_sensible(nombre, filas)  # sobre las filas reales, antes de narrar
+    sensible = es_sensible(nombre, filas, argumentos)  # sobre las filas reales y la consulta, antes de narrar
     narracion = narrar_verificado(texto, filas, cliente or OllamaCliente(), nombre)
     return RespuestaAsistente(f"{narracion.texto} (Consulta: {consulta}.)", sensible)
 

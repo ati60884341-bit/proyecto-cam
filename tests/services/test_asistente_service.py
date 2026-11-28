@@ -646,3 +646,29 @@ def test_generar_resumen_turno_sigue_devolviendo_solo_el_texto(monkeypatch):
     resumen = svc.generar_resumen_turno(AHORA, None, ClienteFalso(_texto("Hubo 3 sabotajes.")))
 
     assert resumen == "Hubo 3 sabotajes."
+
+
+# ---------------- revision final (C1, I1): sensibilidad por la consulta ----------------
+
+@pytest.mark.parametrize("pregunta", ["cuantos panicos hubo por zona", "que zona tuvo mas panicos",
+                                      "cuantas amenazas hubo en cada zona"])
+def test_un_conteo_por_zona_filtrado_por_panico_o_amenaza_es_sensible(herramienta, pregunta):
+    herramienta([{"Zona": "Ingreso", "Total": 2}])
+
+    detallada = svc.responder_detallado(pregunta, ClienteFalso(), AHORA)
+
+    assert detallada.sensible is True
+
+
+def test_hubo_panico_sin_registros_tambien_es_sensible_no_hay_canal_lateral(herramienta):
+    herramienta([])
+
+    detallada = svc.responder_detallado("hubo panico hoy", ClienteFalso(), AHORA)
+
+    assert detallada.texto.startswith(svc.MENSAJE_SIN_REGISTROS) and detallada.sensible is True
+
+
+def test_sin_registros_de_otro_tipo_no_es_sensible(herramienta):
+    herramienta([])
+
+    assert svc.responder_detallado("hubo sabotajes hoy", ClienteFalso(), AHORA).sensible is False

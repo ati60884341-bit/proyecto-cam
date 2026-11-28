@@ -94,11 +94,13 @@ def test_se_usa_un_alias_de_calibracion(entorno, reloj):
     assert voz(j, "Oye ya Hardy acerca el patio").tipo == "ejecutado"
 
 
-def test_se_ejecuta_solo_la_hipotesis_elegida_Review_Focus_5(jarvis, entorno):
-    r = voz(jarvis, "ya Hardy toma una foto del patio", "hola jarvis toma una foto del ingreso")
+def test_la_hipotesis_elegida_es_la_unica_que_se_ejecuta_Review_Focus_5(jarvis, entorno):
+    """Para un comando de camara (reversible) se acepta la primera hipotesis que trae la palabra aunque no
+    sea la principal, y se ejecuta SOLO su texto: nunca el de la que no la tiene."""
+    r = voz(jarvis, "ya Hardy acerca el patio", "hola jarvis acerca el ingreso")
 
     assert r.tipo == "ejecutado" and r.zona == "Ingreso"
-    assert entorno.llamadas == [("capturar", "Ingreso")]   # no la del patio, que no tenia la palabra
+    assert entorno.llamadas == [("zoom", "Ingreso", "zoom_in")]   # no la del patio, que no tenia la palabra
 
 
 def test_una_hipotesis_sin_la_palabra_nunca_ejecuta_aunque_venga_primero(jarvis, entorno):
@@ -305,3 +307,90 @@ def test_una_excepcion_inesperada_del_interprete_tampoco_se_propaga(entorno, rel
     j = Jarvis(entorno, zonas, ahora=reloj)
 
     assert texto(j, "acerca el patio").tipo == "error"
+
+
+# ---------------- revision final ----------------
+
+def test_el_si_de_una_hipotesis_secundaria_no_confirma_un_no_dicho_I4(jarvis, entorno):
+    """Con la captura pendiente, el reconocedor oyo 'no' (primera) y 'jarvis si' (segunda): la de menor
+    confianza no puede imponerse a la principal para confirmar una escritura."""
+    jarvis.proponer(CAPTURA, "sugerencia", "x")
+
+    r = voz(jarvis, "no", "jarvis si")
+
+    assert r.tipo == "ignorado" and entorno.llamadas == []
+    assert voz(jarvis, "jarvis sí").tipo == "confirmada"     # la pendiente sigue viva
+
+
+def test_una_escritura_no_sale_de_una_hipotesis_secundaria_I4(jarvis, entorno):
+    r = voz(jarvis, "toma una foto del patio", "harvis toma una foto del ingreso")
+
+    assert r.tipo == "ignorado" and entorno.llamadas == []
+    assert "repít" in r.texto_pantalla
+
+
+def test_el_Review_Focus_5_para_escrituras_exige_la_palabra_en_la_primera_hipotesis(jarvis, entorno):
+    """Ya Hardy en la primera y jarvis en la segunda: una captura NO se ejecuta (se pide repetir)."""
+    r = voz(jarvis, "ya Hardy toma una foto del patio", "hola jarvis toma una foto del patio")
+
+    assert r.tipo == "ignorado" and entorno.llamadas == []
+
+
+def test_un_comando_de_camara_reversible_si_acepta_la_hipotesis_secundaria(jarvis, entorno):
+    """Medido: con ruido la primera hipotesis pasa a 'ya Hardy' pero la lista aun contiene 'jarvis'."""
+    r = voz(jarvis, "ya Hardy acerca el patio", "jarvis acerca el patio")
+
+    assert r.tipo == "ejecutado" and entorno.llamadas == [("zoom", "Patio", "zoom_in")]
+
+
+def test_cancelar_con_una_hipotesis_secundaria_es_seguro_y_se_acepta(jarvis, entorno):
+    jarvis.proponer(CAPTURA, "sugerencia", "x")
+
+    assert voz(jarvis, "sí por favor", "jarvis no").tipo != "confirmada"
+    assert entorno.llamadas == []
+
+
+@pytest.mark.parametrize("acciones", [(), (("borrar_todo", {}),), (("capturar", {"zona": "Patio"}), ("inexistente", {}))])
+def test_proponer_rechaza_acciones_vacias_o_inexistentes_I5(jarvis, entorno, acciones):
+    r = jarvis.proponer(acciones, "sugerencia", "x")
+
+    assert r.tipo == "error" and r.pendiente is None
+    assert jarvis.aceptar_por_boton().tipo == "ignorado"      # no quedo nada pendiente
+    assert entorno.llamadas == []
+
+
+def test_los_botones_y_el_vencimiento_nunca_lanzan_I5(jarvis):
+    """Se conectan a slots de Qt: una excepcion no atrapada en un slot aborta el proceso."""
+    def rota(*a, **k):
+        raise RuntimeError("gestor roto")
+
+    jarvis._gestor.aceptar = rota
+    jarvis._gestor.cancelar = rota
+    jarvis._gestor.tomar_vencida = rota
+
+    assert jarvis.aceptar_por_boton().tipo == "error"
+    assert jarvis.cancelar_por_boton().tipo == "error"
+    assert jarvis.revisar_vencimiento() is None
+
+
+def test_una_pendiente_de_dos_acciones_con_fallo_parcial_informa_que_hizo_y_que_no_I6(reloj):
+    entorno = EntornoFalso(falla="capturar")
+    j = Jarvis(entorno, lambda: ZONAS, ahora=reloj)
+    j.proponer((("ampliar", {"zona": "Patio"}), ("capturar", {"zona": "Patio"})), "sugerencia", "x")
+
+    r = j.aceptar_por_boton()
+
+    assert r.tipo == "error"
+    assert "Ampliando Patio" in r.texto_pantalla                 # lo que SI se hizo
+    assert "capturar" in r.texto_pantalla.lower()                # lo que no
+    assert entorno.llamadas == [("ampliar", "Patio")]
+    assert j.aceptar_por_boton().tipo == "ignorado"              # la pendiente se consumio
+
+
+def test_si_falla_la_primera_accion_no_se_ejecuta_la_segunda(reloj):
+    entorno = EntornoFalso(falla="ampliar")
+    j = Jarvis(entorno, lambda: ZONAS, ahora=reloj)
+    j.proponer((("ampliar", {"zona": "Patio"}), ("capturar", {"zona": "Patio"})), "sugerencia", "x")
+
+    assert j.aceptar_por_boton().tipo == "error"
+    assert entorno.llamadas == []
