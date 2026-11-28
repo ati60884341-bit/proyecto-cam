@@ -1,0 +1,115 @@
+"""Calibracion de la palabra de activacion (spec 5.2).
+
+El usuario dice "Jarvis" REPETICIONES veces; cada vez el reconocedor devuelve varias hipotesis. Las
+transcripciones que se repiten en al menos MINIMO_COINCIDENCIAS repeticiones (p. ej. 'ya hardy') pasan a
+ser alias de la palabra de activacion. Como un alias activa la voz, NUNCA puede ser una palabra comun, un
+verbo de comando, una zona ni una palabra de confirmacion ('toma', 'patio', 'si'...): la validacion se
+aplica al calcular, al guardar y al cargar (un archivo editado a mano tambien se filtra).
+Sin Qt ni base de datos."""
+import json
+import os
+import re
+import tempfile
+from typing import Iterable, Sequence
+
+from app.config import RUTA_CONFIG_JARVIS
+from app.jarvis.activacion import VARIANTES_BASE
+from app.jarvis.confirmacion import _ACEPTAR, _CANCELAR, _CORTESIA
+from app.jarvis.normalizador import VERBOS_CONOCIDOS
+from app.services.asistente_herramientas import sin_tildes
+
+REPETICIONES = 5
+MINIMO_COINCIDENCIAS = 2
+MAXIMO_PALABRAS = 3
+
+_PALABRA = re.compile(r"\w+")
+
+_ZONAS = frozenset({"ingreso", "patio", "estacionamiento", "pasillo",
+                    "ingresos", "patios", "estacionamientos", "pasillos"})
+
+# articulos, preposiciones, conjunciones, cortesias y los sustantivos/adverbios de las ordenes. No incluye 'ya':
+# 'ya hardy' es justo lo medido.
+_COMUNES = frozenset({
+    "el", "la", "los", "las", "un", "una", "unos", "unas", "lo", "al", "del", "de", "a", "en", "con", "sin", "por",
+    "para", "y", "o", "u", "e", "que", "se", "me", "te", "le", "mi", "tu", "su", "es", "son", "hay", "esta", "este",
+    "esto", "eso", "ese", "mas", "menos", "muy", "como", "cuando", "donde", "hola", "oye", "buenas", "buenos", "dias",
+    "tardes", "noches", "favor", "porfa", "puedes", "podrias", "quiero", "necesito",
+    "camara", "camaras", "foto", "fotos", "fotografia", "evidencia", "evidencias", "captura", "capturas", "zoom",
+    "vista", "general", "todo", "toda", "pantalla", "completa", "derecha", "izquierda", "arriba", "abajo",
+})
+
+RESERVADAS = frozenset(VERBOS_CONOCIDOS | _ZONAS | _ACEPTAR | _CANCELAR | _CORTESIA | _COMUNES)
+
+
+def _palabras(texto):
+    return [m.group() for m in _PALABRA.finditer(sin_tildes(texto.lower()))]
+
+
+def _normalizar_alias(valor):
+    """El alias en su forma canonica ('ya hardy') o None si no es un alias admisible."""
+    if not isinstance(valor, str):
+        return None
+    palabras = _palabras(valor)
+    if not palabras or len(palabras) > MAXIMO_PALABRAS:
+        return None
+    if len("".join(palabras)) < 2:
+        return None
+    if any(p in RESERVADAS for p in palabras):
+        return None
+    return " ".join(palabras)
+
+
+def calcular_alias(repeticiones: Sequence[Sequence[str]], base=VARIANTES_BASE) -> list:
+    """Cada repeticion es la lista de hipotesis de UNA vez que se dijo 'jarvis'. Una transcripcion cuenta una
+    vez por repeticion. Ordenados por frecuencia y luego alfabeticamente."""
+    cuenta = {}
+    for hipotesis in repeticiones:
+        candidatos = set()
+        for h in hipotesis:
+            alias = _normalizar_alias(h)
+            if alias is not None and not any(p in base for p in alias.split()):
+                candidatos.add(alias)
+        for alias in candidatos:
+            cuenta[alias] = cuenta.get(alias, 0) + 1
+    elegidos = [(a, n) for a, n in cuenta.items() if n >= MINIMO_COINCIDENCIAS]
+    return [a for a, _ in sorted(elegidos, key=lambda par: (-par[1], par[0]))]
+
+
+def _filtrar(valores: Iterable) -> list:
+    vistos, resultado = set(), []
+    for v in valores:
+        alias = _normalizar_alias(v)
+        if alias is not None and alias not in vistos:
+            vistos.add(alias)
+            resultado.append(alias)
+    return resultado
+
+
+def cargar_alias(ruta=RUTA_CONFIG_JARVIS) -> list:
+    """Nunca lanza: un archivo ausente, corrupto o de otra forma equivale a 'sin alias'."""
+    try:
+        with open(ruta, encoding="utf-8") as archivo:
+            datos = json.load(archivo)
+        if not isinstance(datos, dict) or not isinstance(datos.get("alias"), list):
+            return []
+        return _filtrar(datos["alias"])
+    except (OSError, ValueError):
+        return []
+
+
+def guardar_alias(alias: Iterable[str], ruta=RUTA_CONFIG_JARVIS) -> None:
+    """Escritura atomica: archivo temporal en la misma carpeta y reemplazo. Si algo falla lanza OSError y el
+    archivo anterior queda intacto (sin temporales sobrantes)."""
+    contenido = json.dumps({"alias": _filtrar(alias)}, ensure_ascii=False, indent=2)
+    carpeta = os.path.dirname(os.path.abspath(ruta))
+    descriptor, temporal = tempfile.mkstemp(dir=carpeta, prefix=".jarvis_config_", suffix=".tmp")
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as archivo:
+            archivo.write(contenido)
+        os.replace(temporal, ruta)
+    except BaseException:
+        try:
+            os.remove(temporal)
+        except OSError:
+            pass
+        raise

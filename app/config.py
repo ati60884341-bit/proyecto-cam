@@ -23,6 +23,7 @@ UMBRAL_SABOTAJE = 35.0
 INTERVALO_FATIGA_SEG = 90
 TOLERANCIA_FATIGA_SEG = 15
 
+RUTA_CONFIG_JARVIS = os.path.join(BASE_DIR, "jarvis_config.json")   # alias de la palabra de activacion (calibracion)
 RUTA_MODELO_AMENAZAS = os.path.join(BASE_DIR, "modelos", "amenazas_best.pt")
 UMBRAL_CONFIANZA_AMENAZA = 0.5
 COOLDOWN_AMENAZA_SEG = 15.0
