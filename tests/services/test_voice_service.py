@@ -125,3 +125,50 @@ def test_atender_propaga_un_error_real_del_reconocedor():
 
     with pytest.raises(RuntimeError):
         hilo._atender(b"audio", ReconocedorFalso(excepcion=RuntimeError("sin internet")))
+
+
+# ---------------- revision final (I1): la ventana de escucha ----------------
+
+def test_si_jarvis_hablo_durante_la_escucha_se_descarta_aunque_ya_no_hable():
+    """listen() vuelve 0,8 s despues del ultimo sonido: cuando Jarvis acaba de callar, `hablando` ya es False pero
+    el audio grabado incluye su voz."""
+    consultas = []
+    hilo = vs.AsistenteVozThread(esta_hablando=lambda: False,
+                                 hablo_desde=lambda t0: consultas.append(t0) or True)
+    eventos = _espiar(hilo)
+    reconocedor = ReconocedorFalso(DOS_ALTERNATIVAS)
+
+    hilo._atender(b"audio", reconocedor, desde=42.0)
+
+    assert eventos == {"hipotesis": [], "comando": [], "no_entendido": 0}
+    assert reconocedor.llamadas == []
+    assert consultas == [42.0]
+
+
+def test_si_empieza_a_hablar_durante_la_transcripcion_tambien_se_descarta_con_la_ventana():
+    estado = {"habla": False}
+    hilo = vs.AsistenteVozThread(hablo_desde=lambda t0: estado["habla"])
+    eventos = _espiar(hilo)
+    reconocedor = ReconocedorFalso(DOS_ALTERNATIVAS, efecto=lambda: estado.update(habla=True))
+
+    hilo._atender(b"audio", reconocedor, desde=1.0)
+
+    assert eventos == {"hipotesis": [], "comando": [], "no_entendido": 0}
+
+
+def test_si_jarvis_no_hablo_en_la_ventana_se_emite_normal():
+    hilo = vs.AsistenteVozThread(hablo_desde=lambda t0: False)
+    eventos = _espiar(hilo)
+
+    hilo._atender(b"audio", ReconocedorFalso(DOS_ALTERNATIVAS), desde=1.0)
+
+    assert len(eventos["hipotesis"]) == 1
+
+
+def test_sin_desde_no_se_consulta_la_ventana():
+    hilo = vs.AsistenteVozThread(hablo_desde=lambda t0: pytest.fail("no debia consultarse"))
+    eventos = _espiar(hilo)
+
+    hilo._atender(b"audio", ReconocedorFalso(DOS_ALTERNATIVAS))
+
+    assert len(eventos["hipotesis"]) == 1

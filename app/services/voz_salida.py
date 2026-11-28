@@ -15,9 +15,13 @@ import time
 
 
 def _motor_por_defecto():
+    """Un motor NUEVO por frase. `pyttsx3.init()` devolveria siempre el mismo objeto mientras alguien lo
+    referencie (un hilo colgado lo hace), y el hilo que releva a uno colgado recibiria ese motor y fallaria en
+    silencio para siempre (verificado)."""
     import pyttsx3  # perezoso: sin la libreria el gestor simplemente calla
+    from pyttsx3.engine import Engine
 
-    return pyttsx3.init()
+    return Engine(None, False)
 
 
 class GestorDeVoz:
@@ -25,6 +29,7 @@ class GestorDeVoz:
     MAXIMO_EN_COLA = 5
     LIMITE_BASE_FRASE_SEG = 10.0     # una frase no puede tardar mas que esto + SEGUNDOS_POR_CARACTER * largo
     SEGUNDOS_POR_CARACTER = 0.1
+    MAXIMO_HILOS_ABANDONADOS = 3     # con un audio que se cuelga siempre, no se acumulan hilos y objetos COM sin fin
 
     def __init__(self, fabrica_motor=None, reloj=time.monotonic, iniciar_hilo=True):
         self._fabrica = fabrica_motor or _motor_por_defecto
@@ -37,7 +42,7 @@ class GestorDeVoz:
         self._limite = 0.0        # cuanto puede durar la frase en curso
         self._fin = None          # hora en que termino la ultima frase
         self._detenido = False
-        self._generacion = 0      # sube cada vez que se abandona un hilo colgado
+        self._generacion = 0      # sube cada vez que se abandona un hilo colgado (= hilos abandonados)
         self._hilo = None
         if iniciar_hilo:
             self._lanzar_hilo()
@@ -73,6 +78,19 @@ class GestorDeVoz:
                 return (self._reloj() - self._inicio) < self._limite
             return self._fin is not None and (self._reloj() - self._fin) < self.COLA_TRAS_VOZ_SEG
 
+    @property
+    def hilos_abandonados(self):
+        return self._generacion
+
+    def hablo_desde(self, t0):
+        """True si Jarvis hablo (o estaba por dejar de contar como hablando: COLA_TRAS_VOZ_SEG) en algun momento de
+        [t0, ahora]. `hablando` solo mira el instante: un microfono que empezo a escuchar antes y cuya grabacion
+        termina 0,8 s despues del ultimo sonido ya no lo ve, y la propia voz de Jarvis pasaria como orden."""
+        with self._cv:
+            if self._hablando_ahora:
+                return self._inicio + self._limite >= t0
+            return self._fin is not None and self._fin + self.COLA_TRAS_VOZ_SEG >= t0
+
     def detener(self):
         with self._cv:
             self._detenido = True
@@ -93,6 +111,8 @@ class GestorDeVoz:
             return
         if (self._reloj() - self._inicio) < self._limite:
             return
+        if self._generacion >= self.MAXIMO_HILOS_ABANDONADOS:
+            return                       # el audio esta roto: no se acumulan mas hilos colgados
         self._generacion += 1            # el hilo viejo queda abandonado: ya no toca el estado
         self._hablando_ahora = False
         self._fin = self._reloj()

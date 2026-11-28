@@ -1,4 +1,5 @@
 import re
+import time
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
@@ -88,23 +89,31 @@ class AsistenteVozThread(QThread):
 
     IDIOMA_RECONOCIMIENTO = "es-PE"  # espanol latino: mejor precision que es-ES segun el acento
 
-    def __init__(self, device_index=None, esta_hablando=None, parent=None):
+    def __init__(self, device_index=None, esta_hablando=None, hablo_desde=None, parent=None):
         super().__init__(parent)
         self._activo = True
         self.device_index = device_index
         # callable sin argumentos (la propiedad `hablando` del GestorDeVoz): mientras es True no se escucha
         self._esta_hablando = esta_hablando or (lambda: False)
+        # callable(t0) -> bool (GestorDeVoz.hablo_desde): Jarvis hablo en algun momento desde t0 (reloj monotonico)
+        self._hablo_desde = hablo_desde or (lambda t0: False)
 
     def detener(self):
         self._activo = False
 
-    def _atender(self, audio, reconocedor):
-        """Transcribe un audio y emite el resultado; lo descarta si Jarvis esta hablando (antes de
-        transcribir o mientras se transcribe): eso seria su propia voz, no una orden."""
+    def _jarvis_hablo(self, desde):
         if self._esta_hablando():
+            return True
+        return desde is not None and self._hablo_desde(desde)
+
+    def _atender(self, audio, reconocedor, desde=None):
+        """Transcribe un audio y emite el resultado; lo descarta si Jarvis hablo mientras se grababa (`desde` = hora
+        monotonica en que empezo a escuchar) o mientras se transcribe: eso seria su propia voz, no una orden.
+        listen() vuelve 0,8 s despues del ultimo sonido, asi que mirar solo si habla AHORA no alcanza."""
+        if self._jarvis_hablo(desde):
             return
         hipotesis = transcribir(reconocedor, audio, self.IDIOMA_RECONOCIMIENTO)
-        if self._esta_hablando():
+        if self._jarvis_hablo(desde):
             return
         if not hipotesis:
             self.no_entendido.emit()
@@ -144,11 +153,12 @@ class AsistenteVozThread(QThread):
                     self.msleep(200)   # no se escucha mientras Jarvis habla: captaria su propia voz
                     continue
                 self.escuchando.emit(True)
+                desde = time.monotonic()
                 with microfono as fuente:
                     audio = reconocedor.listen(fuente, timeout=5, phrase_time_limit=6)
                 self.escuchando.emit(False)
 
-                self._atender(audio, reconocedor)
+                self._atender(audio, reconocedor, desde)
             except sr.WaitTimeoutError:
                 continue
             except sr.UnknownValueError:

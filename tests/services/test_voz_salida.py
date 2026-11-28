@@ -301,3 +301,94 @@ def test_el_limite_crece_con_el_largo_del_texto(reloj):
     finally:
         liberar.set()
         gestor.detener()
+
+
+# ---------------- revision final: la ventana de escucha (I1), el motor nuevo (I2) y el tope de hilos (I2) ----------------
+
+def test_hablo_desde_detecta_voz_dentro_de_la_ventana_aunque_ya_no_hable(reloj):
+    """listen() solo vuelve 0,8 s DESPUES del ultimo sonido: mirar `hablando` al volver no basta."""
+    gestor, _ = _gestor(reloj)
+    t0 = reloj.t
+    reloj.t += 1
+    gestor.decir("hola")
+    gestor._hablar_siguiente()
+    reloj.t += 5
+
+    assert gestor.hablando is False
+    assert gestor.hablo_desde(t0) is True
+    assert gestor.hablo_desde(reloj.t) is False          # una ventana que empieza ahora no incluye esa frase
+
+
+def test_hablo_desde_cuenta_la_cola_de_07_s_y_nunca_habla_es_false(reloj):
+    gestor, _ = _gestor(reloj)
+    assert gestor.hablo_desde(0.0) is False
+
+    gestor.decir("hola")
+    gestor._hablar_siguiente()                            # empieza y termina en t = 100
+
+    assert gestor.hablo_desde(100.5) is True              # dentro de los 0,7 s posteriores
+    assert gestor.hablo_desde(100.8) is False
+
+
+def test_hablo_desde_es_true_mientras_habla(reloj):
+    class MotorQueConsulta(MotorFalso):
+        def say(self, texto):
+            self.visto = (gestor.hablo_desde(reloj.t), gestor.hablo_desde(reloj.t - 3))
+
+    motor = MotorQueConsulta()
+    gestor = GestorDeVoz(fabrica_motor=lambda: motor, reloj=reloj, iniciar_hilo=False)
+    gestor.decir("hola")
+
+    gestor._hablar_siguiente()
+
+    assert motor.visto == (True, True)
+
+
+def test_hablo_desde_con_un_motor_colgado_cubre_el_limite_y_luego_deja_de(reloj):
+    liberar = threading.Event()
+    motor = MotorFalso(bloquear=liberar)
+    gestor = GestorDeVoz(fabrica_motor=lambda: motor, reloj=reloj)
+    try:
+        gestor.decir("hola")
+        assert motor.empezo.wait(3)
+        reloj.t += GestorDeVoz.LIMITE_BASE_FRASE_SEG + 50
+
+        assert gestor.hablando is False
+        assert gestor.hablo_desde(100.0) is True            # la ventana incluye el tramo en que 'hablaba'
+        assert gestor.hablo_desde(reloj.t) is False
+    finally:
+        liberar.set()
+        gestor.detener()
+
+
+def test_cada_frase_usa_un_motor_propio_no_el_cacheado_de_pyttsx3_Review_Focus_2():
+    """pyttsx3.init() devuelve SIEMPRE el mismo motor mientras alguien lo referencie: tras un cuelgue el hilo nuevo
+    recibiria el motor colgado y fallaria en silencio para siempre."""
+    pyttsx3 = pytest.importorskip("pyttsx3")
+    from app.services import voz_salida
+
+    a = voz_salida._motor_por_defecto()
+    b = voz_salida._motor_por_defecto()
+
+    assert a is not b
+    assert isinstance(a, pyttsx3.engine.Engine)
+
+
+def test_los_hilos_abandonados_estan_acotados(reloj):
+    liberar = threading.Event()
+    motores = [MotorFalso(bloquear=liberar) for _ in range(GestorDeVoz.MAXIMO_HILOS_ABANDONADOS + 6)]
+    it = iter(motores)
+    gestor = GestorDeVoz(fabrica_motor=lambda: next(it), reloj=reloj)
+    tope = GestorDeVoz.MAXIMO_HILOS_ABANDONADOS
+    try:
+        for i in range(tope + 4):
+            gestor.decir(f"frase {i}")
+            esperados = min(i + 1, tope + 1)
+            assert _esperar(lambda: sum(m.empezo.is_set() for m in motores) == esperados)
+            reloj.t += GestorDeVoz.LIMITE_BASE_FRASE_SEG + 5
+
+        assert gestor.hilos_abandonados == tope
+        assert sum(m.empezo.is_set() for m in motores) == tope + 1       # no se siguen creando hilos
+    finally:
+        liberar.set()
+        gestor.detener()

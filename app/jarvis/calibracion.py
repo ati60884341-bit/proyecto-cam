@@ -38,6 +38,15 @@ _COMUNES = frozenset({
     "vista", "general", "todo", "toda", "pantalla", "completa", "derecha", "izquierda", "arriba", "abajo",
 })
 
+# Palabras que, SOLAS, no pueden ser la palabra de activacion: 'ya' suelto activaria a Jarvis en cualquier charla
+# ('ya me voy') y haria que 'ya si' confirmara una accion pendiente. Dentro de una frase ('ya hardy') si valen.
+_MULETILLAS = frozenset({
+    "ya", "ok", "okey", "okay", "vale", "bueno", "buena", "bien", "pues", "eh", "ah", "ay", "uy", "hey", "oiga", "oigan",
+    "ahora", "ahorita", "claro", "listo", "lista", "perfecto", "entonces", "mira", "mire", "gracias", "adios", "aja",
+    "aqui", "ahi", "alla", "nada", "algo", "nadie", "todo", "toda", "siempre", "nunca", "tambien", "ademas",
+})
+MINIMO_LETRAS_PALABRA_SUELTA = 4
+
 RESERVADAS = frozenset(VERBOS_CONOCIDOS | _ZONAS | _ACEPTAR | _CANCELAR | _CORTESIA | _COMUNES)
 
 
@@ -55,6 +64,8 @@ def _normalizar_alias(valor):
     if len("".join(palabras)) < 2:
         return None
     if any(p in RESERVADAS for p in palabras):
+        return None
+    if len(palabras) == 1 and (len(palabras[0]) < MINIMO_LETRAS_PALABRA_SUELTA or palabras[0] in _MULETILLAS):
         return None
     return " ".join(palabras)
 

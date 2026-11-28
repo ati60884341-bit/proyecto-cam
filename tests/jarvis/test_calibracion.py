@@ -42,6 +42,26 @@ def test_frases_largas_de_una_letra_vacias_o_con_palabras_reservadas_se_rechazan
     assert calcular_alias([[frase]] * REPETICIONES) == []
 
 
+@pytest.mark.parametrize("palabra", ["ya", "bueno", "ok", "pues", "eh", "ah", "ahora", "claro", "listo", "perfecto",
+                                     "hey", "oiga", "vale", "bien", "gracias"])
+def test_una_palabra_suelta_comun_nunca_es_alias_ni_siquiera_si_se_repite_Review_final_I3(palabra):
+    """'ya' dentro de 'ya hardy' es lo medido; 'ya' SOLO activaria a Jarvis en cualquier charla ('ya me voy')
+    y 'ya si' confirmaria acciones pendientes."""
+    assert calcular_alias([[palabra]] * REPETICIONES) == []
+
+
+def test_una_palabra_suelta_demasiado_corta_se_rechaza_pero_una_frase_con_ya_se_acepta():
+    assert calcular_alias([["abc"], ["abc"]]) == []
+    assert calcular_alias([["ya hardy"], ["ya hardy"]]) == ["ya hardy"]
+
+
+def test_cargar_descarta_palabras_sueltas_comunes_guardadas_a_mano(tmp_path):
+    ruta = tmp_path / "c.json"
+    ruta.write_text(json.dumps({"alias": ["ya", "bueno", "ok", "ya hardy"]}), encoding="utf-8")
+
+    assert cargar_alias(str(ruta)) == ["ya hardy"]
+
+
 def test_una_palabra_reservada_dentro_de_una_frase_la_rechaza():
     assert calcular_alias([["ya patio"]] * REPETICIONES) == []
 
