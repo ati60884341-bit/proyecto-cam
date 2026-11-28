@@ -65,6 +65,7 @@ class MonitoreoController:
         # controlador (hereda sus reglas) y la voz de salida es un gestor con cola
         self.voz = gestor_voz if gestor_voz is not None else GestorDeVoz()
         self.tarjeta = tarjeta
+        self.view.voz_silenciada.connect(self.voz.silenciar)
         self._ruta_alias = ruta_alias
         self._ahora = ahora
         self._origen_pendiente = None        # canal por el que se propuso la confirmacion viva
@@ -614,7 +615,10 @@ class MonitoreoController:
             # equipos (negociacion del driver de audio) - sin este aviso
             # inmediato, la casilla se ve "pegada" mientras tanto
             self.view.lbl_estado_voz.setText("Conectando microfono (puede tardar hasta 15-20s)...")
-            self.hilo_voz = AsistenteVozThread(device_index=indice_microfono)
+            # el hilo ignora el microfono mientras Jarvis habla (y 0,7 s despues) y toda grabacion que se solape con
+            # su voz: asi no se oye a si mismo
+            self.hilo_voz = AsistenteVozThread(
+                device_index=indice_microfono, esta_hablando=lambda: self.voz.hablando, hablo_desde=self.voz.hablo_desde)
             self.hilo_voz.hipotesis_reconocidas.connect(self._on_hipotesis_voz)
             self.hilo_voz.error_reconocimiento.connect(
                 lambda msg: self.view.lbl_estado_voz.setText(f"Asistente: {msg}")
@@ -636,6 +640,7 @@ class MonitoreoController:
             self.view.lbl_estado_voz.setText("Asistente apagado")
 
     def _on_hipotesis_voz(self, hipotesis):
+        self.view.lbl_escucho.setText(f"Escuché: «{hipotesis[0]}»")
         self._atender(Entrada(hipotesis[0], "voz", tuple(hipotesis)))
 
     def _mover_camara(self, zona, direccion):

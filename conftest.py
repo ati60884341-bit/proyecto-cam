@@ -30,6 +30,16 @@ class CamaraFalsa(QObject):
         return None
 
 
+class EtiquetaFalsa:
+    """QLabel falso: guarda el ultimo texto."""
+
+    def __init__(self):
+        self.texto = ""
+
+    def setText(self, texto):
+        self.texto = texto
+
+
 class VistaFalsa(QObject):
     capturar_evidencia = pyqtSignal(str)
     ampliar_zona = pyqtSignal(str)
@@ -41,10 +51,13 @@ class VistaFalsa(QObject):
     resumen_solicitado = pyqtSignal()
     panico_manual = pyqtSignal()
     fatiga_confirmada = pyqtSignal()
+    voz_silenciada = pyqtSignal(bool)
 
     def __init__(self):
         super().__init__()
         self.eventos = []
+        self.lbl_estado_voz = EtiquetaFalsa()
+        self.lbl_escucho = EtiquetaFalsa()
         self.lbl_estado_amenaza = types.SimpleNamespace(setText=lambda texto: None)
         self.deteccion_amenaza_marcada = []
 
@@ -56,6 +69,39 @@ class VistaFalsa(QObject):
 
     def zona_widget(self, zona):
         return None
+
+
+class AsistenteVozFalso(QObject):
+    """Reemplaza AsistenteVozThread: mismas senales (misma aridad) y los parametros de conexion con el gestor de voz."""
+
+    hipotesis_reconocidas = pyqtSignal(object)
+    error_reconocimiento = pyqtSignal(str)
+    escuchando = pyqtSignal(bool)
+    no_entendido = pyqtSignal()
+    started = pyqtSignal()
+    finished = pyqtSignal()
+    instancias = []
+
+    def __init__(self, device_index=None, esta_hablando=None, hablo_desde=None, parent=None):
+        super().__init__(parent)
+        self.device_index = device_index
+        self.esta_hablando = esta_hablando
+        self.hablo_desde = hablo_desde
+        self.corriendo = False
+        self.detenido = False
+        AsistenteVozFalso.instancias.append(self)
+
+    def start(self):
+        self.corriendo = True
+
+    def isRunning(self):
+        return self.corriendo
+
+    def detener(self):
+        self.detenido = True
+
+    def wait(self, msecs=0):
+        return True
 
 
 class DetectorAmenazaFalso:
@@ -199,6 +245,8 @@ def construir_controlador(monkeypatch, tmp_path):
     monkeypatch.setattr("app.controllers.monitoreo_controller.DetectorAmenazaThread", DetectorAmenazaFalso)
     monkeypatch.setattr("app.controllers.monitoreo_controller.AsistenteThread", AsistenteFalso)
     AsistenteFalso.instancias = []
+    monkeypatch.setattr("app.controllers.monitoreo_controller.AsistenteVozThread", AsistenteVozFalso)
+    AsistenteVozFalso.instancias = []
     monkeypatch.setattr("app.models.zona_model.listar", lambda: [])
     calentamientos = []
     monkeypatch.setattr("app.controllers.monitoreo_controller.iniciar_calentamiento",

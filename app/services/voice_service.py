@@ -81,7 +81,6 @@ def transcribir(reconocedor, audio, idioma):
 class AsistenteVozThread(QThread):
     """Escucha el microfono en un hilo aparte para no congelar la UI (QThread)."""
 
-    comando_reconocido = pyqtSignal(str, object, str)  # accion, zona, texto_original (camino anterior, hasta el plan 1C)
     hipotesis_reconocidas = pyqtSignal(object)         # lista de str: todas las hipotesis del reconocedor, en orden
     error_reconocimiento = pyqtSignal(str)
     escuchando = pyqtSignal(bool)
@@ -119,8 +118,6 @@ class AsistenteVozThread(QThread):
             self.no_entendido.emit()
             return
         self.hipotesis_reconocidas.emit(hipotesis)
-        accion, zona, _ = interpretar_comando(hipotesis[0])
-        self.comando_reconocido.emit(accion, zona, hipotesis[0])
 
     def run(self):
         try:
@@ -168,17 +165,3 @@ class AsistenteVozThread(QThread):
                 self.escuchando.emit(False)
                 self.error_reconocimiento.emit(str(exc))
                 self.msleep(1500)
-
-
-def hablar(texto):
-    """Sintesis de voz (TTS) de respuesta. Falla en silencio si no hay motor disponible."""
-    try:
-        import pyttsx3
-
-        motor = pyttsx3.init()
-        motor.setProperty("rate", 175)
-        motor.say(texto)
-        motor.runAndWait()
-        motor.stop()
-    except Exception:
-        pass

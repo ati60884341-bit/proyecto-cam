@@ -31,3 +31,16 @@ def test_set_deteccion_amenaza_marca_la_casilla_sin_emitir_la_senal():
     assert vista.chk_amenaza.isChecked() is True
 
     assert emitidas == []
+
+
+def test_dashboard_tiene_lo_escuchado_y_la_casilla_de_silencio():
+    vista = DashboardView([])
+    emitidas = []
+    vista.voz_silenciada.connect(emitidas.append)
+
+    vista.lbl_escucho.setText("Escuché: «hola»")
+    vista.chk_silencio.setChecked(True)
+    vista.chk_silencio.setChecked(False)
+
+    assert vista.lbl_escucho.text() == "Escuché: «hola»"
+    assert emitidas == [True, False]

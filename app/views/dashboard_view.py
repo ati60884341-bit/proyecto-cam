@@ -99,6 +99,7 @@ class DashboardView(QWidget):
     deteccion_gesto_alternada = pyqtSignal(bool)
     deteccion_amenaza_alternada = pyqtSignal(bool)
     resumen_solicitado = pyqtSignal()
+    voz_silenciada = pyqtSignal(bool)   # True = Jarvis solo responde en pantalla
 
     def __init__(self, camaras, parent=None):
         super().__init__(parent)
@@ -147,6 +148,12 @@ class DashboardView(QWidget):
         v.addWidget(self.chk_voz)
         self.lbl_estado_voz = QLabel("Asistente apagado")
         v.addWidget(self.lbl_estado_voz)
+        self.lbl_escucho = QLabel("Escuché: —")   # lo que reconocio el microfono, para detectar errores de reconocimiento
+        self.lbl_escucho.setWordWrap(True)
+        v.addWidget(self.lbl_escucho)
+        self.chk_silencio = QCheckBox("Silenciar la voz de Jarvis (solo pantalla)")
+        self.chk_silencio.toggled.connect(self.voz_silenciada.emit)
+        v.addWidget(self.chk_silencio)
 
         fila_manual = QHBoxLayout()
         self.campo_comando = QLineEdit()
