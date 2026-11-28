@@ -1,4 +1,5 @@
 import types
+from datetime import datetime, timedelta
 
 import pytest
 from PyQt6.QtCore import QObject, pyqtSignal
@@ -125,8 +126,70 @@ class AsistenteFalso(QObject):
         self.terminado = True
 
 
+class RelojFalso:
+    """Reloj inyectable para el controlador y Jarvis: `avanzar(segundos)` mueve el tiempo."""
+
+    def __init__(self):
+        self.t = datetime(2026, 11, 27, 12, 0, 0)
+
+    def __call__(self):
+        return self.t
+
+    def avanzar(self, segundos):
+        self.t += timedelta(seconds=segundos)
+
+
+class GestorDeVozFalso:
+    """Mismo contrato que GestorDeVoz sin audio ni hilos: guarda lo que se le pide decir."""
+
+    def __init__(self):
+        self.dichas = []
+        self.silenciado = False
+        self.hablando = False
+        self.habla_en_la_ventana = False
+        self.consultas_de_ventana = []
+        self.detenido = False
+
+    def decir(self, texto):
+        if not self.silenciado:
+            self.dichas.append(texto)
+
+    def silenciar(self, silenciado):
+        self.silenciado = bool(silenciado)
+
+    def hablo_desde(self, t0):
+        self.consultas_de_ventana.append(t0)
+        return self.habla_en_la_ventana
+
+    def detener(self):
+        self.detenido = True
+
+
+class TarjetaFalsa(QObject):
+    """Mismas senales y metodos que TarjetaConfirmacion; guarda lo ultimo que se le mostro."""
+
+    aceptada = pyqtSignal()
+    cancelada = pyqtSignal()
+
+    def __init__(self):
+        super().__init__()
+        self.visible = False
+        self.descripcion = None
+        self.segundos = None
+
+    def mostrar(self, descripcion, segundos):
+        self.visible, self.descripcion, self.segundos = True, descripcion, segundos
+
+    def actualizar_segundos(self, segundos):
+        if self.visible:
+            self.segundos = segundos
+
+    def ocultar(self):
+        self.visible, self.descripcion, self.segundos = False, None, None
+
+
 @pytest.fixture
-def construir_controlador(monkeypatch):
+def construir_controlador(monkeypatch, tmp_path):
     """Fabrica un MonitoreoController listo para pruebas. Depende
     explícitamente de `monkeypatch` para que, al terminar el test, ESTE
     fixture se desarme antes que monkeypatch (orden inverso al de
@@ -137,14 +200,23 @@ def construir_controlador(monkeypatch):
     monkeypatch.setattr("app.controllers.monitoreo_controller.AsistenteThread", AsistenteFalso)
     AsistenteFalso.instancias = []
     monkeypatch.setattr("app.models.zona_model.listar", lambda: [])
+    calentamientos = []
+    monkeypatch.setattr("app.controllers.monitoreo_controller.iniciar_calentamiento",
+                        lambda *a, **k: calentamientos.append(1))
 
     from app.controllers.monitoreo_controller import MonitoreoController
 
     controladores = []
 
-    def _construir(camaras=None, usuario=None):
+    def _construir(camaras=None, usuario=None, **extra):
         vista = VistaFalsa()
-        controlador = MonitoreoController(vista, usuario or {"IdUsuario": 1}, camaras or [], lambda: None)
+        # el gestor de voz, la tarjeta y el archivo de alias son falsos/temporales: ningun test toca audio ni el
+        # jarvis_config.json real
+        parametros = dict(gestor_voz=GestorDeVozFalso(), tarjeta=TarjetaFalsa(),
+                          ruta_alias=str(tmp_path / "jarvis_config.json"))
+        parametros.update(extra)
+        controlador = MonitoreoController(vista, usuario or {"IdUsuario": 1}, camaras or [], lambda: None,
+                                          **parametros)
         controladores.append(controlador)
         # el arranque del detector esta diferido (QTimer.singleShot) para no
         # competir con el arranque de las camaras; se procesa de una vez
@@ -152,6 +224,7 @@ def construir_controlador(monkeypatch):
         QApplication.processEvents()
         return controlador, vista
 
+    _construir.calentamientos = calentamientos
     yield _construir
 
     QApplication.processEvents()

@@ -4,6 +4,7 @@ import pytest
 
 from app.services.asistente_service import RespuestaAsistente
 from app.services.asistente_sensibilidad import MENSAJE_SENSIBLE_VOZ
+from app.jarvis.nucleo import Entrada
 from conftest import AsistenteFalso, CamaraFalsa
 
 PREGUNTA = "¿cuántas evidencias hay en el patio?"
@@ -16,13 +17,15 @@ def ctx(construir_controlador, monkeypatch):
     los efectos secundarios reemplazados por registradores."""
     controlador, vista = construir_controlador()
     controlador.hilos_camara["Patio"] = CamaraFalsa()
+    controlador.zonas_por_nombre.update({"Ingreso": {"IdZona": 1}, "Patio": {"IdZona": 3}})   # lo que da la BD
     registros, hablado, capturas = [], [], []
     monkeypatch.setattr(
         "app.controllers.monitoreo_controller.comando_model.registrar",
-        lambda id_usuario, comando, resultado: registros.append((id_usuario, comando, resultado)),
+        lambda id_usuario, comando, resultado, origen=None, confirmada_por=None: registros.append(
+            (id_usuario, comando, resultado)),
     )
     controlador._decir = hablado.append
-    controlador.capturar_evidencia = capturas.append
+    controlador.capturar_evidencia = lambda zona: capturas.append(zona) or True
     return type("Ctx", (), dict(c=controlador, v=vista, registros=registros, hablado=hablado, capturas=capturas))
 
 
@@ -35,7 +38,7 @@ def test_pregunta_por_texto_va_al_asistente_y_no_al_regex(ctx):
 
 
 def test_pregunta_por_voz_con_accion_capturar_no_captura(ctx):
-    ctx.c._on_comando_voz_reconocido("capturar", "patio", PREGUNTA)
+    ctx.c._atender(Entrada(f"jarvis {PREGUNTA}", "voz", (f"jarvis {PREGUNTA}",)))
 
     assert len(AsistenteFalso.instancias) == 1
     assert ctx.capturas == []
@@ -83,7 +86,7 @@ def test_no_disponible_registra_aviso_y_no_rompe_otros_comandos(ctx):
 
     assert any("Asistente no disponible: sin Ollama" in e for e in ctx.v.eventos)
     assert ctx.registros[0] == (1, PREGUNTA, "Asistente no disponible: sin Ollama")
-    assert ctx.registros[1][1:] == ("vista general", "Mostrando vista general de las zonas")
+    assert ctx.registros[1][1:] == ("vista general", "Mostrando la vista general")
 
 
 def test_segunda_pregunta_con_asistente_ocupado_avisa_y_no_inicia_otro_hilo(ctx):
