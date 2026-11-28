@@ -1,3 +1,4 @@
+import math
 import os
 import time
 from datetime import datetime, timedelta
@@ -65,6 +66,15 @@ class MonitoreoController:
         self.voz = gestor_voz if gestor_voz is not None else GestorDeVoz()
         self.tarjeta = tarjeta
         self._ruta_alias = ruta_alias
+        self._ahora = ahora
+        self._origen_pendiente = None        # canal por el que se propuso la confirmacion viva
+        self._descripcion_en_tarjeta = None
+        self._timer_confirmacion = QTimer()  # cuenta regresiva y vencimiento de la tarjeta
+        self._timer_confirmacion.setInterval(500)
+        self._timer_confirmacion.timeout.connect(self._tick_confirmacion)
+        if tarjeta is not None:
+            tarjeta.aceptada.connect(self._aceptar_por_boton)
+            tarjeta.cancelada.connect(self._cancelar_por_boton)
         self.entorno = EntornoMonitoreo(self, ir_a_dashboard or (lambda: None))
         self.jarvis = Jarvis(self.entorno, lambda: list(self.zonas_por_nombre), alias=cargar_alias(ruta_alias),
                              ahora=ahora)
@@ -473,6 +483,12 @@ class MonitoreoController:
         self._aplicar(entrada, self.jarvis.procesar(entrada), origen or entrada.origen)
 
     def _aplicar(self, entrada, resultado, origen):
+        self._mostrar_resultado(entrada, resultado, origen)
+        if resultado.tipo == "pendiente":
+            self._origen_pendiente = origen
+        self._sincronizar_tarjeta()
+
+    def _mostrar_resultado(self, entrada, resultado, origen):
         """Pantalla, voz y auditoria de un Resultado de Jarvis (las ordenes escritas no se dicen en voz alta)."""
         if resultado.tipo == "datos":
             self._iniciar_asistente(lambda: responder_detallado(resultado.consulta), entrada.texto, "ASISTENTE", origen)
@@ -495,6 +511,47 @@ class MonitoreoController:
                 origen=origen if origen in ("voz", "texto", "boton") else None, confirmada_por=confirmada_por)
         except Exception as exc:
             self.view.registrar_evento(f"[AUDITORIA] no se pudo registrar: {exc}")
+
+    # ---------------- confirmacion pendiente: tarjeta, cuenta regresiva y botones ----------------
+    def _aceptar_por_boton(self):
+        self._aplicar(Entrada("[botón] Aceptar", "texto"), self.jarvis.aceptar_por_boton(), "boton")
+
+    def _cancelar_por_boton(self):
+        self._aplicar(Entrada("[botón] Cancelar", "texto"), self.jarvis.cancelar_por_boton(), "boton")
+
+    def _tick_confirmacion(self):
+        self._sincronizar_tarjeta()
+
+    def _reportar_vencimiento(self):
+        """Una confirmacion vencida se avisa UNA vez (pantalla, y voz si se propuso hablando) y no se ejecuta."""
+        resultado = self.jarvis.revisar_vencimiento()
+        if resultado is not None:
+            origen, self._origen_pendiente = self._origen_pendiente or "texto", None
+            self._aplicar(Entrada("[confirmación]", "texto"), resultado, origen)
+
+    def _sincronizar_tarjeta(self):
+        """Deja la tarjeta y el temporizador como la pendiente de Jarvis: mostrada con los segundos que quedan, o
+        oculta. Nunca propaga: se llama desde un temporizador y desde slots de Qt."""
+        try:
+            self._reportar_vencimiento()
+            pendiente = self.jarvis.pendiente()
+            if pendiente is None:
+                if self.tarjeta is not None:
+                    self.tarjeta.ocultar()
+                self._descripcion_en_tarjeta = None
+                self._timer_confirmacion.stop()
+                return
+            restante = max(0, math.ceil((pendiente.vence - self._ahora()).total_seconds()))
+            if self.tarjeta is not None:
+                if self._descripcion_en_tarjeta != pendiente.descripcion:
+                    self.tarjeta.mostrar(pendiente.descripcion, restante)
+                    self._descripcion_en_tarjeta = pendiente.descripcion
+                else:
+                    self.tarjeta.actualizar_segundos(restante)
+            if not self._timer_confirmacion.isActive():
+                self._timer_confirmacion.start()
+        except Exception as exc:
+            self.view.registrar_evento(f"[CONFIRMACION] error al actualizar la tarjeta: {exc}")
 
     # ---------------- asistente conversacional ----------------
     def _iniciar_asistente(self, tarea, comando, etiqueta, origen=None):
@@ -685,6 +742,7 @@ class MonitoreoController:
     # ---------------- apagado ----------------
     def detener(self):
         self._cortar_asistente()
+        self._timer_confirmacion.stop()
         self.voz.detener()
         # se pide el paro de todos los hilos primero (en paralelo) y luego
         # se espera cada uno: mucho mas rapido que detener+esperar de a uno

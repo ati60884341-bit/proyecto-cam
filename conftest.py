@@ -230,3 +230,4 @@ def construir_controlador(monkeypatch, tmp_path):
     QApplication.processEvents()
     for controlador in controladores:
         controlador.fatiga.detener()
+        controlador._timer_confirmacion.stop()
