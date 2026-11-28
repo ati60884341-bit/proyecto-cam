@@ -229,12 +229,33 @@ _REGLAS_PROHIBIDAS = (
 )
 
 
+_CLITICOS = ("les", "los", "las", "nos", "me", "te", "lo", "la", "le", "se")
+_DAR = {"dar", "da", "dale", "dales", "dame"}
+
+
+def _verbo_base(cabeza, verbos):
+    """'borrame' -> 'borra', 'activalas' -> 'activa': el verbo con pronombres pegados."""
+    if cabeza in verbos:
+        return cabeza
+    for clitico in _CLITICOS:
+        if cabeza.endswith(clitico) and cabeza[: -len(clitico)] in verbos:
+            return cabeza[: -len(clitico)]
+    return cabeza
+
+
 def es_prohibida(texto_normalizado: str) -> bool:
     tokens = _tokens(texto_normalizado)
     if not tokens:
         return False
     cabeza, resto = tokens[0], set(tokens[1:])
+    # 'da de baja la camara' / 'dale de baja a la camara': es quitar la camara
+    if cabeza in _DAR and tokens[1:3] == ["de", "baja"] and resto & {"camara", "camaras"}:
+        return True
     for verbos, objetos, *excluye in _REGLAS_PROHIBIDAS:
-        if cabeza in verbos and resto & objetos and not (excluye and resto & excluye[0]):
+        golpe = resto & objetos
+        # las manos solo son el gesto del panico junto a 'deteccion' ('prenda roja en la mano' no lo es)
+        if golpe and golpe <= {"mano", "manos"} and "deteccion" not in resto:
+            continue
+        if _verbo_base(cabeza, verbos) in verbos and golpe and not (excluye and resto & excluye[0]):
             return True
     return False

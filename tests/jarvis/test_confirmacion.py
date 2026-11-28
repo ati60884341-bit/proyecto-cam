@@ -127,3 +127,13 @@ def test_clasificar_respuesta_no_depende_de_que_haya_una_pendiente(texto, espera
     from app.jarvis.confirmacion import clasificar_respuesta
 
     assert clasificar_respuesta(texto) == esperado
+
+
+@pytest.mark.parametrize("texto, esperado", [
+    ("no no no", "cancelar"), ("si si si", "aceptar"), ("no no", "cancelar"), ("dale dale dale", "aceptar"),
+    ("no no no no", None), ("no no si", None), ("si no si", None), ("si si si si", None),
+])
+def test_repetir_la_misma_respuesta_hasta_tres_veces_cuenta(texto, esperado):
+    from app.jarvis.confirmacion import clasificar_respuesta
+
+    assert clasificar_respuesta(texto) == esperado

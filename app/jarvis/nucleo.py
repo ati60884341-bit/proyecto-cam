@@ -5,7 +5,7 @@ ejecutan directo; las que escriben con duda, o de alto impacto, quedan como CONF
 (voz, texto o botón, 15 s, y nunca se ejecutan al vencer). `procesar` JAMAS lanza una excepción al
 llamador: en un hilo de Qt eso abortaria el proceso."""
 import traceback
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Callable, Iterable, Optional, Sequence
 
@@ -19,6 +19,8 @@ from app.services.asistente_sensibilidad import MENSAJE_SENSIBLE_VOZ
 MENSAJE_PROHIBIDA = "Eso se hace a mano en pantalla."
 MENSAJE_ERROR = "No pude ejecutar eso."
 MENSAJE_REPETIR = "No lo escuché con claridad; repítelo."
+MENSAJE_UNA_ORDEN = "Dime una orden a la vez."
+_CONECTORES = frozenset({"y", "luego", "despues", "ademas", "tambien"})
 _ESCRITURA = (Riesgo.ESCRIBIR_BAJO, Riesgo.ESCRIBIR_ALTO, Riesgo.EXTERNO)
 _FALTANTE = {"zona": "Indica en qué zona.", "direccion": "Indica hacia dónde.",
              "numero": "Indica el número de la evidencia.", "pantalla": "Indica qué pantalla abrir.",
@@ -44,6 +46,7 @@ class Resultado:
     pendiente: Optional[Pendiente] = None
     sensible: bool = False
     confirmada_por: Optional[str] = None   # voz | texto | boton | directa
+    texto: str = ""                         # lo que Jarvis realmente uso: la hipotesis elegida o el texto escrito
 
 
 def _resultado_fijo(tipo, texto="", **resto):
@@ -70,6 +73,7 @@ class Jarvis:
         self._zonas = zonas
         self._ahora = ahora
         self._alias = list(alias)
+        self._texto_usado = ""
         self._gestor = GestorDeConfirmacion(ahora)
 
     # ---------------- API ----------------
@@ -78,11 +82,13 @@ class Jarvis:
         self._alias = list(alias)
 
     def procesar(self, entrada: Entrada) -> Resultado:
+        self._texto_usado = entrada.texto
         try:
-            return self._procesar(entrada)
+            resultado = self._procesar(entrada)
         except Exception:
             traceback.print_exc()
-            return _resultado_fijo("error", MENSAJE_ERROR)
+            resultado = _resultado_fijo("error", MENSAJE_ERROR)
+        return replace(resultado, texto=self._texto_usado)
 
     def proponer(self, acciones, origen: str, descripcion: str) -> Resultado:
         """Deja una confirmacion pendiente (la usan las sugerencias y las acciones de alto impacto)."""
@@ -90,10 +96,13 @@ class Jarvis:
             if not acciones or any(nombre not in REGISTRO for nombre, _ in acciones):
                 return _resultado_fijo("error", MENSAJE_ERROR)   # nunca una pendiente que no se puede ejecutar
             pendiente = self._gestor.proponer(acciones, origen, descripcion)
-            texto = f"{descripcion}. ¿Lo hago? Di «jarvis, sí» o usa el botón (15 s)."
+            hablado = f"{descripcion}. ¿Lo hago?"
+            pantalla = f"{hablado} Di «jarvis, sí» o usa el botón (15 s)."
             if self._gestor.reemplazada is not None:
-                texto = f"Reemplazo la confirmación anterior. {texto}"
-            return Resultado("pendiente", texto_pantalla=texto, texto_hablado=texto, pendiente=pendiente)
+                hablado = f"Reemplazo la confirmación anterior. {hablado}"
+                pantalla = f"Reemplazo la confirmación anterior. {pantalla}"
+            # la VOZ no dice la frase que confirma: un eco residual del altavoz no debe poder confirmar solo
+            return Resultado("pendiente", texto_pantalla=pantalla, texto_hablado=hablado, pendiente=pendiente)
         except Exception:
             traceback.print_exc()
             return _resultado_fijo("error", MENSAJE_ERROR)
@@ -145,6 +154,7 @@ class Jarvis:
             # la hipotesis de menor confianza se acepta para comandos reversibles, pero NO para
             # confirmar ni para escribir: ahi la palabra de activacion debe estar en la principal
             principal = texto == hipotesis[0]
+            self._texto_usado = texto
         else:
             texto = entrada.texto
 
@@ -154,6 +164,8 @@ class Jarvis:
             return Resultado("ignorado")
 
         respuesta = self._gestor.respuesta(normal)
+        if respuesta and ("?" in sin_palabra or "¿" in sin_palabra):
+            return _resultado_fijo("ignorado", MENSAJE_REPETIR)    # '¿si?' es una pregunta, no una respuesta
         if respuesta == "aceptar":
             if not principal:
                 return _resultado_fijo("ignorado", MENSAJE_REPETIR)   # ej.: oyo "no" y "jarvis si": no se confirma
@@ -166,9 +178,34 @@ class Jarvis:
         intencion = interpretar(sin_palabra, self._zonas(), ahora=self._ahora())
         if intencion.tipo == "prohibida":
             return _resultado_fijo("prohibida", MENSAJE_PROHIBIDA)
+        if self._son_dos_ordenes(normal, intencion):
+            return _resultado_fijo("faltante", MENSAJE_UNA_ORDEN)
         if intencion.tipo == "datos":
             return Resultado("datos", consulta=sin_palabra)
         return self._comando(intencion, principal)
+
+    def _son_dos_ordenes(self, normal, intencion):
+        """'apaga la deteccion y toma una foto': ejecutar una y perder la otra en silencio es peor que pedir que se
+        diga de una en una. Cuenta cuando ambos lados son ordenes, o el izquierdo es largo y el derecho es orden."""
+        if intencion.tipo == "prohibida":
+            return False
+        tokens = normal.split()
+        for i, token in enumerate(tokens):
+            if token not in _CONECTORES or i == 0:
+                continue
+            izquierda = tokens[:i]
+            derecha = tokens[i + 1:]
+            while derecha and derecha[0] in _CONECTORES:
+                derecha = derecha[1:]
+            if len(derecha) < 2:
+                continue
+            tipo_der = interpretar(" ".join(derecha), self._zonas(), ahora=self._ahora()).tipo
+            if tipo_der == "datos":
+                continue
+            tipo_izq = interpretar(" ".join(izquierda), self._zonas(), ahora=self._ahora()).tipo
+            if tipo_izq != "datos" or len(izquierda) >= 2:
+                return True
+        return False
 
     def _es_orden(self, hipotesis):
         return interpretar(quitar_palabra(hipotesis, self._alias), self._zonas(), ahora=self._ahora()).tipo != "datos"
@@ -187,7 +224,7 @@ class Jarvis:
         pendiente, un si/no sin mas se ignora, pero una orden o consulta con una alternativa si/no sigue su
         camino. None = no es un si/no: sigue el flujo normal."""
         clases = [clasificar_respuesta(normalizar(quitar_palabra(h, self._alias)))
-                  for h in hipotesis if contiene_palabra(h, self._alias)]
+                  for h in hipotesis if contiene_palabra(h, self._alias) and "?" not in h and "¿" not in h]
         if not any(clases):
             return None
         principal = hipotesis[0]
@@ -237,6 +274,8 @@ class Jarvis:
         pendiente = self._gestor.aceptar()
         if pendiente is None:
             return Resultado("ignorado")
+        if any(nombre not in REGISTRO for nombre, _ in pendiente.acciones):
+            return _resultado_fijo("error", MENSAJE_ERROR)        # la accion ya no existe: no se ejecuta nada
         textos, sensible = [], False
         for nombre, ranuras in pendiente.acciones:
             try:

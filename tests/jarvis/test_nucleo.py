@@ -255,7 +255,8 @@ def test_sí_el_patio_no_confirma_pero_se_interpreta_como_cualquier_frase(jarvis
 
     r = texto(jarvis, "si el patio")
 
-    assert r.tipo != "confirmada" and entorno.llamadas == []
+    assert r.tipo == "datos" and r.consulta == "si el patio"
+    assert entorno.llamadas == [] and jarvis.pendiente() is not None      # y la pendiente sigue viva
 
 
 def test_proponer_de_nuevo_reemplaza_y_lo_dice(jarvis, entorno):
@@ -589,7 +590,7 @@ def test_preparar_resuelve_el_conjunto_antes_de_proponer_y_se_ejecuta_solo_al_co
     assert r.tipo == "pendiente" and "Atender 2 incidencias de prueba" in r.texto_pantalla
     assert ejecutadas == [] and entorno.llamadas == []
     assert texto(jarvis, "sí").tipo == "confirmada"
-    assert ejecutadas == [{"ids": [1, 2], "descripcion": "Atender 2 incidencias de prueba"}]
+    assert ejecutadas == [{"ids": (1, 2), "descripcion": "Atender 2 incidencias de prueba"}]   # ranuras congeladas
 
 
 def test_si_preparar_devuelve_texto_es_sin_efecto_y_no_hay_pendiente(jarvis, monkeypatch):
@@ -858,3 +859,95 @@ def test_atender_con_un_numero_suelto_pide_aclarar_en_vez_de_descartarlo(jarvis,
     r = texto(jarvis, "atiende la incidencia 12 del patio")
 
     assert r.tipo == "faltante" and jarvis.pendiente() is None
+
+
+# ---------------- menores 1A/1C: preguntas, repeticiones, ordenes dobles, pendiente inmutable ----------------
+
+@pytest.mark.parametrize("frase", ["¿sí?", "¿no?"])
+def test_una_pregunta_nunca_confirma_ni_cancela(jarvis, entorno, frase):
+    jarvis.proponer(VISTA, "alto_impacto", "Mostrar la vista general")
+
+    r = texto(jarvis, frase)
+
+    assert r.tipo == "ignorado" and jarvis.pendiente() is not None and entorno.llamadas == []
+
+
+def test_una_pregunta_hablada_tampoco_confirma(jarvis, entorno):
+    jarvis.proponer(VISTA, "alto_impacto", "Mostrar la vista general")
+
+    assert voz(jarvis, "jarvis ¿sí?").tipo != "confirmada" and entorno.llamadas == []
+
+
+def test_no_no_no_cancela(jarvis, entorno):
+    jarvis.proponer(VISTA, "alto_impacto", "Mostrar la vista general")
+
+    assert voz(jarvis, "jarvis no no no").tipo == "cancelada" and jarvis.pendiente() is None
+
+
+@pytest.mark.parametrize("frase", [
+    "apaga la detección de amenazas y toma una foto del patio", "toma una foto del patio y apaga la detección de amenazas",
+    "aleja el patio y acerca el ingreso", "cierra el turno y abre incidencias", "atiende todas luego cierra el turno",
+])
+def test_dos_ordenes_en_una_frase_no_ejecutan_ninguna(jarvis, entorno, frase):
+    entorno.atendibles = _filas(9)
+
+    r = texto(jarvis, frase)
+
+    assert r.tipo == "faltante" and r.texto_pantalla == "Dime una orden a la vez."
+    assert entorno.llamadas == [] and jarvis.pendiente() is None
+
+
+@pytest.mark.parametrize("frase", ["acerca el patio y el ingreso", "mueve la cámara del patio a la derecha y arriba",
+                                   "abre incidencias del patio y del ingreso"])
+def test_un_y_dentro_de_una_sola_orden_no_se_confunde_con_dos(jarvis, frase):
+    assert texto(jarvis, frase).texto_pantalla != "Dime una orden a la vez."
+
+
+def test_el_ranuras_de_una_pendiente_no_cambia_si_se_muta_el_original(jarvis, entorno):
+    ranuras = {"zona": "Patio"}
+    jarvis.proponer((("capturar", ranuras),), "sugerencia", "Capturar evidencia en Patio")
+
+    ranuras["zona"] = "Ingreso"
+    texto(jarvis, "sí")
+
+    assert entorno.llamadas == [("capturar", "Patio")]
+
+
+def test_la_pendiente_expuesta_no_se_puede_mutar(jarvis):
+    r = jarvis.proponer((("capturar", {"zona": "Patio"}),), "sugerencia", "x")
+
+    with pytest.raises(TypeError):
+        r.pendiente.acciones[0][1]["zona"] = "Ingreso"
+
+
+def test_si_la_accion_desaparece_del_registro_antes_de_aceptar_es_error_y_no_se_ejecuta(jarvis, entorno, monkeypatch):
+    jarvis.proponer(CAPTURA, "sugerencia", "x")
+    monkeypatch.delitem(REGISTRO, "capturar")
+
+    r = texto(jarvis, "sí")
+
+    assert r.tipo == "error" and entorno.llamadas == []
+
+
+def test_el_texto_usado_es_la_hipotesis_elegida_y_no_la_primera(jarvis):
+    r = voz(jarvis, "ya Hardy acerca el patio", "jarvis acerca el patio")
+
+    assert r.texto == "jarvis acerca el patio"
+    assert texto(jarvis, "acerca el patio").texto == "acerca el patio"
+
+
+def test_el_texto_usado_de_una_confirmacion_por_voz_es_la_principal(jarvis):
+    jarvis.proponer(VISTA, "alto_impacto", "Mostrar la vista general")
+
+    assert voz(jarvis, "jarvis y", "jarvis sí").texto == "jarvis y"
+
+
+def test_la_voz_de_una_propuesta_no_dice_la_frase_de_confirmacion_pero_la_pantalla_si(jarvis):
+    r = jarvis.proponer(VISTA, "alto_impacto", "Mostrar la vista general")
+
+    assert "jarvis, sí" in r.texto_pantalla and "botón" in r.texto_pantalla
+    assert r.texto_hablado == "Mostrar la vista general. ¿Lo hago?"
+    assert "jarvis" not in r.texto_hablado.lower()
+    reemplazo = jarvis.proponer(VISTA, "alto_impacto", "Otra")
+    assert reemplazo.texto_hablado.startswith("Reemplazo la confirmación anterior.")
+    assert "jarvis" not in reemplazo.texto_hablado.lower()

@@ -64,3 +64,28 @@ def test_quitar_palabra(texto, esperado):
 
 def test_quitar_palabra_tambien_quita_un_alias():
     assert quitar_palabra("Oye ya Hardy marca eso", alias=["ya hardy"]) == "Oye marca eso"
+
+
+# ---------------- menores 1A: la palabra de activacion en una posicion razonable ----------------
+
+@pytest.mark.parametrize("texto", [
+    "dile a jarvis que sí", "el nombre jarvis es bonito", "pregúntale a charles qué hora es",
+    "mi amigo jarvis acerca el patio de noche",
+])
+def test_nombrar_a_jarvis_en_medio_de_una_frase_no_lo_activa(texto):
+    assert not contiene_palabra(texto)
+    assert quitar_palabra(texto) == texto
+
+
+@pytest.mark.parametrize("texto", [
+    "quiero que jarvis acerque el patio", "acerca el patio jarvis", "acerca el patio jarvis por favor",
+    "Oye, buenos días jarvis acerca el patio", "puedes jarvis acercar el patio", "Hola Charles acerca el patio",
+    "acerca el patio, Jarvis.",
+])
+def test_la_palabra_al_principio_tras_un_saludo_o_al_final_si_activa(texto):
+    assert contiene_palabra(texto)
+
+
+def test_el_alias_de_calibracion_sigue_la_misma_regla_de_posicion():
+    assert contiene_palabra("Oye ya Hardy acerca el patio", alias=["ya hardy"])
+    assert not contiene_palabra("dile a ya hardy que sí", alias=["ya hardy"])
