@@ -643,7 +643,9 @@ def test_el_resumen_de_turno_sin_panico_ni_amenaza_no_es_sensible(monkeypatch):
 def test_el_resumen_sin_incidencias_no_es_sensible(monkeypatch):
     monkeypatch.setattr(svc.incidencia_model, "listar", lambda **kw: [])
 
-    assert svc.generar_resumen_turno_detallado(AHORA, None, ClienteFalso()) == (svc.MENSAJE_SIN_INCIDENCIAS_TURNO, False)
+    r = svc.generar_resumen_turno_detallado(AHORA, None, ClienteFalso())
+
+    assert (r.texto, r.sensible) == (svc.MENSAJE_SIN_INCIDENCIAS_TURNO, False)
 
 
 def test_generar_resumen_turno_sigue_devolviendo_solo_el_texto(monkeypatch):
@@ -727,3 +729,106 @@ def test_iniciar_calentamiento_corre_en_otro_hilo_y_no_bloquea(monkeypatch):
 
     assert hilos and hilos[0] != threading.get_ident()
     assert hilo.daemon is True and not hilo.is_alive()
+
+
+# ---------------- Fase 3, Tarea 7: respuesta detallada, resultado del hilo y frase de sugerencia ----------------
+
+def test_responder_detallado_devuelve_la_herramienta_los_argumentos_y_las_filas_reales(herramienta):
+    herramienta([FILA])
+
+    r = svc.responder_detallado("¿qué pasó en el patio?", ClienteFalso(_texto("Hubo un sabotaje en Patio.")), AHORA)
+
+    assert r.herramienta == "listar_incidencias" and r.argumentos == {"zona": "Patio"} and list(r.filas) == [FILA]
+
+
+def test_responder_detallado_sin_resultado_deja_los_campos_nuevos_vacios(monkeypatch):
+    r = svc.responder_detallado("blablabla", ClienteFalso(), AHORA)
+
+    assert (r.herramienta, r.argumentos, tuple(r.filas)) == (None, None, ())
+
+
+def test_la_respuesta_asistente_de_dos_argumentos_sigue_valiendo():
+    r = svc.RespuestaAsistente("x", True)
+
+    assert (r.texto, r.sensible, r.herramienta, r.argumentos, r.filas) == ("x", True, None, None, ())
+
+
+def test_asistente_thread_deja_el_resultado_antes_de_emitir():
+    visto = []
+    detalle = svc.RespuestaAsistente("x", False, "listar_incidencias", {"zona": "Patio"}, [FILA])
+    hilo = svc.AsistenteThread(lambda: detalle)
+    hilo.respuesta_lista.connect(lambda texto, sensible: visto.append(hilo.resultado))
+
+    hilo.run()
+
+    assert visto == [detalle] and hilo.resultado is detalle
+
+
+def test_asistente_thread_con_una_tarea_que_devuelve_str_deja_resultado_en_none():
+    hilo = svc.AsistenteThread(lambda: "listo")
+
+    hilo.run()
+
+    assert hilo.resultado is None
+
+
+def test_asistente_thread_sin_correr_no_tiene_resultado():
+    assert svc.AsistenteThread(lambda: "x").resultado is None
+
+
+# ---------------- redactar_sugerencia ----------------
+
+from app.jarvis.sugerencias import sugerir as _sugerir
+
+_SABOTAJE = {"IdIncidencia": 9, "Tipo": "Sabotaje", "Zona": "Patio", "FechaHora": "2026-11-27 11:20:00"}
+
+
+def _sugerencia(regla):
+    if regla == 1:
+        return _sugerir([dict(_SABOTAJE, Tipo="Panico")], {}, ["Patio"])
+    if regla == 2:
+        return _sugerir([_SABOTAJE], {}, ["Patio"])
+    if regla == 3:
+        return _sugerir([], {"Patio": "sin_senal"}, ["Patio"])
+    return _sugerir([], {}, ["Patio"])
+
+
+def test_redactar_sugerencia_devuelve_la_frase_del_llm_si_pasa_el_guardarrail():
+    cliente = ClienteFalso(_texto("Hay un sabotaje pendiente en Patio; conviene revisarlo."))
+
+    assert svc.redactar_sugerencia(_sugerencia(2), cliente) == "Hay un sabotaje pendiente en Patio; conviene revisarlo."
+
+
+def test_redactar_sugerencia_de_camara_caida():
+    cliente = ClienteFalso(_texto("La cámara de Patio perdió la señal; conviene reconectarla."))
+
+    assert "Patio" in svc.redactar_sugerencia(_sugerencia(3), cliente)
+
+
+@pytest.mark.parametrize("respuesta", [
+    "Hay 7 sabotajes en Patio.",                       # cifra inventada
+    "Conviene revisar la entrada.",                    # no menciona la zona
+    "",                                                 # vacia
+    "No hay nada urgente en Patio.",                   # negacion
+    "El sabotaje en Patio ya fue atendido.",           # afirmacion no verificable
+    "<b>Patio</b> en peligro",                         # marcado
+])
+def test_redactar_sugerencia_devuelve_none_si_el_guardarrail_rechaza(respuesta):
+    assert svc.redactar_sugerencia(_sugerencia(2), ClienteFalso(_texto(respuesta))) is None
+
+
+def test_redactar_sugerencia_devuelve_none_si_el_llm_no_esta():
+    class Caido:
+        def chat(self, mensajes):
+            raise svc.AsistenteNoDisponible("sin Ollama")
+
+    assert svc.redactar_sugerencia(_sugerencia(2), Caido()) is None
+
+
+@pytest.mark.parametrize("regla", [1, 4])
+def test_una_sugerencia_sensible_o_sin_nada_que_decir_no_consulta_al_llm(regla):
+    class Prohibido:
+        def chat(self, mensajes):
+            pytest.fail("no debe consultar al LLM")
+
+    assert svc.redactar_sugerencia(_sugerencia(regla), Prohibido()) is None

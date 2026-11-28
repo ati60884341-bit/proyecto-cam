@@ -52,8 +52,9 @@ def sugerir(pendientes: Sequence[Mapping], camaras: Mapping[str, str], zonas_con
 
     sabotajes = [f for f in pendientes if _tipo(f) == "sabotaje"]
     if sabotajes:
-        zona = _mas_reciente(sabotajes).get("Zona", "")
-        hechos = {"regla": 2, "zona": zona, "total": len(sabotajes)}
+        reciente = _mas_reciente(sabotajes)
+        zona = reciente.get("Zona", "")
+        hechos = {"regla": 2, "zona": zona, "total": len(sabotajes), "fecha": str(reciente.get("FechaHora", ""))}
         camara = _con_camara(zona, zonas_con_camara)
         if camara is None:
             return Sugerencia((_abrir_incidencias(zona),), f"Mostrar las incidencias sin atender de {zona}", False, 2, hechos)

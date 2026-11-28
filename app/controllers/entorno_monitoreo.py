@@ -2,6 +2,7 @@
 modelos, para heredar sus reglas). Implementa el protocolo `Entorno` del nucleo; cada metodo devuelve el texto
 del resultado. No decide nada: solo traduce. Unica excepcion: la verificacion de una evidencia y la lista de
 incidencias atendibles LEEN de los modelos (sin efectos), y atender_varias escribe con el seguro del modelo."""
+import traceback
 from datetime import datetime, timedelta
 
 from app.jarvis.acciones import LIMITE_ATENDER, MENSAJE_NADA_QUE_ATENDER
@@ -58,6 +59,23 @@ class EntornoMonitoreo:
     def zonas_con_camara(self):
         return list(self._c.hilos_camara)
 
+    # ---------------- voz ----------------
+    def silenciar(self, silenciado):
+        self._c.establecer_silencio(bool(silenciado))
+        return "Voz silenciada; sigo respondiendo en pantalla." if silenciado else "Voz activada."
+
+    # ---------------- sugerencias (lecturas) ----------------
+    def incidencias_pendientes(self):
+        """Sin atender del turno abierto, o de las ultimas 8 h sin turno. Es una LECTURA: incluye Panico y Amenaza (las
+        reglas de sugerencia los necesitan; la voz nunca los dice)."""
+        inicio = getattr(self._turnos, "fecha_inicio_actual", None) if self._turnos is not None else None
+        desde = inicio if inicio is not None else self._ahora() - timedelta(hours=8)
+        return incidencia_model.listar(atendida=False, desde=desde)
+
+    def estado_de_camaras(self):
+        """{zona: conectada|sin_senal|sabotaje} de las zonas con camara activa y estado conocido (una copia)."""
+        return {z: e for z, e in self._c.estado_por_zona.items() if z in self._c.hilos_camara}
+
     # ---------------- estado y fatiga ----------------
     def confirmar_fatiga(self):
         if not self._c.fatiga.solicitud_activa:
@@ -106,7 +124,20 @@ class EntornoMonitoreo:
         if self._navegador is None:
             return "No puedo abrir pantallas aquí.", False
         sensible = sin_tildes(str((filtros or {}).get("tipo") or "").lower()) in ("panico", "amenaza")
-        return self._navegador.abrir(pantalla, filtros), sensible
+        texto = self._navegador.abrir(pantalla, filtros)
+        if pantalla == "incidencias":
+            self._recordar_incidencias_mostradas()
+        return texto, sensible
+
+    def _recordar_incidencias_mostradas(self):
+        """Lo que la pantalla Incidencias acaba de mostrar es de lo que se habla ('atiende esa'). Nunca rompe abrir."""
+        filas = getattr(self._navegador, "filas_incidencias", None)
+        if not callable(filas):
+            return
+        try:
+            self._c.jarvis.recordar_incidencias(filas())
+        except Exception:
+            traceback.print_exc()
 
     # ---------------- turnos ----------------
     def turno_abierto(self):

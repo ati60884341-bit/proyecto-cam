@@ -261,6 +261,12 @@ class DashboardView(QWidget):
         self.chk_amenaza.setChecked(bool(activo))
         self.chk_amenaza.blockSignals(bloqueado)
 
+    def set_silencio(self, silenciado):
+        """Deja la casilla de silencio en `silenciado` sin emitir la senal (el cambio ya lo hizo quien llama)."""
+        bloqueado = self.chk_silencio.blockSignals(True)
+        self.chk_silencio.setChecked(bool(silenciado))
+        self.chk_silencio.blockSignals(bloqueado)
+
     # ---------------- zonas / camaras ----------------
     def _agregar_tile(self, camara):
         zf = ZonaFrame(camara["Zona"], camara["Nombre"])

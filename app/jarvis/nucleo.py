@@ -125,6 +125,7 @@ class Jarvis:
         self._gestor = GestorDeConfirmacion(ahora)
         self._contexto = Contexto(ahora)
         self._aclaraciones = GestorDeAclaracion(ahora)
+        self._sugerencia_viva = None        # (Pendiente, Sugerencia) de la ultima sugerencia propuesta
 
     # ---------------- API ----------------
     @property
@@ -333,7 +334,15 @@ class Jarvis:
         """'¿que me recomiendas?': las REGLAS leen el estado y proponen una o dos acciones; nada se ejecuta sin 'si'."""
         s = sugerir(self._entorno.incidencias_pendientes(), self._entorno.estado_de_camaras(),
                     self._entorno.zonas_con_camara())
-        return self.proponer(s.acciones, "sugerencia", s.descripcion, sensible=s.sensible)
+        resultado = self.proponer(s.acciones, "sugerencia", s.descripcion, sensible=s.sensible)
+        if resultado.pendiente is not None:
+            self._sugerencia_viva = (resultado.pendiente, s)
+        return resultado
+
+    def sugerencia_de(self, pendiente):
+        """La `Sugerencia` (con sus hechos) que dio origen a esa pendiente, o None."""
+        viva = self._sugerencia_viva
+        return viva[1] if viva is not None and viva[0] is pendiente else None
 
     def _comando(self, intencion, principal=True):
         if intencion.accion == "sugerir":

@@ -126,3 +126,12 @@ def test_un_cambio_del_usuario_en_el_filtro_no_vuelve_a_pedir_las_zonas(modelos,
     vista.combo_zona.setCurrentIndex(1)
 
     assert pedidas == []
+
+
+def test_el_controlador_de_incidencias_guarda_las_filas_cargadas(modelos):
+    vista = IncidenciasView()
+    controlador = IncidenciaController(vista)
+
+    assert [f["IdIncidencia"] for f in controlador.filas] == [1, 2]
+    controlador.aplicar_filtros(zona="Patio")
+    assert [f["IdIncidencia"] for f in controlador.filas] == [1, 2]

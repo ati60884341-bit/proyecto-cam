@@ -338,3 +338,74 @@ def test_incidencias_atendibles_con_ids_vacios_no_devuelve_nada(amp, monkeypatch
     monkeypatch.setattr("app.models.incidencia_model.listar", lambda **kw: [{"IdIncidencia": 1, "Tipo": "Sabotaje"}])
 
     assert amp.e.incidencias_atendibles({"ids": []}) == []
+
+
+# ---------------- Fase 3, Tarea 7: silencio, pendientes y estado de camaras ----------------
+
+def test_silenciar_calla_la_voz_marca_la_casilla_y_dice_el_texto_exacto(amp):
+    assert amp.e.silenciar(True) == "Voz silenciada; sigo respondiendo en pantalla."
+    assert amp.c.voz.silenciado is True and amp.v.silencio_marcado == [True]
+
+    assert amp.e.silenciar(False) == "Voz activada."
+    assert amp.c.voz.silenciado is False and amp.v.silencio_marcado == [True, False]
+
+
+def test_incidencias_pendientes_pide_lo_sin_atender_desde_el_inicio_del_turno_sin_excluir_tipos(amp, monkeypatch):
+    from datetime import datetime
+
+    pedidas = []
+    filas = [{"IdIncidencia": 3, "Tipo": "Panico"}, {"IdIncidencia": 9, "Tipo": "Sabotaje"}]
+    monkeypatch.setattr("app.models.incidencia_model.listar", lambda **kw: pedidas.append(kw) or filas)
+    inicio = datetime(2026, 11, 27, 8, 0)
+    amp.turnos.fecha_inicio_actual = inicio
+    amp.e._turnos = amp.turnos
+
+    resultado = amp.e.incidencias_pendientes()
+
+    assert resultado == filas                                          # es una LECTURA: incluye pánico y amenaza
+    assert pedidas == [{"atendida": False, "desde": inicio}]
+
+
+def test_incidencias_pendientes_sin_turno_mira_las_ultimas_8_horas(amp, monkeypatch):
+    from datetime import timedelta
+
+    pedidas = []
+    monkeypatch.setattr("app.models.incidencia_model.listar", lambda **kw: pedidas.append(kw) or [])
+
+    amp.e.incidencias_pendientes()
+
+    assert pedidas == [{"atendida": False, "desde": amp.reloj.t - timedelta(hours=8)}]
+
+
+def test_estado_de_camaras_copia_solo_las_zonas_con_hilo_y_estado_conocido(amp):
+    amp.c.estado_por_zona.update({"Patio": "sin_senal", "Ingreso": "conectada", "Bodega": "sin_senal"})
+
+    estado = amp.e.estado_de_camaras()
+
+    assert estado == {"Patio": "sin_senal", "Ingreso": "conectada"}
+    estado["Patio"] = "otra"
+    assert amp.c.estado_por_zona["Patio"] == "sin_senal"
+
+
+def test_abrir_incidencias_le_pasa_las_filas_cargadas_al_contexto_de_jarvis(amp):
+    amp.nav.filas = [{"IdIncidencia": 4, "Zona": "Patio", "Tipo": "Sabotaje", "FechaHora": "x"}]
+
+    amp.e.abrir_pantalla("incidencias", {"zona": "Patio"})
+
+    assert [f["IdIncidencia"] for f in amp.c.jarvis.contexto.incidencias] == [4]
+
+
+def test_abrir_otra_pantalla_no_toca_el_contexto(amp):
+    amp.nav.filas = [{"IdIncidencia": 4}]
+
+    amp.e.abrir_pantalla("evidencias", {})
+
+    assert amp.c.jarvis.contexto.incidencias == ()
+
+
+def test_un_navegador_sin_filas_no_rompe_abrir_pantalla(amp):
+    import types
+
+    amp.e._navegador = types.SimpleNamespace(abrir=lambda pantalla, filtros: "Abriendo.")
+
+    assert amp.e.abrir_pantalla("incidencias", {}) == ("Abriendo.", False)
