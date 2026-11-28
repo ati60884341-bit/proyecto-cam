@@ -4,11 +4,14 @@ from PyQt6.QtWidgets import (
     QHeaderView,
 )
 
+from app.views.UI.filtros_pantalla import FiltrosPantalla
+
 COLUMNAS = ["ID", "Zona", "Tipo", "Severidad", "Descripcion", "Fecha/Hora", "Atendida"]
 
 
 class IncidenciasView(QWidget):
     refrescar_solicitado = pyqtSignal()
+    filtros_cambiados = pyqtSignal()   # solo por cambios del usuario
     atender_solicitado = pyqtSignal(int)
 
     def __init__(self, parent=None):
@@ -22,6 +25,14 @@ class IncidenciasView(QWidget):
         encabezado.addWidget(btn_refrescar)
         layout.addLayout(encabezado)
 
+        self._filtros = FiltrosPantalla(con_tipo=True, con_sin_atender=True)
+        self.combo_zona = self._filtros.combo_zona
+        self.spin_minutos = self._filtros.spin_minutos
+        self.combo_tipo = self._filtros.combo_tipo
+        self.chk_sin_atender = self._filtros.chk_sin_atender
+        self._filtros.cambiado.connect(self.filtros_cambiados.emit)
+        layout.addWidget(self._filtros)
+
         self.tabla = QTableWidget(0, len(COLUMNAS))
         self.tabla.setHorizontalHeaderLabels(COLUMNAS)
         self.tabla.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
@@ -31,6 +42,31 @@ class IncidenciasView(QWidget):
         self.btn_atender = QPushButton("Marcar seleccionada como atendida")
         self.btn_atender.clicked.connect(self._emitir_atender)
         layout.addWidget(self.btn_atender)
+
+
+    def set_zonas(self, nombres):
+        self._filtros.set_zonas(nombres)
+
+    def filtros(self):
+        return self._filtros.valores()
+
+    def set_filtros(self, **filtros):
+        self._filtros.poner(**filtros)
+
+    def seleccionar_fila_por_id(self, identificador):
+        for fila in range(self.tabla.rowCount()):
+            if int(self.tabla.item(fila, 0).text()) == int(identificador):
+                self.tabla.setCurrentCell(fila, 0)
+                self.tabla.selectRow(fila)
+                return True
+        return False
+
+    def seleccionar_primera_fila(self):
+        if self.tabla.rowCount() == 0:
+            return False
+        self.tabla.setCurrentCell(0, 0)
+        self.tabla.selectRow(0)
+        return True
 
     def cargar(self, incidencias):
         self.tabla.setRowCount(0)
