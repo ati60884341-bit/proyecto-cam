@@ -133,7 +133,7 @@ class DashboardView(QWidget):
 
         v.addWidget(QLabel("Microfono:"))
         self.combo_microfono = QComboBox()
-        self.combo_microfono.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLength)
+        self.combo_microfono.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.combo_microfono.setMinimumContentsLength(20)
         self.combo_microfono.addItem("Usar el microfono por defecto de Windows", None)
         for indice, nombre in self._listar_microfonos():

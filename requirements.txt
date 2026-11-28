@@ -1,5 +1,5 @@
 pyodbc
-PyQt6
+PyQt6==6.12.1
 opencv-python==4.11.0.86
 numpy<2
 pyttsx3
