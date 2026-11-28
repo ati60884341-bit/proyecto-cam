@@ -145,3 +145,16 @@ def test_la_lista_de_prueba_de_1c_no_promete_de_mas_en_la_calibracion():
 
     assert "nada se ejecuta aunque digas una orden" not in texto
     assert "ninguna orden hablada se ejecuta" in texto
+
+
+def test_el_manual_explica_que_pasa_si_jarvis_va_en_medio():
+    assert "detrás solo" in MANUAL_COMANDOS_HTML and "Di «jarvis» al principio o al final" in MANUAL_COMANDOS_HTML
+
+
+def test_la_lista_de_prueba_de_1c_cubre_lo_nuevo_del_barrido():
+    ruta = os.path.join(os.path.dirname(README), "docs", "resultados", "prueba_manual_jarvis_1c.md")
+    with open(ruta, encoding="utf-8") as f:
+        texto = f.read()
+
+    for punto in ("al principio o al final", "Dime una orden a la vez", "descarté el audio", "(usé:"):
+        assert punto in texto, punto

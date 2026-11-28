@@ -34,7 +34,8 @@ _PROTEGIDAS = frozenset({"dale", "hazlo", "ejecutalo", "olvidalo", "adelante", "
 _CORTESIAS = sorted([
     "buenos dias", "buenas tardes", "buenas noches", "buenas", "hola", "oye", "por favor", "porfavor", "porfa",
     "me puedes", "me podrias", "si puedes", "puedes", "podrias", "podria", "quiero", "necesito", "quisiera",
-    "me gustaria",
+    "me gustaria", "mira", "eh", "ey", "hey", "oiga", "disculpa", "perdona", "perdon", "ok", "okay", "bueno",
+    "entonces",
 ], key=len, reverse=True)
 _RE_CORTESIAS = re.compile(r"\b(?:" + "|".join(re.escape(c) for c in _CORTESIAS) + r")\b")
 _RE_PUNTUACION = re.compile(r"[¿?¡!,.;:()\"'«»]")

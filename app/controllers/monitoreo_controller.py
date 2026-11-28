@@ -877,6 +877,7 @@ class MonitoreoController:
     # ---------------- apagado ----------------
     def detener(self):
         self._cortar_asistente()
+        self._arranque_amenaza_pendiente = False     # un arranque diferido no debe correr despues de cerrar la sesion
         self._desconectar_hilo_voz()
         self._timer_confirmacion.stop()
         self._sesion_calibracion = None

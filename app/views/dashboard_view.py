@@ -11,8 +11,9 @@ from app.views.UI.zona_frame import ZonaFrame
 MANUAL_COMANDOS_HTML = """
 <h2>Jarvis: háblale al programa como a una persona</h2>
 <p>Por <b>voz</b> se activa diciendo <b>"jarvis"</b> al principio de la frase (tras un saludo, ej. "hola jarvis")
-o al final: <i>"jarvis, ¿puedes acercar el patio?"</i>, <i>"acerca el patio, jarvis"</i>. Nombrarlo en medio de una
-frase ("dile a jarvis que...") no lo activa. Un tercero que hable cerca del micrófono sin decir
+o al final (detrás solo "por favor", "gracias"...): <i>"jarvis, ¿puedes acercar el patio?"</i>,
+<i>"acerca el patio, jarvis"</i>. Nombrarlo en medio de una frase ("dile a jarvis que...", "acerca jarvis el patio")
+no lo activa y la bitácora te avisa: <i>"Di «jarvis» al principio o al final de la frase"</i>. Un tercero que hable cerca del micrófono sin decir
 "jarvis" no ejecuta nada. En el campo de texto <b>no hace falta</b> decirlo: escribe la frase tal cual.
 Se entienden cortesías ("por favor", "me puedes"), conjugaciones ("acerca", "acércalo") y preguntas libres.</p>
 <p>Si el micrófono entiende tu "jarvis" mal (en inglés casi siempre lo transcribe <b>"Charles"</b>, y eso

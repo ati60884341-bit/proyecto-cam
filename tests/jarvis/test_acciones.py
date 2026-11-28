@@ -328,3 +328,27 @@ def test_lo_que_se_parece_pero_no_es_una_orden_prohibida_no_lo_es(texto):
     from app.jarvis.normalizador import normalizar
 
     assert not es_prohibida(normalizar(texto)), texto
+
+
+# ---------------- revision final del barrido ----------------
+
+@pytest.mark.parametrize("texto", [
+    "apaga el detector de manos", "enciende el detector de manos", "desactiva el reconocimiento de manos",
+    "activa las manos", "apaga lo de las manos", "bórramelas las fotos", "elimínamelas todas las evidencias",
+    "actívamela la alarma", "dé de baja la cámara", "da de baja las cámaras",
+    "desactiva el pánico", "apaga el pánico", "cancela el pánico", "silencia el pánico", "detén el pánico",
+])
+def test_mas_ordenes_prohibidas_se_detectan(texto):
+    from app.jarvis.normalizador import normalizar
+
+    assert es_prohibida(normalizar(texto)), texto
+
+
+@pytest.mark.parametrize("texto", [
+    "apaga la detección de amenazas, tengo la mano ocupada", "generales del pánico", "¿cuántos pánicos se cancelaron?",
+    "prenda roja en la mano de alguien", "dime qué pasó con el pánico",
+])
+def test_y_no_se_prohiben_frases_inocentes(texto):
+    from app.jarvis.normalizador import normalizar
+
+    assert not es_prohibida(normalizar(texto)), texto

@@ -35,6 +35,14 @@ el origen de las órdenes). Ollama debe estar corriendo (`ollama serve`) con el 
 - [ ] Marca "Silenciar la voz de Jarvis" → las respuestas quedan solo en pantalla.
 - [ ] Pregunta *"jarvis, ¿hubo pánico hoy?"* (con incidencias de pánico) → la voz solo dice "La información está en pantalla"; la respuesta completa está en la bitácora.
 
+## 3b. Reglas nuevas del barrido de menores
+
+- [ ] Di *"dile a jarvis que cierre el turno"* → no hace nada y la bitácora dice «Di «jarvis» al principio o al final de la frase» (la voz no dice nada).
+- [ ] Di *"acerca el patio, jarvis"* y *"hola jarvis, acerca el patio"* → ambas ejecutan. Repite el nombre: *"jarvis jarvis sí"* con una confirmación abierta → confirma.
+- [ ] Di *"apaga la detección de amenazas y toma una foto del patio"* → responde «Dime una orden a la vez.» y no ejecuta ninguna.
+- [ ] Con una tarjeta abierta, escribe *"¿sí?"* → no confirma; escribe *"¿no?"* → cancela.
+- [ ] Si Jarvis está hablando y dices una orden encima, el estado muestra «descarté el audio: Jarvis estaba hablando» (repítela). Si la orden salió de otra hipótesis, «Escuché» muestra «(usé: «…»)».
+
 ## 4. Calibración
 
 - [ ] Sin micrófono activo, pulsa "Calibrar «jarvis»" → pide activar el micrófono.

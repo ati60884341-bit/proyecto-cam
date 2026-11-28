@@ -221,6 +221,9 @@ _REGLAS_PROHIBIDAS = (
       "habilita", "encender", "prender"},
      {"gesto", "gestos", "mano", "manos"}),
     ({"configura", "configurar", "cambia", "cambiar", "modifica", "guarda", "edita"}, {"telegram"}),
+    # apagar o cancelar el panico tambien es a mano (6.1: Jarvis no lo activa, no lo apaga y no lo nombra)
+    ({"apaga", "apagar", "desactiva", "desactivar", "silencia", "silenciar", "cancela", "cancelar", "deten", "detener",
+      "parar"}, {"panico", "panicos"}),
     # atender Panico/Amenaza es a mano (5.2): quien esta bajo coaccion no debe apagar la alerta diciendo una frase
     ({"atender", "atiende", "marcar", "marca", "cerrar", "cierra", "resolver", "resuelve", "descartar", "descarta"},
      {"panico", "panicos", "amenaza", "amenazas"}),
@@ -230,17 +233,39 @@ _REGLAS_PROHIBIDAS = (
 
 
 _CLITICOS = ("les", "los", "las", "nos", "me", "te", "lo", "la", "le", "se")
-_DAR = {"dar", "da", "dale", "dales", "dame"}
+_DAR = {"dar", "da", "dale", "dales", "dame", "de"}        # 'de' = dé (usted)
+_NO_SON_VERBOS = {"generales"}                              # genera+les: un sustantivo
+_ARTICULOS = {"el", "la", "las", "los", "lo"}
+_MANOS = {"mano", "manos"}
 
 
 def _verbo_base(cabeza, verbos):
-    """'borrame' -> 'borra', 'activalas' -> 'activa': el verbo con pronombres pegados."""
-    if cabeza in verbos:
+    """'borrame' -> 'borra', 'borramelas' -> 'borra': el verbo con uno o dos pronombres pegados."""
+    if cabeza in verbos or cabeza in _NO_SON_VERBOS:
         return cabeza
-    for clitico in _CLITICOS:
-        if cabeza.endswith(clitico) and cabeza[: -len(clitico)] in verbos:
-            return cabeza[: -len(clitico)]
+    for c1 in _CLITICOS:
+        if cabeza.endswith(c1):
+            sin_uno = cabeza[: -len(c1)]
+            if sin_uno in verbos:
+                return sin_uno
+            for c2 in _CLITICOS:
+                if sin_uno.endswith(c2) and sin_uno[: -len(c2)] in verbos:
+                    return sin_uno[: -len(c2)]
     return cabeza
+
+
+def _manos_del_gesto(resto):
+    """Las manos son el gesto del panico solo pegadas al verbo ('activa las manos') o como 'de manos' ('el detector de
+    manos', 'lo de las manos'): 'prenda roja en la mano de alguien' o 'tengo la mano ocupada' no lo son."""
+    if resto and (resto[0] in _MANOS or (resto[0] in _ARTICULOS and len(resto) > 1 and resto[1] in _MANOS)):
+        return True
+    for i, token in enumerate(resto[:5]):
+        if token == "de":
+            siguiente = resto[i + 1:i + 3]
+            if siguiente and (siguiente[0] in _MANOS or (siguiente[0] in _ARTICULOS and len(siguiente) > 1
+                                                          and siguiente[1] in _MANOS)):
+                return True
+    return False
 
 
 def es_prohibida(texto_normalizado: str) -> bool:
@@ -248,13 +273,12 @@ def es_prohibida(texto_normalizado: str) -> bool:
     if not tokens:
         return False
     cabeza, resto = tokens[0], set(tokens[1:])
-    # 'da de baja la camara' / 'dale de baja a la camara': es quitar la camara
+    # 'da de baja la camara' / 'dale de baja a la camara' / 'de de baja' (dé): es quitar la camara
     if cabeza in _DAR and tokens[1:3] == ["de", "baja"] and resto & {"camara", "camaras"}:
         return True
     for verbos, objetos, *excluye in _REGLAS_PROHIBIDAS:
         golpe = resto & objetos
-        # las manos solo son el gesto del panico junto a 'deteccion' ('prenda roja en la mano' no lo es)
-        if golpe and golpe <= {"mano", "manos"} and "deteccion" not in resto:
+        if golpe and golpe <= _MANOS and not _manos_del_gesto(tokens[1:]):
             continue
         if _verbo_base(cabeza, verbos) in verbos and golpe and not (excluye and resto & excluye[0]):
             return True

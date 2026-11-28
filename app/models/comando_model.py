@@ -26,13 +26,15 @@ def _es_columna_inexistente(exc):
 
 
 def _las_columnas_existen():
-    """COL_LENGTH no es NULL si la columna existe. Si no se puede comprobar, se asume que existen: asi el error
-    original se propaga en vez de apagar la auditoria por un 42S22 que quiza era de otra causa (un trigger...)."""
+    """COL_LENGTH no es NULL si la columna existe. Deben existir las DOS (06_auditoria_comandos.sql las agrega en
+    lotes separados: con una sola el INSERT nuevo fallaria siempre). Si no se puede comprobar, se asume que existen:
+    asi el error original se propaga en vez de apagar la auditoria por un 42S22 que quiza era de otra causa."""
     try:
-        filas = query("SELECT COL_LENGTH('cam.ComandosVoz', 'Origen') AS L")
+        filas = query("SELECT COL_LENGTH('cam.ComandosVoz', 'Origen') AS Origen, "
+                      "COL_LENGTH('cam.ComandosVoz', 'ConfirmadaPor') AS ConfirmadaPor")
     except pyodbc.Error:
         return True
-    return bool(filas) and filas[0].get("L") is not None
+    return bool(filas) and filas[0].get("Origen") is not None and filas[0].get("ConfirmadaPor") is not None
 
 
 def registrar(id_usuario, comando, resultado, origen=None, confirmada_por=None):

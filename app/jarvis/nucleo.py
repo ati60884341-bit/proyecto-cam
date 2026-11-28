@@ -4,13 +4,14 @@ Sin Qt, sin BD y sin LLM. Todo lo que Jarvis hace pasa por aquí: las acciones d
 ejecutan directo; las que escriben con duda, o de alto impacto, quedan como CONFIRMACION PENDIENTE
 (voz, texto o botón, 15 s, y nunca se ejecutan al vencer). `procesar` JAMAS lanza una excepción al
 llamador: en un hilo de Qt eso abortaria el proceso."""
+import re
 import traceback
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Callable, Iterable, Optional, Sequence
 
 from app.jarvis.acciones import REGISTRO, Entorno, Riesgo
-from app.jarvis.activacion import contiene_palabra, elegir_hipotesis, quitar_palabra
+from app.jarvis.activacion import contiene_palabra, elegir_hipotesis, menciona_la_palabra, quitar_palabra
 from app.jarvis.confirmacion import GestorDeConfirmacion, Pendiente, clasificar_respuesta
 from app.jarvis.interprete import interpretar
 from app.jarvis.normalizador import normalizar
@@ -20,7 +21,9 @@ MENSAJE_PROHIBIDA = "Eso se hace a mano en pantalla."
 MENSAJE_ERROR = "No pude ejecutar eso."
 MENSAJE_REPETIR = "No lo escuché con claridad; repítelo."
 MENSAJE_UNA_ORDEN = "Dime una orden a la vez."
-_CONECTORES = frozenset({"y", "luego", "despues", "ademas", "tambien"})
+MENSAJE_POSICION = "Di «jarvis» al principio o al final de la frase."
+_CONECTORES = frozenset({"y", "e", "luego", "despues", "ademas", "tambien", "pero", "inmediatamente", "enseguida",
+                         "mientras", "antes"})
 _ESCRITURA = (Riesgo.ESCRIBIR_BAJO, Riesgo.ESCRIBIR_ALTO, Riesgo.EXTERNO)
 _FALTANTE = {"zona": "Indica en qué zona.", "direccion": "Indica hacia dónde.",
              "numero": "Indica el número de la evidencia.", "pantalla": "Indica qué pantalla abrir.",
@@ -150,6 +153,8 @@ class Jarvis:
                 return decision
             texto = elegir_hipotesis(hipotesis, self._alias)
             if texto is None:
+                if any(menciona_la_palabra(h, self._alias) for h in hipotesis):
+                    return Resultado("ignorado", texto_pantalla=MENSAJE_POSICION)    # solo pantalla: no se dice
                 return Resultado("ignorado")
             # la hipotesis de menor confianza se acepta para comandos reversibles, pero NO para
             # confirmar ni para escribir: ahi la palabra de activacion debe estar en la principal
@@ -165,6 +170,8 @@ class Jarvis:
 
         respuesta = self._gestor.respuesta(normal)
         if respuesta and ("?" in sin_palabra or "¿" in sin_palabra):
+            if respuesta == "cancelar":
+                return self._cancelar()                            # '¿no?' cancela: cancelar es el lado seguro
             return _resultado_fijo("ignorado", MENSAJE_REPETIR)    # '¿si?' es una pregunta, no una respuesta
         if respuesta == "aceptar":
             if not principal:
@@ -178,32 +185,29 @@ class Jarvis:
         intencion = interpretar(sin_palabra, self._zonas(), ahora=self._ahora())
         if intencion.tipo == "prohibida":
             return _resultado_fijo("prohibida", MENSAJE_PROHIBIDA)
-        if self._son_dos_ordenes(normal, intencion):
+        if self._son_dos_ordenes(sin_palabra, intencion):
             return _resultado_fijo("faltante", MENSAJE_UNA_ORDEN)
         if intencion.tipo == "datos":
             return Resultado("datos", consulta=sin_palabra)
         return self._comando(intencion, principal)
 
-    def _son_dos_ordenes(self, normal, intencion):
+    def _son_dos_ordenes(self, sin_palabra, intencion):
         """'apaga la deteccion y toma una foto': ejecutar una y perder la otra en silencio es peor que pedir que se
-        diga de una en una. Cuenta cuando ambos lados son ordenes, o el izquierdo es largo y el derecho es orden."""
+        diga de una en una. Cuenta cuando AMBOS lados de un conector (o de una coma) son ordenes."""
         if intencion.tipo == "prohibida":
             return False
-        tokens = normal.split()
+        tokens = normalizar(re.sub(r"[,;]", " y ", sin_palabra)).split()     # una coma separa ordenes como una 'y'
         for i, token in enumerate(tokens):
             if token not in _CONECTORES or i == 0:
                 continue
-            izquierda = tokens[:i]
             derecha = tokens[i + 1:]
             while derecha and derecha[0] in _CONECTORES:
                 derecha = derecha[1:]
-            if len(derecha) < 2:
+            if not derecha:
                 continue
-            tipo_der = interpretar(" ".join(derecha), self._zonas(), ahora=self._ahora()).tipo
-            if tipo_der == "datos":
+            if interpretar(" ".join(derecha), self._zonas(), ahora=self._ahora()).tipo == "datos":
                 continue
-            tipo_izq = interpretar(" ".join(izquierda), self._zonas(), ahora=self._ahora()).tipo
-            if tipo_izq != "datos" or len(izquierda) >= 2:
+            if interpretar(" ".join(tokens[:i]), self._zonas(), ahora=self._ahora()).tipo != "datos":
                 return True
         return False
 
@@ -220,19 +224,24 @@ class Jarvis:
         """Un 'si' o un 'no' hablado se decide mirando TODAS las hipotesis que traen la palabra (medido: 'jarvis
         si' llego como 'jarvis y' y 'jarvis sí'). Con una pendiente: cualquier 'no' CANCELA (el lado seguro) salvo
         que la principal sea otra orden; un 'si' acepta solo si la principal es ella misma una respuesta corta y trae
-        la palabra (asi un 'no' ajeno mal oido como 'jarvis si' no confirma, ni se confirma otra orden). Sin
-        pendiente, un si/no sin mas se ignora, pero una orden o consulta con una alternativa si/no sigue su
-        camino. None = no es un si/no: sigue el flujo normal."""
-        clases = [clasificar_respuesta(normalizar(quitar_palabra(h, self._alias)))
-                  for h in hipotesis if contiene_palabra(h, self._alias) and "?" not in h and "¿" not in h]
-        if not any(clases):
+        la palabra, y ninguna hipotesis con '?' acepta (asi un 'no' ajeno mal oido como 'jarvis si' no confirma, ni
+        se confirma otra orden). Sin pendiente, un si/no sin mas se ignora, pero una orden o consulta con una
+        alternativa si/no sigue su camino. None = no es un si/no: sigue el flujo normal. `texto` del Resultado es la
+        hipotesis que decidio."""
+        clases = [(h, clasificar_respuesta(normalizar(quitar_palabra(h, self._alias))))
+                  for h in hipotesis if contiene_palabra(h, self._alias)]
+        if not any(clase for _, clase in clases):
             return None
         principal = hipotesis[0]
         if self._gestor.pendiente() is None:
             return Resultado("ignorado") if self._es_respuesta_corta(principal) else None
-        if "cancelar" in clases and not self._es_orden(principal):
+        cancelan = [h for h, clase in clases if clase == "cancelar"]
+        aceptan = [h for h, clase in clases if clase == "aceptar" and "?" not in h and "¿" not in h]
+        if cancelan and not self._es_orden(principal):
+            self._texto_usado = cancelan[0]
             return self._cancelar()
-        if "aceptar" in clases and self._es_respuesta_corta(principal) and contiene_palabra(principal, self._alias):
+        if aceptan and self._es_respuesta_corta(principal) and contiene_palabra(principal, self._alias):
+            self._texto_usado = aceptan[0]
             return self._aceptar("voz")
         return None
 

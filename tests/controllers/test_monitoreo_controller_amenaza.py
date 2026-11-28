@@ -82,3 +82,12 @@ def test_apagar_y_volver_a_activar_antes_del_arranque_arranca_uno_solo(arranque_
         diferido()
 
     assert len(_Detector.instancias) == 1 and arranque_diferido.c.deteccion_amenaza_activa is True
+
+
+def test_detener_antes_del_arranque_diferido_lo_cancela(arranque_diferido):
+    arranque_diferido.c.hilos_camara.clear()
+
+    arranque_diferido.c.detener()
+    arranque_diferido.diferidos[0]()                       # el temporizador corre DESPUES de cerrar la sesion
+
+    assert arranque_diferido.c.detector_amenaza is None and _Detector.instancias == []

@@ -127,7 +127,14 @@ def test_tras_apagar_el_microfono_una_frase_en_vuelo_ya_no_se_ejecuta(ctx):
 
 
 def test_tras_detener_una_frase_en_vuelo_ya_no_se_ejecuta(ctx):
-    ctx.c.hilos_camara.clear()
+    class CamaraQueSeDetiene(CamaraFalsa):
+        def detener(self):
+            pass
+
+        def wait(self, msecs=0):
+            return True
+
+    ctx.c.hilos_camara["Patio"] = CamaraQueSeDetiene()      # la camara SIGUE ahi: sin desconectar, el zoom se aplicaria
     ctx.c.detener()
 
     ctx.hilo.hipotesis_reconocidas.emit(["jarvis acerca el patio"])

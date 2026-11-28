@@ -18,7 +18,7 @@ class RelojFalso:
 def olvidar_el_estado_del_modulo(monkeypatch):
     comando_model._sin_columnas_de_auditoria = None
     # por defecto la BD NO tiene las columnas (COL_LENGTH nulo): el respaldo es el comportamiento esperado
-    monkeypatch.setattr(comando_model, "query", lambda sql, params=(): [{"L": None}])
+    monkeypatch.setattr(comando_model, "query", lambda sql, params=(): [{"Origen": None, "ConfirmadaPor": None}])
     monkeypatch.setattr(comando_model, "_reloj", RelojFalso())
     yield
     comando_model._sin_columnas_de_auditoria = None
@@ -139,7 +139,8 @@ def _execute_que_falla_con_origen(llamadas):
 def test_un_42S22_con_las_columnas_presentes_es_un_error_real_y_no_apaga_la_auditoria(monkeypatch):
     llamadas = []
     monkeypatch.setattr(comando_model, "execute", _execute_que_falla_con_origen(llamadas))
-    monkeypatch.setattr(comando_model, "query", lambda sql, params=(): [{"L": 40}])      # COL_LENGTH: existen
+    monkeypatch.setattr(comando_model, "query",
+                        lambda sql, params=(): [{"Origen": 40, "ConfirmadaPor": 40}])      # COL_LENGTH: existen las dos
 
     with pytest.raises(pyodbc.ProgrammingError):
         comando_model.registrar(1, "c", "r", origen="voz")
@@ -193,3 +194,15 @@ def test_si_tras_la_migracion_el_reintento_funciona_la_auditoria_vuelve(monkeypa
     comando_model.registrar(1, "c", "r", origen="voz")
 
     assert "Origen" in llamadas[-1] and comando_model._sin_columnas_de_auditoria is False
+
+
+def test_si_solo_existe_una_de_las_dos_columnas_se_trata_como_sin_migrar(monkeypatch):
+    """06_auditoria_comandos.sql agrega las columnas en lotes separados: con una sola, el INSERT nuevo falla siempre."""
+    llamadas = []
+    monkeypatch.setattr(comando_model, "execute", _execute_que_falla_con_origen(llamadas))
+    monkeypatch.setattr(comando_model, "query", lambda sql, params=(): [{"Origen": 40, "ConfirmadaPor": None}])
+
+    comando_model.registrar(1, "c", "r", origen="voz")
+
+    assert [("Origen" in s) for s in llamadas] == [True, False]          # cayo al INSERT anterior y guardo la fila
+    assert comando_model._sin_columnas_de_auditoria is True
