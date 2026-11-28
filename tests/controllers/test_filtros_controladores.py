@@ -74,3 +74,55 @@ def test_evidencias_aplicar_filtros_y_recargar(modelos):
     modelos["evidencias"].clear()
     vista.refrescar_solicitado.emit()
     assert modelos["evidencias"] == [{"zona": "Patio", "desde": reloj.t - timedelta(minutes=30)}]
+
+
+# ---------------- pendientes: zonas creadas durante la sesion ----------------
+
+ZONAS_CON_COCINA = [{"Nombre": "Ingreso"}, {"Nombre": "Patio"}, {"Nombre": "Cocina"}]
+
+
+def test_una_zona_creada_en_la_sesion_se_puede_filtrar_en_incidencias(modelos, monkeypatch):
+    vista = IncidenciasView()
+    controlador = IncidenciaController(vista)
+    assert vista.combo_zona.findText("Cocina") == -1
+    monkeypatch.setattr("app.models.zona_model.listar", lambda: ZONAS_CON_COCINA)
+    modelos["incidencias"].clear()
+
+    controlador.aplicar_filtros(zona="Cocina")
+
+    assert vista.filtros()["zona"] == "Cocina"
+    assert modelos["incidencias"] == [{"zona": "Cocina"}]
+
+
+def test_una_zona_creada_en_la_sesion_se_puede_filtrar_en_evidencias(modelos, monkeypatch):
+    vista = EvidenciasView()
+    controlador = EvidenciaController(vista, {"Rol": "Operador", "IdUsuario": 1})
+    monkeypatch.setattr("app.models.zona_model.listar", lambda: ZONAS_CON_COCINA)
+    modelos["evidencias"].clear()
+
+    controlador.aplicar_filtros(zona="Cocina")
+
+    assert vista.filtros()["zona"] == "Cocina" and modelos["evidencias"] == [{"zona": "Cocina"}]
+
+
+def test_el_boton_actualizar_trae_las_zonas_nuevas_y_conserva_el_filtro(modelos, monkeypatch):
+    vista = IncidenciasView()
+    controlador = IncidenciaController(vista)      # se guarda: sin referencia, Python lo recoge y se pierde la conexion
+    vista.combo_zona.setCurrentIndex(vista.combo_zona.findText("Patio"))
+    monkeypatch.setattr("app.models.zona_model.listar", lambda: ZONAS_CON_COCINA)
+
+    vista.refrescar_solicitado.emit()
+
+    assert vista.combo_zona.findText("Cocina") >= 0 and vista.filtros()["zona"] == "Patio"
+
+
+def test_un_cambio_del_usuario_en_el_filtro_no_vuelve_a_pedir_las_zonas(modelos, monkeypatch):
+    """Rehacer el combo mientras el usuario lo esta usando lo descolocaria."""
+    vista = IncidenciasView()
+    controlador = IncidenciaController(vista)
+    pedidas = []
+    monkeypatch.setattr("app.models.zona_model.listar", lambda: pedidas.append(1) or ZONAS_CON_COCINA)
+
+    vista.combo_zona.setCurrentIndex(1)
+
+    assert pedidas == []

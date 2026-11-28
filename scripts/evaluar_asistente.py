@@ -202,7 +202,7 @@ class _EntornoDeEvaluacion:
     def confirmar_fatiga(self):
         return "ok"
 
-    def estado_camaras(self):
+    def estado_camaras(self, zona=None):
         return "ok"
 
     def estado_turno(self):

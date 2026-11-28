@@ -47,8 +47,8 @@ class EntornoFalso:
         self._registrar("confirmar_fatiga")
         return "Gracias, confirmado."
 
-    def estado_camaras(self):
-        self._registrar("estado_camaras")
+    def estado_camaras(self, zona=None):
+        self._registrar("estado_camaras", *((zona,) if zona else ()))
         return "Todas las cámaras están conectadas."
 
     def estado_turno(self):

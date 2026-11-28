@@ -228,7 +228,7 @@ def test_preparar_atender_sin_nada_y_con_mas_de_50():
         entorno, {"filtros": {"alcance": "todas"}}) == MENSAJE_NADA_QUE_ATENDER
     entorno.atendibles = [_fila(i) for i in range(51)]
     texto = REGISTRO["atender_incidencias"].preparar(entorno, {"filtros": {"alcance": "todas"}})
-    assert texto == "Son 51 incidencias; filtra por zona o tipo para atender hasta 50 a la vez."
+    assert texto == "Hay más de 50 incidencias; filtra por zona o tipo para atender hasta 50 a la vez."
 
 
 @pytest.mark.parametrize("tipo", ["Panico", "Amenaza", "panico", "AMENAZA", "Pánico"])
@@ -285,3 +285,21 @@ def test_si_no_se_sabe_el_estado_del_turno_se_propone_y_se_revisa_al_confirmar()
 
     assert REGISTRO["turno_abrir"].preparar(entorno, {}) == {}
     assert REGISTRO["turno_cerrar"].preparar(entorno, {}) == {}
+
+
+def test_estado_camaras_acepta_una_zona():
+    entorno = EntornoFalso()
+
+    REGISTRO["estado_camaras"].ejecutar(entorno, {})
+    REGISTRO["estado_camaras"].ejecutar(entorno, {"zona": "Patio"})
+
+    assert entorno.llamadas == [("estado_camaras",), ("estado_camaras", "Patio")]
+
+
+@pytest.mark.parametrize("tipo", [" Amenaza ", "\tPanico\n", " pánico", "AMENAZA  "])
+def test_preparar_atender_ignora_espacios_alrededor_del_tipo_Review_final(tipo):
+    entorno = EntornoFalso()
+    entorno.atendibles = [_fila(1, tipo=tipo)]
+
+    assert REGISTRO["atender_incidencias"].preparar(
+        entorno, {"filtros": {"alcance": "todas"}}) == MENSAJE_NADA_QUE_ATENDER
