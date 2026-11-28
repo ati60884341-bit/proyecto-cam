@@ -1,5 +1,5 @@
 import pyodbc
-from app.database.conexion_bd import query, execute
+from app.database.conexion_bd import query, query_one, execute
 
 
 def crear(id_zona, ruta_archivo, tipo_archivo, hash_sha256, id_usuario=None, id_incidencia=None):
@@ -11,7 +11,7 @@ def crear(id_zona, ruta_archivo, tipo_archivo, hash_sha256, id_usuario=None, id_
     )
 
 
-def listar(limite=200, zona=None, desde=None, hasta=None):
+def listar(limite=200, zona=None, desde=None, hasta=None, tipo_archivo=None):
     condiciones, params = [], []
     if zona is not None:
         condiciones.append("z.Nombre = ?")
@@ -22,6 +22,9 @@ def listar(limite=200, zona=None, desde=None, hasta=None):
     if hasta is not None:
         condiciones.append("e.FechaCaptura <= ?")
         params.append(hasta)
+    if tipo_archivo is not None:
+        condiciones.append("e.TipoArchivo = ?")
+        params.append(tipo_archivo)
     where = (" WHERE " + " AND ".join(condiciones)) if condiciones else ""
     return query(
         "SELECT TOP (?) e.IdEvidencia, z.Nombre AS Zona, e.TipoArchivo, e.RutaArchivo, e.HashSHA256, "
@@ -30,6 +33,14 @@ def listar(limite=200, zona=None, desde=None, hasta=None):
         "LEFT JOIN cam.Usuarios u ON u.IdUsuario = e.IdUsuario"
         + where + " ORDER BY e.FechaCaptura DESC",
         (limite, *params),
+    )
+
+
+def obtener(id_evidencia):
+    return query_one(
+        "SELECT e.IdEvidencia, z.Nombre AS Zona, e.TipoArchivo, e.RutaArchivo, e.HashSHA256, e.FechaCaptura "
+        "FROM cam.Evidencias e JOIN cam.Zonas z ON z.IdZona = e.IdZona WHERE e.IdEvidencia = ?",
+        (id_evidencia,),
     )
 
 

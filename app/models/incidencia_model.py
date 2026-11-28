@@ -1,5 +1,9 @@
 from app.database.conexion_bd import query, execute
 
+# Nunca se atienden por voz (spec 5.2): el modelo lo impone aunque el llamador no lo pida
+TIPOS_NO_ATENDIBLES_POR_VOZ = ("Panico", "Amenaza")
+MAXIMO_ATENDER_A_LA_VEZ = 50
+
 
 def crear(id_zona, tipo, descripcion, id_camara=None, id_turno=None, severidad="Normal"):
     # Incidencias tiene triggers AFTER INSERT: SQL Server no permite
@@ -17,7 +21,7 @@ def crear(id_zona, tipo, descripcion, id_camara=None, id_turno=None, severidad="
     )
 
 
-def _filtros(zona, desde, hasta, tipo=None):
+def _filtros(zona, desde, hasta, tipo=None, atendida=None, excluir_tipos=()):
     condiciones, params = [], []
     if zona is not None:
         condiciones.append("z.Nombre = ?")
@@ -31,12 +35,17 @@ def _filtros(zona, desde, hasta, tipo=None):
     if hasta is not None:
         condiciones.append("i.FechaHora <= ?")
         params.append(hasta)
+    if atendida is False:
+        condiciones.append("i.Atendida = 0")
+    if excluir_tipos:
+        condiciones.append("i.Tipo NOT IN (" + ", ".join("?" for _ in excluir_tipos) + ")")
+        params.extend(excluir_tipos)
     where = (" WHERE " + " AND ".join(condiciones)) if condiciones else ""
     return where, params
 
 
-def listar(limite=200, zona=None, desde=None, hasta=None, tipo=None):
-    where, params = _filtros(zona, desde, hasta, tipo)
+def listar(limite=200, zona=None, desde=None, hasta=None, tipo=None, atendida=None, excluir_tipos=()):
+    where, params = _filtros(zona, desde, hasta, tipo, atendida, tuple(excluir_tipos))
     return query(
         "SELECT TOP (?) i.IdIncidencia, z.Nombre AS Zona, i.Tipo, i.Severidad, i.Descripcion, "
         "i.FechaHora, i.Atendida "
@@ -51,6 +60,29 @@ def atender(id_incidencia):
         "UPDATE cam.Incidencias SET Atendida = 1, FechaAtencion = SYSDATETIME() WHERE IdIncidencia = ?",
         (id_incidencia,),
     )
+
+
+def atender_varias(ids, excluir_tipos=()):
+    """Atiende las incidencias de `ids` que SIGAN sin atender y devuelve los ids realmente actualizados. Panico y
+    Amenaza quedan excluidos siempre (`excluir_tipos` solo puede agregar tipos): es el ultimo seguro de la
+    regla 'eso se atiende a mano'."""
+    ids = [int(i) for i in ids]
+    if not ids:
+        return []
+    if len(ids) > MAXIMO_ATENDER_A_LA_VEZ:
+        raise ValueError(f"se pueden atender hasta {MAXIMO_ATENDER_A_LA_VEZ} incidencias a la vez")
+    tipos = tuple(dict.fromkeys(TIPOS_NO_ATENDIBLES_POR_VOZ + tuple(excluir_tipos)))
+    filas = query(
+        "SET NOCOUNT ON; "
+        "DECLARE @out TABLE(id INT); "
+        "UPDATE cam.Incidencias SET Atendida = 1, FechaAtencion = SYSDATETIME() "
+        "OUTPUT INSERTED.IdIncidencia INTO @out "
+        "WHERE IdIncidencia IN (" + ", ".join("?" for _ in ids) + ") AND Atendida = 0 "
+        "AND Tipo NOT IN (" + ", ".join("?" for _ in tipos) + "); "
+        "SELECT id FROM @out;",
+        (*ids, *tipos),
+    )
+    return [fila["id"] for fila in filas]
 
 
 def conteo_por_tipo(zona=None, desde=None, hasta=None, tipo=None):
