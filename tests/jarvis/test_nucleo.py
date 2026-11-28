@@ -1,0 +1,307 @@
+import pytest
+
+from app.jarvis.nucleo import Entrada, Jarvis, Resultado
+from entorno_falso import EntornoFalso
+from reloj_falso import Reloj
+
+ZONAS = ["Ingreso", "Patio", "Estacionamiento", "Pasillo"]
+
+
+@pytest.fixture
+def reloj():
+    return Reloj()
+
+
+@pytest.fixture
+def entorno():
+    return EntornoFalso()
+
+
+@pytest.fixture
+def jarvis(entorno, reloj):
+    return Jarvis(entorno, lambda: ZONAS, ahora=reloj)
+
+
+def texto(j, frase):
+    return j.procesar(Entrada(frase, origen="texto"))
+
+
+def voz(j, frase, *alternativas):
+    return j.procesar(Entrada(frase, origen="voz", hipotesis=(frase, *alternativas)))
+
+
+# ---------------- comandos directos ----------------
+
+def test_un_comando_de_camara_se_ejecuta_directo(jarvis, entorno):
+    r = texto(jarvis, "acerca la camara del patio")
+
+    assert (r.tipo, r.accion, r.zona, r.confirmada_por) == ("ejecutado", "zoom_in", "Patio", "directa")
+    assert entorno.llamadas == [("zoom", "Patio", "zoom_in")]
+    assert r.texto_pantalla == "zoom_in en Patio" and r.texto_hablado == r.texto_pantalla
+
+
+def test_mover_informa_la_direccion_en_la_accion(jarvis, entorno):
+    r = texto(jarvis, "mueve la camara del pasillo a la derecha")
+
+    assert (r.tipo, r.accion, r.zona) == ("ejecutado", "mover_derecha", "Pasillo")
+    assert entorno.llamadas == [("mover", "Pasillo", "derecha")]
+
+
+def test_vista_general_y_ampliar(jarvis, entorno):
+    assert texto(jarvis, "quiero ver todas las camaras").accion == "vista_general"
+    assert texto(jarvis, "muestrame el patio en pantalla completa").accion == "ampliar"
+    assert entorno.llamadas == [("vista_general",), ("ampliar", "Patio")]
+
+
+def test_una_captura_con_orden_explicita_y_zona_se_ejecuta_directo(jarvis, entorno):
+    r = texto(jarvis, "toma una foto del ingreso")
+
+    assert (r.tipo, r.accion, r.zona, r.confirmada_por) == ("ejecutado", "capturar", "Ingreso", "directa")
+    assert entorno.llamadas == [("capturar", "Ingreso")]
+
+
+# ---------------- puerta de voz y palabra de activacion ----------------
+
+def test_la_voz_sin_palabra_de_activacion_se_ignora_y_no_toca_el_entorno(jarvis, entorno):
+    r = voz(jarvis, "toma una foto del patio")
+
+    assert r.tipo == "ignorado" and entorno.llamadas == []
+
+
+def test_la_voz_con_la_palabra_ejecuta(jarvis, entorno):
+    assert voz(jarvis, "jarvis acerca el patio").tipo == "ejecutado"
+    assert entorno.llamadas == [("zoom", "Patio", "zoom_in")]
+
+
+def test_charles_activa_porque_el_ingles_se_transcribe_asi(jarvis, entorno):
+    r = voz(jarvis, "Hola Charles toma una foto del patio")
+
+    assert r.tipo == "ejecutado" and entorno.llamadas == [("capturar", "Patio")]
+
+
+def test_solo_la_palabra_de_activacion_no_hace_nada(jarvis, entorno):
+    assert voz(jarvis, "jarvis").tipo == "ignorado"
+    assert entorno.llamadas == []
+
+
+def test_el_texto_escrito_no_exige_la_palabra(jarvis, entorno):
+    assert texto(jarvis, "acerca el patio").tipo == "ejecutado"
+
+
+def test_se_usa_un_alias_de_calibracion(entorno, reloj):
+    j = Jarvis(entorno, lambda: ZONAS, alias=["ya hardy"], ahora=reloj)
+
+    assert voz(j, "Oye ya Hardy acerca el patio").tipo == "ejecutado"
+
+
+def test_se_ejecuta_solo_la_hipotesis_elegida_Review_Focus_5(jarvis, entorno):
+    r = voz(jarvis, "ya Hardy toma una foto del patio", "hola jarvis toma una foto del ingreso")
+
+    assert r.tipo == "ejecutado" and r.zona == "Ingreso"
+    assert entorno.llamadas == [("capturar", "Ingreso")]   # no la del patio, que no tenia la palabra
+
+
+def test_una_hipotesis_sin_la_palabra_nunca_ejecuta_aunque_venga_primero(jarvis, entorno):
+    r = voz(jarvis, "toma una foto del patio", "jarvis hola")
+
+    assert r.tipo == "ignorado" and entorno.llamadas == []
+
+
+# ---------------- ranuras faltantes: nunca adivinar (Review Focus 3) ----------------
+
+@pytest.mark.parametrize("frase, mensaje", [
+    ("toma una foto", "Indica en qué zona."),
+    ("toma una foto del patio y del ingreso", "Indica en qué zona."),
+    ("acerca la camara", "Indica en qué zona."),
+    ("mueve la camara del patio", "Indica hacia dónde."),
+])
+def test_una_ranura_faltante_no_ejecuta_nada(jarvis, entorno, frase, mensaje):
+    r = texto(jarvis, frase)
+
+    assert r.tipo == "faltante" and r.texto_pantalla == mensaje
+    assert entorno.llamadas == []
+
+
+def test_una_zona_sin_camara_no_ejecuta_nada(reloj):
+    entorno = EntornoFalso(zonas=("Patio",))
+    j = Jarvis(entorno, lambda: ZONAS, ahora=reloj)
+
+    r = texto(j, "toma una foto del ingreso")
+
+    assert r.tipo == "faltante" and r.texto_pantalla == "No hay cámara en esa zona."
+    assert entorno.llamadas == []
+
+
+# ---------------- datos y prohibidas (Review Focus 1) ----------------
+
+@pytest.mark.parametrize("frase", [
+    "toma nota de las evidencias del patio", "muestrame las fotos del ingreso",
+    "¿qué pasó en el patio en la última hora?", "gracias",
+])
+def test_lo_que_no_es_un_comando_va_a_datos_sin_tocar_el_entorno(jarvis, entorno, frase):
+    r = texto(jarvis, frase)
+
+    assert r.tipo == "datos" and "jarvis" not in (r.consulta or "").lower()
+    assert entorno.llamadas == []
+
+
+@pytest.mark.parametrize("frase", ["hola jarvis", "por favor", "oye", "   "])
+def test_una_frase_que_queda_vacia_tras_quitar_cortesias_se_ignora(jarvis, entorno, frase):
+    """Los saludos y la cortesia con respuesta son de la Fase 3; en 1A no ejecutan ni consultan nada."""
+    assert texto(jarvis, frase).tipo == "ignorado"
+    assert entorno.llamadas == []
+
+
+def test_la_consulta_de_datos_no_lleva_la_palabra_de_activacion(jarvis):
+    r = voz(jarvis, "Oye jarvis, ¿qué pasó en el patio?")
+
+    assert r.tipo == "datos"
+    assert r.consulta == "Oye ¿qué pasó en el patio?"   # sin 'jarvis', ni su coma, y el resto tal cual
+
+
+def test_una_orden_prohibida_no_se_ejecuta_ni_se_nombra(jarvis, entorno):
+    r = texto(jarvis, "activa el modo panico")
+
+    assert r.tipo == "prohibida" and entorno.llamadas == []
+    assert "panico" not in r.texto_pantalla.lower() and "pánico" not in r.texto_pantalla.lower()
+    assert r.texto_pantalla == "Eso se hace a mano en pantalla."
+
+
+# ---------------- confirmacion pendiente ----------------
+
+CAPTURA = (("capturar", {"zona": "Patio"}),)
+
+
+def test_proponer_crea_una_pendiente_que_vence_a_los_15_segundos_y_no_ejecuta(jarvis, entorno, reloj):
+    r = jarvis.proponer(CAPTURA, "sugerencia", "Capturar evidencia en Patio")
+
+    assert r.tipo == "pendiente" and r.pendiente.vence == reloj.t.replace(second=15)
+    assert "Capturar evidencia en Patio" in r.texto_pantalla
+    assert entorno.llamadas == []
+
+
+def test_jarvis_si_por_voz_confirma_y_ejecuta(jarvis, entorno):
+    jarvis.proponer(CAPTURA, "sugerencia", "Capturar evidencia en Patio")
+
+    r = voz(jarvis, "jarvis sí")
+
+    assert (r.tipo, r.confirmada_por, r.accion, r.zona) == ("confirmada", "voz", "capturar", "Patio")
+    assert entorno.llamadas == [("capturar", "Patio")]
+
+
+def test_un_si_escrito_confirma_con_origen_texto(jarvis, entorno):
+    jarvis.proponer(CAPTURA, "sugerencia", "x")
+
+    r = texto(jarvis, "sí")
+
+    assert (r.tipo, r.confirmada_por) == ("confirmada", "texto")
+    assert entorno.llamadas == [("capturar", "Patio")]
+
+
+def test_el_boton_aceptar_confirma_con_origen_boton(jarvis, entorno):
+    jarvis.proponer(CAPTURA, "sugerencia", "x")
+
+    r = jarvis.aceptar_por_boton()
+
+    assert (r.tipo, r.confirmada_por) == ("confirmada", "boton")
+    assert entorno.llamadas == [("capturar", "Patio")]
+
+
+def test_jarvis_no_cancela_sin_ejecutar(jarvis, entorno):
+    jarvis.proponer(CAPTURA, "sugerencia", "x")
+
+    r = voz(jarvis, "jarvis no")
+
+    assert r.tipo == "cancelada" and entorno.llamadas == []
+    assert voz(jarvis, "jarvis sí").tipo == "ignorado"   # ya no hay nada pendiente
+
+
+def test_el_boton_cancelar(jarvis, entorno):
+    jarvis.proponer(CAPTURA, "sugerencia", "x")
+
+    assert jarvis.cancelar_por_boton().tipo == "cancelada"
+    assert jarvis.aceptar_por_boton().tipo == "ignorado" and entorno.llamadas == []
+
+
+def test_un_si_por_voz_sin_la_palabra_no_confirma_y_la_pendiente_sigue(jarvis, entorno):
+    jarvis.proponer(CAPTURA, "sugerencia", "x")
+
+    assert voz(jarvis, "sí").tipo == "ignorado"
+    assert entorno.llamadas == []
+    assert voz(jarvis, "jarvis sí").tipo == "confirmada"     # sigue viva
+
+
+@pytest.mark.parametrize("origen", ["texto", "voz"])
+def test_un_si_o_un_no_sin_pendiente_se_ignoran_Review_Focus_2(jarvis, entorno, origen):
+    for frase in ("jarvis sí", "jarvis no", "sí", "no", "dale"):
+        r = jarvis.procesar(Entrada(frase, origen=origen, hipotesis=(frase,)))
+        assert r.tipo == "ignorado", frase
+    assert entorno.llamadas == []
+
+
+def test_sí_el_patio_no_confirma_pero_se_interpreta_como_cualquier_frase(jarvis, entorno):
+    jarvis.proponer(CAPTURA, "sugerencia", "x")
+
+    r = texto(jarvis, "si el patio")
+
+    assert r.tipo != "confirmada" and entorno.llamadas == []
+
+
+def test_proponer_de_nuevo_reemplaza_y_lo_dice(jarvis, entorno):
+    jarvis.proponer(CAPTURA, "sugerencia", "primera")
+    r = jarvis.proponer((("capturar", {"zona": "Ingreso"}),), "sugerencia", "segunda")
+
+    assert "reemplazo la confirmación anterior" in r.texto_pantalla.lower() and "segunda" in r.texto_pantalla
+    jarvis.aceptar_por_boton()
+    assert entorno.llamadas == [("capturar", "Ingreso")]
+
+
+def test_al_vencer_se_avisa_una_vez_y_jamas_se_ejecuta_Review_Focus_2(jarvis, entorno, reloj):
+    jarvis.proponer(CAPTURA, "sugerencia", "x")
+    reloj.avanzar(16)
+
+    assert jarvis.aceptar_por_boton().tipo == "ignorado"
+    assert voz(jarvis, "jarvis sí").tipo == "ignorado"
+    aviso = jarvis.revisar_vencimiento()
+    assert aviso is not None and aviso.tipo == "vencida" and "no se ejecutó" in aviso.texto_pantalla
+    assert jarvis.revisar_vencimiento() is None
+    assert entorno.llamadas == []
+
+
+def test_revisar_vencimiento_sin_pendiente_o_con_una_viva_no_devuelve_nada(jarvis, reloj):
+    assert jarvis.revisar_vencimiento() is None
+    jarvis.proponer(CAPTURA, "sugerencia", "x")
+    reloj.avanzar(5)
+    assert jarvis.revisar_vencimiento() is None
+
+
+# ---------------- fallos del entorno (Review Focus 4) ----------------
+
+def test_un_entorno_que_lanza_no_propaga_la_excepcion(reloj):
+    entorno = EntornoFalso(falla="zoom")
+    j = Jarvis(entorno, lambda: ZONAS, ahora=reloj)
+
+    r = texto(j, "acerca el patio")
+
+    assert isinstance(r, Resultado) and r.tipo == "error" and r.texto_pantalla
+
+
+def test_aceptar_una_pendiente_cuyo_ejecutor_lanza_da_error_y_no_deja_pendiente(reloj):
+    entorno = EntornoFalso(falla="capturar")
+    j = Jarvis(entorno, lambda: ZONAS, ahora=reloj)
+    j.proponer(CAPTURA, "sugerencia", "x")
+
+    r = j.aceptar_por_boton()
+
+    assert r.tipo == "error"
+    assert j.aceptar_por_boton().tipo == "ignorado"      # no queda a medias
+    assert j.revisar_vencimiento() is None
+
+
+def test_una_excepcion_inesperada_del_interprete_tampoco_se_propaga(entorno, reloj):
+    def zonas():
+        raise RuntimeError("BD caida")
+
+    j = Jarvis(entorno, zonas, ahora=reloj)
+
+    assert texto(j, "acerca el patio").tipo == "error"

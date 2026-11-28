@@ -1,0 +1,156 @@
+"""Nucleo despachador de Jarvis (spec 5.1): puerta -> normalizador -> intérprete -> riesgo -> acción.
+
+Sin Qt, sin BD y sin LLM. Todo lo que Jarvis hace pasa por aquí: las acciones de bajo riesgo se
+ejecutan directo; las que escriben con duda, o de alto impacto, quedan como CONFIRMACION PENDIENTE
+(voz, texto o botón, 15 s, y nunca se ejecutan al vencer). `procesar` JAMAS lanza una excepción al
+llamador: en un hilo de Qt eso abortaria el proceso."""
+import traceback
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Callable, Iterable, Optional, Sequence
+
+from app.jarvis.acciones import REGISTRO, Entorno, Riesgo
+from app.jarvis.activacion import elegir_hipotesis, quitar_palabra
+from app.jarvis.confirmacion import GestorDeConfirmacion, Pendiente, clasificar_respuesta
+from app.jarvis.interprete import interpretar
+from app.jarvis.normalizador import normalizar
+
+MENSAJE_PROHIBIDA = "Eso se hace a mano en pantalla."
+MENSAJE_ERROR = "No pude ejecutar eso."
+_FALTANTE = {"zona": "Indica en qué zona.", "direccion": "Indica hacia dónde."}
+
+
+@dataclass(frozen=True)
+class Entrada:
+    texto: str
+    origen: str = "texto"            # "voz" | "texto"
+    hipotesis: tuple = ()            # voz: alternativas del reconocedor, en orden; si esta vacia se usa `texto`
+
+
+@dataclass(frozen=True)
+class Resultado:
+    tipo: str   # ejecutado | pendiente | datos | ignorado | faltante | prohibida | error | confirmada | cancelada | vencida
+    texto_pantalla: str = ""
+    texto_hablado: str = ""
+    accion: Optional[str] = None     # con direccion: "mover_derecha"
+    zona: Optional[str] = None
+    consulta: Optional[str] = None   # texto para el asistente de datos, sin la palabra de activacion
+    pendiente: Optional[Pendiente] = None
+    sensible: bool = False
+    confirmada_por: Optional[str] = None   # voz | texto | boton | directa
+
+
+def _resultado_fijo(tipo, texto="", **resto):
+    return Resultado(tipo, texto_pantalla=texto, texto_hablado=texto, **resto)
+
+
+class Jarvis:
+    def __init__(self, entorno: Entorno, zonas: Callable[[], Sequence[str]], alias: Iterable[str] = (),
+                 ahora: Callable[[], datetime] = datetime.now):
+        self._entorno = entorno
+        self._zonas = zonas
+        self._alias = list(alias)
+        self._gestor = GestorDeConfirmacion(ahora)
+
+    # ---------------- API ----------------
+    def procesar(self, entrada: Entrada) -> Resultado:
+        try:
+            return self._procesar(entrada)
+        except Exception:
+            traceback.print_exc()
+            return _resultado_fijo("error", MENSAJE_ERROR)
+
+    def proponer(self, acciones, origen: str, descripcion: str) -> Resultado:
+        """Deja una confirmacion pendiente (la usan las sugerencias y las acciones de alto impacto)."""
+        try:
+            pendiente = self._gestor.proponer(acciones, origen, descripcion)
+            texto = f"{descripcion}. ¿Lo hago? Di «jarvis, sí» o usa el botón (15 s)."
+            if self._gestor.reemplazada is not None:
+                texto = f"Reemplazo la confirmación anterior. {texto}"
+            return Resultado("pendiente", texto_pantalla=texto, texto_hablado=texto, pendiente=pendiente)
+        except Exception:
+            traceback.print_exc()
+            return _resultado_fijo("error", MENSAJE_ERROR)
+
+    def aceptar_por_boton(self) -> Resultado:
+        return self._aceptar("boton")
+
+    def cancelar_por_boton(self) -> Resultado:
+        return self._cancelar()
+
+    def revisar_vencimiento(self) -> Optional[Resultado]:
+        vencida = self._gestor.tomar_vencida()
+        if vencida is None:
+            return None
+        return _resultado_fijo("vencida", "La confirmación venció; no se ejecutó nada.", pendiente=vencida)
+
+    # ---------------- flujo ----------------
+    def _procesar(self, entrada):
+        if entrada.origen == "voz":
+            texto = elegir_hipotesis(entrada.hipotesis or (entrada.texto,), self._alias)
+            if texto is None:
+                return Resultado("ignorado")
+        else:
+            texto = entrada.texto
+
+        sin_palabra = quitar_palabra(texto, self._alias)
+        normal = normalizar(sin_palabra)
+        if not normal:
+            return Resultado("ignorado")
+
+        respuesta = self._gestor.respuesta(normal)
+        if respuesta == "aceptar":
+            return self._aceptar("voz" if entrada.origen == "voz" else "texto")
+        if respuesta == "cancelar":
+            return self._cancelar()
+        if clasificar_respuesta(normal) is not None:
+            return Resultado("ignorado")   # un si/no sin pendiente no significa nada
+
+        intencion = interpretar(sin_palabra, self._zonas())
+        if intencion.tipo == "prohibida":
+            return _resultado_fijo("prohibida", MENSAJE_PROHIBIDA)
+        if intencion.tipo == "datos":
+            return Resultado("datos", consulta=sin_palabra)
+        return self._comando(intencion)
+
+    def _comando(self, intencion):
+        if intencion.faltantes:
+            return _resultado_fijo("faltante", _FALTANTE[intencion.faltantes[0]], accion=intencion.accion)
+        zona = self._zona_con_camara(intencion.zona)
+        if intencion.zona is not None and zona is None:
+            return _resultado_fijo("faltante", "No hay cámara en esa zona.", accion=intencion.accion)
+
+        accion = REGISTRO[intencion.accion]
+        ranuras = {k: v for k, v in (("zona", zona), ("direccion", intencion.direccion)) if v is not None}
+        etiqueta = f"mover_{intencion.direccion}" if accion.nombre == "mover" else accion.nombre
+
+        directa = accion.riesgo in (Riesgo.LEER, Riesgo.MOSTRAR, Riesgo.CAMARA) or (
+            accion.riesgo is Riesgo.ESCRIBIR_BAJO and intencion.orden_explicita and zona is not None)
+        if directa:
+            texto = accion.ejecutar(self._entorno, ranuras)
+            return _resultado_fijo("ejecutado", texto, accion=etiqueta, zona=zona, confirmada_por="directa")
+        origen = "ambigua" if accion.riesgo is Riesgo.ESCRIBIR_BAJO else "alto_impacto"
+        return self.proponer(((accion.nombre, ranuras),), origen, accion.describir(ranuras))
+
+    def _zona_con_camara(self, zona):
+        if zona is None:
+            return None
+        return next((z for z in self._entorno.zonas_con_camara() if z.lower() == zona.lower()), None)
+
+    def _aceptar(self, por):
+        pendiente = self._gestor.aceptar()
+        if pendiente is None:
+            return Resultado("ignorado")
+        try:
+            textos = [REGISTRO[nombre].ejecutar(self._entorno, ranuras) for nombre, ranuras in pendiente.acciones]
+        except Exception:
+            traceback.print_exc()
+            return _resultado_fijo("error", MENSAJE_ERROR)
+        nombre, ranuras = pendiente.acciones[0]
+        texto = " ".join(textos)
+        return _resultado_fijo("confirmada", texto, accion=nombre, zona=ranuras.get("zona"), confirmada_por=por)
+
+    def _cancelar(self):
+        if self._gestor.cancelar() is None:
+            return Resultado("ignorado")
+        return _resultado_fijo("cancelada", "Cancelado.")

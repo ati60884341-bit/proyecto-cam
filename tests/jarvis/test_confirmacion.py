@@ -115,3 +115,15 @@ def test_aceptar_y_cancelar_devuelven_la_pendiente_y_la_limpian(gestor):
     gestor.proponer(ACCIONES, "sugerencia", "y")
     assert gestor.cancelar() is not None
     assert gestor.pendiente() is None and gestor.cancelar() is None
+
+
+# ---- clasificar_respuesta: es un si/no aunque no haya nada pendiente (lo usa el nucleo para ignorarlo) ----
+
+@pytest.mark.parametrize("texto, esperado", [
+    ("si", "aceptar"), ("dale", "aceptar"), ("si por favor", "aceptar"), ("no", "cancelar"), ("cancelar", "cancelar"),
+    ("si el patio", None), ("no se", None), ("", None), ("acerca el patio", None),
+])
+def test_clasificar_respuesta_no_depende_de_que_haya_una_pendiente(texto, esperado):
+    from app.jarvis.confirmacion import clasificar_respuesta
+
+    assert clasificar_respuesta(texto) == esperado

@@ -12,6 +12,19 @@ _CANCELAR = frozenset({"no", "cancelar", "olvidalo"})
 _CORTESIA = frozenset({"por", "favor", "porfa", "porfavor"})
 
 
+def clasificar_respuesta(texto_normalizado: str) -> Optional[str]:
+    """'aceptar' | 'cancelar' | None segun la frase, haya o no algo pendiente. El nucleo la usa para
+    IGNORAR un 'si' o un 'no' sueltos cuando no hay nada que confirmar."""
+    palabras = [p for p in texto_normalizado.split() if p not in _CORTESIA]
+    if not palabras or len(palabras) > 2:
+        return None
+    if all(p in _ACEPTAR for p in palabras):
+        return "aceptar"
+    if all(p in _CANCELAR for p in palabras):
+        return "cancelar"
+    return None
+
+
 @dataclass(frozen=True)
 class Pendiente:
     acciones: tuple          # ((nombre en REGISTRO, ranuras), ...)
@@ -46,14 +59,7 @@ class GestorDeConfirmacion:
     def respuesta(self, texto_normalizado: str) -> Optional[str]:
         if self.pendiente() is None:
             return None
-        palabras = [p for p in texto_normalizado.split() if p not in _CORTESIA]
-        if not palabras or len(palabras) > 2:
-            return None
-        if all(p in _ACEPTAR for p in palabras):
-            return "aceptar"
-        if all(p in _CANCELAR for p in palabras):
-            return "cancelar"
-        return None
+        return clasificar_respuesta(texto_normalizado)
 
     def aceptar(self) -> Optional[Pendiente]:
         pendiente = self.pendiente()
