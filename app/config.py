@@ -38,4 +38,7 @@ CLASES_AMENAZA = {"pistol", "knife", "Rifle", "shot-gun", "submachine-gun", "Gun
 OLLAMA_URL = "http://localhost:11434"
 OLLAMA_MODELO = "qwen2.5:1.5b-instruct"
 OLLAMA_TIMEOUT_SEG = 60
+# el modelo queda cargado en memoria 30 min tras cada uso: sin esto Ollama lo descarga a los 5 min y la primera
+# pregunta paga la recarga (medido: 28.9 s)
+OLLAMA_KEEP_ALIVE = "30m"
 RESUMEN_HORAS_SIN_TURNO = 8
