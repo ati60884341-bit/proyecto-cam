@@ -10,7 +10,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Callable, Iterable, Optional, Sequence
 
-from app.jarvis.acciones import MENSAJE_NADA_QUE_ATENDER, REGISTRO, Entorno, Riesgo, solo_atendibles_por_voz
+from app.jarvis.acciones import (MENSAJE_NADA_QUE_ATENDER, REGISTRO, Entorno, Respuesta, Riesgo,
+                                 solo_atendibles_por_voz)
 from app.jarvis.activacion import contiene_palabra, elegir_hipotesis, menciona_la_palabra, quitar_palabra
 from app.jarvis.confirmacion import GestorDeConfirmacion, Pendiente, clasificar_respuesta
 from app.jarvis import dialogo
@@ -29,6 +30,7 @@ MENSAJE_UNA_ORDEN = "Dime una orden a la vez."
 MENSAJE_POSICION = "Di «jarvis» al principio o al final de la frase."
 MENSAJE_ACLARACION_CANCELADA = "No entendí; cancelo la pregunta."
 MAXIMO_DE_OPCIONES = 5
+MENSAJE_TE_ESCUCHO = "Te escucho."
 _ACLARABLES = ("zona", "direccion", "numero")          # faltantes que Jarvis pregunta y espera 10 s
 _SIN_PALABRA = (Riesgo.LEER, Riesgo.MOSTRAR, Riesgo.CAMARA)   # solo estas se aclaran por voz sin decir "jarvis"
 _CONECTORES = frozenset({"y", "e", "luego", "despues", "ademas", "tambien", "pero", "inmediatamente", "enseguida",
@@ -97,7 +99,9 @@ def _resultado_fijo(tipo, texto="", **resto):
 
 
 def _texto_y_sensible(valor):
-    """Un ejecutor devuelve `str` o `(str, sensible)`."""
+    """Un ejecutor devuelve `str`, `(str, sensible)` o una `Respuesta` (pantalla y voz distintas)."""
+    if isinstance(valor, Respuesta):
+        return valor.pantalla, False
     if isinstance(valor, tuple):
         return str(valor[0]), bool(valor[1])
     return str(valor), False
@@ -222,7 +226,7 @@ class Jarvis:
         sin_palabra = quitar_palabra(texto, self._alias)
         normal = normalizar(sin_palabra)
         if not normal:
-            return Resultado("ignorado")
+            return self._frase_vacia(texto, sin_palabra, principal)
 
         respuesta = self._gestor.respuesta(normal)
         if respuesta and ("?" in sin_palabra or "¿" in sin_palabra):
@@ -345,10 +349,14 @@ class Jarvis:
             accion.riesgo is Riesgo.ESCRIBIR_BAJO and intencion.orden_explicita and zona is not None
             and not intencion.inferida)       # lo resuelto con contexto que escribe va SIEMPRE a confirmacion
         if directa:
-            texto, sensible = _texto_y_sensible(accion.ejecutar(self._entorno, ranuras))
+            valor = accion.ejecutar(self._entorno, ranuras)
+            texto, sensible = _texto_y_sensible(valor)
             self._recordar_accion(accion, intencion, zona)       # solo lo que SE EJECUTO (si lanzo, no se llega aqui)
-            return _con_sensibilidad("ejecutado", texto, sensible, accion=etiqueta, zona=zona,
-                                     confirmada_por="directa")
+            resultado = _con_sensibilidad("ejecutado" if accion.auditable else "sin_efecto", texto, sensible,
+                                          accion=etiqueta, zona=zona, confirmada_por="directa")
+            if isinstance(valor, Respuesta) and not sensible:
+                resultado = replace(resultado, texto_hablado=valor.hablado)
+            return resultado
         if accion.preparar is not None and accion.riesgo in (Riesgo.ESCRIBIR_ALTO, Riesgo.EXTERNO):
             preparadas = accion.preparar(self._entorno, ranuras)     # una excepcion la atrapa `procesar`
             if isinstance(preparadas, str):
@@ -356,6 +364,16 @@ class Jarvis:
             ranuras = preparadas
         origen = "ambigua" if accion.riesgo is Riesgo.ESCRIBIR_BAJO else "alto_impacto"
         return self.proponer(((accion.nombre, ranuras),), origen, accion.describir(ranuras))
+
+    def _frase_vacia(self, texto, sin_palabra, principal):
+        """Lo que queda tras quitar la palabra y las cortesias es nada: un saludo con la palabra ('hola jarvis') se
+        responde, y la palabra SOLA contesta 'Te escucho.' solo en PANTALLA (D5: una falsa activacion no habla)."""
+        saludo = interpretar(sin_palabra, self._zonas(), ahora=self._ahora())
+        if saludo.accion == "saludo":
+            return self._comando(saludo, principal)
+        if contiene_palabra(texto, self._alias):
+            return Resultado("sin_efecto", texto_pantalla=MENSAJE_TE_ESCUCHO)
+        return Resultado("ignorado")
 
     # ---------------- aclaraciones ----------------
     def _resolver_referencia(self, intencion):

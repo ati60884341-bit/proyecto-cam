@@ -88,3 +88,7 @@ class EntornoFalso:
 
     def zonas_con_camara(self):
         return list(self.zonas)
+
+    def silenciar(self, silenciado):
+        self._registrar("silenciar", silenciado)
+        return "Voz silenciada." if silenciado else "Voz activada."

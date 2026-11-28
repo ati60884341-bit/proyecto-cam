@@ -79,8 +79,9 @@ def test_charles_activa_porque_el_ingles_se_transcribe_asi(jarvis, entorno):
     assert r.tipo == "ejecutado" and entorno.llamadas == [("capturar", "Patio")]
 
 
-def test_solo_la_palabra_de_activacion_no_hace_nada(jarvis, entorno):
-    assert voz(jarvis, "jarvis").tipo == "ignorado"
+def test_solo_la_palabra_de_activacion_responde_en_pantalla_y_no_habla_ni_toca_nada(jarvis, entorno):
+    for r in (voz(jarvis, "jarvis"), texto(jarvis, "jarvis"), voz(jarvis, "Hey, Jarvis.")):
+        assert r.tipo == "sin_efecto" and r.texto_pantalla == "Te escucho." and r.texto_hablado == ""
     assert entorno.llamadas == []
 
 
@@ -115,7 +116,7 @@ def test_la_hipotesis_elegida_es_la_unica_que_se_ejecuta_Review_Focus_5(jarvis, 
 def test_una_hipotesis_sin_la_palabra_nunca_ejecuta_aunque_venga_primero(jarvis, entorno):
     r = voz(jarvis, "toma una foto del patio", "jarvis hola")
 
-    assert r.tipo == "ignorado" and entorno.llamadas == []
+    assert r.tipo != "ejecutado" and entorno.llamadas == []         # lo unico que acepta es el saludo, que no hace nada
 
 
 # ---------------- ranuras faltantes: nunca adivinar (Review Focus 3) ----------------
@@ -147,7 +148,7 @@ def test_una_zona_sin_camara_no_ejecuta_nada(reloj):
 
 @pytest.mark.parametrize("frase", [
     "toma nota de las evidencias del patio", "muestrame las fotos del ingreso",
-    "¿qué pasó en el patio en la última hora?", "gracias",
+    "¿qué pasó en el patio en la última hora?", "gracias por la información de las incidencias del patio",
 ])
 def test_lo_que_no_es_un_comando_va_a_datos_sin_tocar_el_entorno(jarvis, entorno, frase):
     r = texto(jarvis, frase)
@@ -156,9 +157,9 @@ def test_lo_que_no_es_un_comando_va_a_datos_sin_tocar_el_entorno(jarvis, entorno
     assert entorno.llamadas == []
 
 
-@pytest.mark.parametrize("frase", ["hola jarvis", "por favor", "oye", "   "])
+@pytest.mark.parametrize("frase", ["por favor", "oye", "   "])
 def test_una_frase_que_queda_vacia_tras_quitar_cortesias_se_ignora(jarvis, entorno, frase):
-    """Los saludos y la cortesia con respuesta son de la Fase 3; en 1A no ejecutan ni consultan nada."""
+    """La cortesia sola (sin saludo ni palabra de activacion) no ejecuta ni consulta nada."""
     assert texto(jarvis, frase).tipo == "ignorado"
     assert entorno.llamadas == []
 
@@ -1382,3 +1383,113 @@ def test_al_aclarar_la_zona_se_recuerda_en_el_contexto(jarvis, entorno):
     texto(jarvis, "patio")
 
     assert jarvis.contexto.zona == "Patio" and jarvis.contexto.accion.accion == "zoom_in"
+
+
+# ---------------- Fase 3, Tarea 5: ayuda, saludos, silencio ----------------
+
+from app.jarvis.acciones import MENSAJE_AYUDA
+
+
+@pytest.mark.parametrize("frase", ["silencio", "cállate", "silénciate", "no hables", "solo en pantalla"])
+def test_silencio_por_texto_calla_la_voz(jarvis, entorno, frase):
+    r = texto(jarvis, frase)
+
+    assert (r.tipo, r.accion) == ("ejecutado", "silencio_on") and entorno.llamadas == [("silenciar", True)]
+
+
+@pytest.mark.parametrize("frase", ["habla otra vez", "puedes hablar", "activa la voz", "ya puedes hablar"])
+def test_habla_otra_vez_reactiva_la_voz(jarvis, entorno, frase):
+    r = texto(jarvis, frase)
+
+    assert (r.tipo, r.accion) == ("ejecutado", "silencio_off") and entorno.llamadas == [("silenciar", False)]
+
+
+@pytest.mark.parametrize("frase", ["silencio", "habla otra vez", "cállate", "ayuda", "hola", "gracias"])
+def test_por_voz_sin_la_palabra_nada_de_esto_se_ejecuta_Review_Focus_5(jarvis, entorno, frase):
+    r = voz(jarvis, frase)
+
+    assert r.tipo == "ignorado" and entorno.llamadas == []
+
+
+def test_por_voz_con_la_palabra_el_silencio_si_vale(jarvis, entorno):
+    assert voz(jarvis, "jarvis silencio").accion == "silencio_on"
+    assert voz(jarvis, "jarvis, habla otra vez").accion == "silencio_off"
+    assert entorno.llamadas == [("silenciar", True), ("silenciar", False)]
+
+
+def test_silencio_no_resuelve_una_confirmacion_pendiente_ni_la_toca_Review_Focus_5(jarvis, entorno):
+    texto(jarvis, "apaga la deteccion de amenazas")
+
+    texto(jarvis, "silencio")
+
+    assert jarvis.pendiente() is not None and entorno.llamadas == [("silenciar", True)]
+    assert texto(jarvis, "sí").tipo == "confirmada"
+
+
+def test_silencio_no_borra_el_contexto(jarvis):
+    texto(jarvis, "acerca el patio")
+    texto(jarvis, "silencio")
+
+    assert jarvis.contexto.zona == "Patio"
+
+
+@pytest.mark.parametrize("frase", ["ayuda", "¿qué puedes hacer?", "¿qué sabes hacer?", "¿cómo te uso?"])
+def test_ayuda_responde_con_las_capacidades_sin_ejecutar_ni_auditar(jarvis, entorno, frase):
+    r = texto(jarvis, frase)
+
+    assert r.tipo == "sin_efecto" and r.accion == "ayuda" and r.texto_pantalla == MENSAJE_AYUDA
+    assert entorno.llamadas == [] and entorno.lecturas == []
+
+
+def test_la_ayuda_hablada_no_nombra_panico_ni_amenazas_y_es_mas_corta_que_la_de_pantalla(jarvis):
+    r = texto(jarvis, "ayuda")
+    hablado = r.texto_hablado.lower()
+
+    assert "panico" not in hablado and "pánico" not in hablado and "amenaza" not in hablado
+    assert 0 < len(r.texto_hablado) < len(r.texto_pantalla) and "pantalla" in hablado
+    assert "pánico" not in r.texto_pantalla.lower()
+
+
+@pytest.mark.parametrize("frase, respuesta", [
+    ("hola", "Hola. ¿En qué te ayudo?"), ("buenos días", "Hola. ¿En qué te ayudo?"),
+    ("buenas tardes", "Hola. ¿En qué te ayudo?"), ("buenas noches", "Hola. ¿En qué te ayudo?"),
+    ("hola, ¿qué tal?", "Hola. ¿En qué te ayudo?"), ("gracias", "De nada."), ("muchas gracias", "De nada."),
+    ("adiós", "Hasta luego."), ("chao", "Hasta luego."), ("hasta luego", "Hasta luego."),
+])
+def test_saludos_cortesias_y_despedidas(jarvis, entorno, frase, respuesta):
+    r = texto(jarvis, frase)
+
+    assert (r.tipo, r.accion, r.texto_pantalla, r.texto_hablado) == ("sin_efecto", "saludo", respuesta, respuesta)
+    assert entorno.llamadas == []
+
+
+def test_hola_jarvis_por_voz_saluda_y_sin_la_palabra_no(jarvis, entorno):
+    assert voz(jarvis, "hola jarvis").texto_pantalla == "Hola. ¿En qué te ayudo?"
+    assert voz(jarvis, "Jarvis, gracias").texto_pantalla == "De nada."
+    assert voz(jarvis, "hola").tipo == "ignorado"
+
+
+def test_un_hola_con_pregunta_no_confirma_ni_cancela_una_pendiente(jarvis, entorno):
+    texto(jarvis, "apaga la deteccion de amenazas")
+
+    r = texto(jarvis, "¿hola?")
+
+    assert r.tipo == "sin_efecto" and jarvis.pendiente() is not None and entorno.llamadas == []
+
+
+def test_ayuda_y_saludo_no_tocan_la_pendiente(jarvis, entorno):
+    texto(jarvis, "apaga la deteccion de amenazas")
+    texto(jarvis, "ayuda")
+    texto(jarvis, "gracias")
+
+    assert jarvis.pendiente() is not None and entorno.llamadas == []
+
+
+def test_una_accion_no_auditable_nunca_produce_ejecutado(jarvis, entorno):
+    from app.jarvis.acciones import REGISTRO
+
+    for nombre in ("ayuda", "saludo"):
+        assert REGISTRO[nombre].auditable is False
+    for nombre in ("silencio_on", "silencio_off", "zoom_in", "capturar"):
+        assert REGISTRO[nombre].auditable is True
+    assert texto(jarvis, "hola").tipo != "ejecutado" and texto(jarvis, "ayuda").tipo != "ejecutado"

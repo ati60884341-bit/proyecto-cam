@@ -234,6 +234,9 @@ class _EntornoDeEvaluacion:
     def zonas_con_camara(self):
         return self._zonas
 
+    def silenciar(self, silenciado):
+        return "ok"
+
 
 def enrutar(texto, zonas, ahora):
     """Decision completa para una frase escrita con el NUCLEO DE JARVIS (plan 1A): ejecutarla como

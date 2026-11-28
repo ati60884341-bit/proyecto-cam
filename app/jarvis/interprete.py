@@ -12,6 +12,7 @@ from typing import Optional, Sequence
 from app.jarvis.acciones import es_prohibida
 from app.jarvis.activacion import quitar_palabra
 from app.jarvis.normalizador import normalizar
+from app.services.asistente_herramientas import sin_tildes
 from app.services.asistente_reglas import quitar_tipos, quitar_zonas, tipos_mencionados, ventana_minutos, zonas_mencionadas
 
 
@@ -187,6 +188,30 @@ def _atender_incidencias(norma, tokens, zonas, ahora):
     return Intencion("comando", accion="atender_incidencias", ranuras={"filtros": filtros})
 
 
+# ---- Fase 3: ayuda, saludos y silencio (frases COMPLETAS: 'hubo silencio en el patio' es una pregunta) ----
+_SILENCIO_ON = {"silencio", "callate", "silenciate", "silenciar", "no hables", "solo en pantalla", "solo pantalla"}
+_SILENCIO_OFF = {"habla otra vez", "habla de nuevo", "hablar", "habla", "ya hablar", "activar la voz", "activar voz"}
+_AYUDA = {"ayuda", "que hacer", "que sabes hacer", "como te uso", "como usarte"}
+_SALUDO_PALABRAS = {"hola", "buenos", "buenas", "dias", "tardes", "noches", "que", "tal", "como", "estas", "hey", "ey",
+                    "oye", "buen", "dia"}
+_SALUDO_INICIAL = {"hola", "buenos", "buenas", "buen"}
+_GRACIAS = {"gracias", "muchas gracias", "mil gracias", "gracias por todo"}
+_DESPEDIDAS = {"adios", "chao", "chau", "hasta luego", "hasta pronto", "nos vemos"}
+
+
+def _respuesta_de_saludo(texto):
+    """'hola', 'buenos dias', 'gracias', 'chao': la respuesta fija, o None. Solo la frase ENTERA (nada mas)."""
+    plano = " ".join(re.sub(r"[¿?¡!,.;:()\"'«»]", " ", sin_tildes(texto.lower())).split())
+    if plano in _GRACIAS:
+        return "De nada."
+    if plano in _DESPEDIDAS:
+        return "Hasta luego."
+    palabras = plano.split()
+    if palabras and palabras[0] in _SALUDO_INICIAL and set(palabras) <= _SALUDO_PALABRAS:
+        return "Hola. ¿En qué te ayudo?"
+    return None
+
+
 def _comando(accion, zona, direccion=None, orden_explicita=False, zona_ambigua=False):
     faltantes = []
     if accion in _NECESITAN_ZONA and (zona is None or zona_ambigua):
@@ -208,12 +233,22 @@ def _objeto_pegado_al_verbo(tokens):
 def interpretar(texto: str, zonas: Sequence[str], ahora=None) -> Intencion:
     # el nucleo ya quita la palabra de activacion; aqui tambien (es idempotente) para que la
     # frase se pueda interpretar sola
+    saludo = _respuesta_de_saludo(quitar_palabra(texto))
+    if saludo is not None:
+        return Intencion("comando", accion="saludo", ranuras={"respuesta": saludo})
     norma = normalizar(quitar_palabra(texto))
     tokens = norma.split()
     if not tokens:
         return Intencion("datos")
     if es_prohibida(norma):
         return Intencion("prohibida")
+
+    if norma in _AYUDA:
+        return Intencion("comando", accion="ayuda")
+    if norma in _SILENCIO_ON:
+        return Intencion("comando", accion="silencio_on")
+    if norma in _SILENCIO_OFF:
+        return Intencion("comando", accion="silencio_off")
 
     cabeza, palabras = tokens[0], set(tokens)
     mencionadas = zonas_mencionadas(norma, zonas)
