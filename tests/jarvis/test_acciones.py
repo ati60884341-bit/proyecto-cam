@@ -14,6 +14,9 @@ def test_cada_accion_declara_su_nivel_de_riesgo():
         "turno_abrir": Riesgo.ESCRIBIR_ALTO, "turno_cerrar": Riesgo.ESCRIBIR_ALTO,
         "verificar_evidencia": Riesgo.LEER, "atender_incidencias": Riesgo.ESCRIBIR_ALTO,
         "silencio_on": Riesgo.CAMARA, "silencio_off": Riesgo.CAMARA, "ayuda": Riesgo.LEER, "saludo": Riesgo.LEER,
+        "telegram_prueba": Riesgo.EXTERNO, "telegram_evidencia": Riesgo.EXTERNO,
+        "generar_reporte": Riesgo.ESCRIBIR_BAJO,
+        "ronda_iniciar": Riesgo.MOSTRAR, "ronda_detener": Riesgo.MOSTRAR,
     }
 
 
@@ -52,7 +55,9 @@ def test_describir_nombra_la_zona_y_dice_que_se_captura_evidencia():
 def test_propiedad_de_seguridad_ninguna_accion_del_registro_es_prohibida():
     for nombre, accion in REGISTRO.items():
         assert isinstance(accion, Accion) and isinstance(accion.riesgo, Riesgo)
-        assert not any(p in nombre for p in ("panico", "eliminar", "quitar_camara", "gesto", "telegram"))
+        assert not any(p in nombre for p in ("panico", "eliminar", "quitar_camara", "gesto", "config", "token"))
+        # Telegram solo se ENVIA por voz (prueba y evidencia, siempre con confirmacion); su configuracion es a mano
+        assert "telegram" not in nombre or nombre in ("telegram_prueba", "telegram_evidencia")
         assert accion.nombre == nombre
 
 
@@ -353,3 +358,71 @@ def test_y_no_se_prohiben_frases_inocentes(texto):
     from app.jarvis.normalizador import normalizar
 
     assert not es_prohibida(normalizar(texto)), texto
+
+
+# ---------------- Tanda 2, Tarea 1: los alias solo se crean a mano ----------------
+
+@pytest.mark.parametrize("texto", [
+    "agrega un alias al patio", "crea un apodo para el ingreso", "añade un sinónimo a la entrada",
+    "configura un alias para el patio", "cambia el alias del patio", "ponle un apodo al estacionamiento",
+    "quita el alias del patio", "borra los alias",
+])
+def test_crear_o_quitar_alias_por_voz_es_prohibido(texto):
+    from app.jarvis.normalizador import normalizar
+
+    assert es_prohibida(normalizar(texto)), texto
+
+
+@pytest.mark.parametrize("texto", ["¿qué alias tiene el patio?", "dime el alias del patio", "hubo un alias en el patio"])
+def test_preguntar_por_alias_no_es_prohibido(texto):
+    from app.jarvis.normalizador import normalizar
+
+    assert not es_prohibida(normalizar(texto)), texto
+
+
+# ---------------- Tanda 2, Tarea 3: Telegram ----------------
+
+def test_las_acciones_de_telegram_delegan_en_el_entorno_y_dicen_que_estan_enviando():
+    entorno = EntornoFalso()
+
+    prueba = REGISTRO["telegram_prueba"].ejecutar(entorno, {})
+    evidencia = REGISTRO["telegram_evidencia"].ejecutar(entorno, {"id": 12})
+
+    assert entorno.llamadas == [("enviar_prueba_telegram",), ("enviar_evidencia_telegram", 12)]
+    assert prueba.startswith("Enviando") and evidencia.startswith("Enviando")
+
+
+def test_las_acciones_de_telegram_exigen_confirmacion_y_resuelven_antes_de_proponer():
+    for nombre in ("telegram_prueba", "telegram_evidencia"):
+        assert REGISTRO[nombre].riesgo is Riesgo.EXTERNO and REGISTRO[nombre].preparar is not None
+
+
+def test_describir_la_evidencia_usa_la_descripcion_ya_resuelta():
+    descripcion = "Enviar a Telegram la evidencia 12 (foto de Patio, 2026-11-28 11:20)"
+
+    assert REGISTRO["telegram_evidencia"].describir({"id": 12, "descripcion": descripcion}) == descripcion
+
+
+# ---------------- Tanda 2, Tarea 5: reporte ----------------
+
+def test_el_reporte_es_escribir_bajo_sin_ranuras_obligatorias_y_delega_con_los_minutos():
+    entorno = EntornoFalso()
+
+    texto = REGISTRO["generar_reporte"].ejecutar(entorno, {"minutos": 60})
+    REGISTRO["generar_reporte"].ejecutar(entorno, {})
+
+    assert REGISTRO["generar_reporte"].riesgo is Riesgo.ESCRIBIR_BAJO and REGISTRO["generar_reporte"].ranuras_obligatorias == ()
+    assert entorno.llamadas == [("generar_reporte", 60), ("generar_reporte", None)] and "Reporte guardado" in texto
+
+
+# ---------------- Tanda 2, Tarea 6: ronda ----------------
+
+def test_las_acciones_de_ronda_delegan_en_el_entorno_sin_pedir_ranuras():
+    entorno = EntornoFalso()
+
+    REGISTRO["ronda_iniciar"].ejecutar(entorno, {})
+    REGISTRO["ronda_detener"].ejecutar(entorno, {})
+
+    assert entorno.llamadas == [("iniciar_ronda",), ("detener_ronda",)]
+    assert all(REGISTRO[n].ranuras_obligatorias == () and REGISTRO[n].riesgo is Riesgo.MOSTRAR
+               for n in ("ronda_iniciar", "ronda_detener"))

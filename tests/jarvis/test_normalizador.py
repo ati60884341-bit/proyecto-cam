@@ -84,3 +84,12 @@ def test_reconectar_se_lleva_al_infinitivo():
 ])
 def test_las_muletillas_de_apertura_se_quitan(entrada, esperado):
     assert normalizar(entrada) == esperado
+
+
+@pytest.mark.parametrize("entrada, esperado", [
+    ("manda una prueba a telegram", "mandar una prueba a telegram"), ("mándame una prueba", "mandar una prueba"),
+    ("envía la foto", "enviar la foto"), ("enviame la foto al celular", "enviar la foto al celular"),
+    ("pásame la evidencia", "pasar la evidencia"), ("mande una prueba", "mandar una prueba"),
+])
+def test_mandar_enviar_y_pasar_se_llevan_al_infinitivo(entrada, esperado):
+    assert normalizar(entrada) == esperado

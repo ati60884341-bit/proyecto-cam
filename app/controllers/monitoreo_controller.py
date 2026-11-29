@@ -26,6 +26,7 @@ from app.views.UI.zona_ampliada_dialog import ZonaAmpliadaDialog
 from app.controllers.entorno_monitoreo import EntornoMonitoreo
 from app.jarvis.calibracion import SesionDeCalibracion, cargar_alias, guardar_alias
 from app.jarvis.nucleo import Entrada, Jarvis
+from app.jarvis.ronda import SEGUNDOS_POR_RONDA, Ronda
 
 import cv2
 
@@ -49,6 +50,11 @@ class _PuenteTelegram(QObject):
     senal Qt es la forma segura de volver al hilo de la UI para actualizar
     la bitacora sin tocar widgets desde otro hilo."""
     resultado = pyqtSignal(bool, str)
+
+
+class _PuenteReporte(QObject):
+    """El reporte se arma en un hilo Python aparte; esta senal devuelve el resultado al hilo de la UI (bitacora)."""
+    resultado = pyqtSignal(str)
 
 
 class MonitoreoController:
@@ -86,6 +92,9 @@ class MonitoreoController:
         self._timer_confirmacion = QTimer()  # cuenta regresiva y vencimiento de la tarjeta
         self._timer_confirmacion.setInterval(500)
         self._timer_confirmacion.timeout.connect(self._tick_confirmacion)
+        self._ronda = None                   # la Ronda viva (una vuelta por las zonas), o None
+        self._timer_ronda = QTimer()         # cada tick pasa a la siguiente zona; se detiene al terminar o cancelar
+        self._timer_ronda.timeout.connect(self._tick_ronda)
         if tarjeta is not None:
             tarjeta.aceptada.connect(self._aceptar_por_boton)
             tarjeta.cancelada.connect(self._cancelar_por_boton)
@@ -95,6 +104,8 @@ class MonitoreoController:
         self.jarvis = Jarvis(self.entorno, lambda: list(self.zonas_por_nombre), alias=cargar_alias(ruta_alias),
                              ahora=ahora)
 
+        self._puente_reporte = _PuenteReporte()
+        self._puente_reporte.resultado.connect(lambda msg: self.view.registrar_evento(f"[REPORTE] {msg}"))
         self._puente_telegram = _PuenteTelegram()
         self._puente_telegram.resultado.connect(
             lambda ok, msg: self.view.registrar_evento(f"[TELEGRAM] {msg}")
@@ -501,6 +512,51 @@ class MonitoreoController:
     def cerrar_ventanas_ampliadas(self):
         for dialogo in self.dialogos_ampliados.values():
             dialogo.close()
+
+    # ---------------- ronda: una vuelta por las zonas con camara ----------------
+    @property
+    def ronda_activa(self):
+        return self._ronda is not None
+
+    def iniciar_ronda(self, zonas, segundos=SEGUNDOS_POR_RONDA):
+        """Amplia la primera zona al instante y pasa a la siguiente cada `segundos`. False si ya hay una ronda, si no hay
+        zonas o si ninguna tiene camara (nunca deja un temporizador vivo sin ronda)."""
+        if self._ronda is not None or not zonas:
+            return False
+        self._ronda = Ronda(zonas, segundos)
+        self._timer_ronda.setInterval(int(segundos * 1000))
+        self.view.registrar_evento(f"[RONDA] Iniciada: {', '.join(zonas)} ({segundos} s por zona).")
+        self._tick_ronda()
+        if self._ronda is None:
+            return False
+        self._timer_ronda.start()
+        return True
+
+    def _tick_ronda(self):
+        ronda = self._ronda
+        if ronda is None:
+            self._timer_ronda.stop()
+            return
+        self.cerrar_ventanas_ampliadas()
+        zona = ronda.siguiente()
+        while zona is not None and zona not in self.hilos_camara:    # una camara que se quito a mitad de ronda se salta
+            zona = ronda.siguiente()
+        if zona is None:
+            self._ronda = None
+            self._timer_ronda.stop()
+            self.view.registrar_evento("[RONDA] terminada")
+            return
+        self.ampliar_zona(zona)
+
+    def detener_ronda(self):
+        """True si habia una ronda (la para y cierra las ventanas que abrio)."""
+        if self._ronda is None:
+            return False
+        self._ronda = None
+        self._timer_ronda.stop()
+        self.cerrar_ventanas_ampliadas()
+        self.view.registrar_evento("[RONDA] Detenida.")
+        return True
 
     def ampliar_zona(self, zona):
         dialogo = self.dialogos_ampliados.get(zona)
@@ -936,6 +992,8 @@ class MonitoreoController:
         self._arranque_amenaza_pendiente = False     # un arranque diferido no debe correr despues de cerrar la sesion
         self._desconectar_hilo_voz()
         self._timer_confirmacion.stop()
+        self._ronda = None
+        self._timer_ronda.stop()
         self._sesion_calibracion = None
         self._timer_calibracion.stop()
         self.voz.detener()

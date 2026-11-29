@@ -46,6 +46,15 @@ class Entorno(Protocol):
     def incidencias_pendientes(self) -> list: ...   # sin atender del turno abierto (o ultimas 8 h); lectura, todos los tipos
     def estado_de_camaras(self) -> dict: ...        # {zona: conectada|sin_senal|sabotaje} de las zonas con camara
     def silenciar(self, silenciado: bool) -> str: ...   # calla (o devuelve) la VOZ; la pantalla sigue igual
+    def telegram_listo(self) -> bool: ...           # Telegram esta configurado (token y chat); lectura
+    # la evidencia (foto integra) que se enviaria: {"id", "zona", "tipo", "fecha", "sensible"}, o un str con el motivo
+    # de que no se pueda enviar (no hay, no existe, es un video, esta alterada...); lectura
+    def evidencia_para_telegram(self, zona: Optional[str], numero: Optional[int]) -> Union[dict, str]: ...
+    def enviar_prueba_telegram(self) -> str: ...    # asincrono: devuelve "Enviando...", el resultado llega a la bitacora
+    def enviar_evidencia_telegram(self, id_evidencia: int) -> str: ...   # idem; relee la fila y la verifica otra vez
+    def generar_reporte(self, minutos: Optional[int]) -> str: ...   # PDF de incidencias (None = hoy); devuelve el archivo
+    def iniciar_ronda(self) -> str: ...             # una vuelta por las zonas con camara, 10 s por zona
+    def detener_ronda(self) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -78,7 +87,12 @@ MENSAJE_AYUDA = (
     "• Estado: cómo están las cámaras y cuánto llevas de turno.\n"
     "• Sugerencias: «¿qué me recomiendas?».\n"
     "• Voz: «silencio» y «habla otra vez».\n"
-    "Eliminar, configurar y crear usuarios se hace a mano en pantalla."
+    "• Telegram: «manda una prueba a telegram» o «manda la última evidencia del patio al celular» (siempre pide "
+    "confirmación; solo envía fotos íntegras).\n"
+    "• Reporte: «genera el reporte de hoy» (o de la última hora) crea un PDF de incidencias en la carpeta reportes.\n"
+    "• Ronda: «inicia la ronda» muestra cada cámara 10 s; «detén la ronda» la para.\n"
+    "Eliminar, configurar (también Telegram) y crear usuarios o alias se hace a mano en pantalla; los alias de zona se "
+    "crean a mano en Cámaras."
 )
 MENSAJE_AYUDA_VOZ = ("Puedo manejar las cámaras, abrir pantallas, atender incidencias, abrir y cerrar turnos, verificar "
                      "evidencias y sugerirte qué revisar. El detalle está en pantalla.")
@@ -147,6 +161,30 @@ def _preparar_cerrar_turno(entorno, ranuras):
     if entorno.turno_abierto() is False:
         return "No hay un turno abierto."
     return {}
+
+
+MENSAJE_TELEGRAM_NO_CONFIGURADO = "Telegram no está configurado; se configura a mano en la pestaña Telegram."
+
+
+def _preparar_telegram_prueba(entorno, ranuras):
+    if not entorno.telegram_listo():
+        return MENSAJE_TELEGRAM_NO_CONFIGURADO               # nada que proponer: no se crea una pendiente que no se puede cumplir
+    return {}
+
+
+def _preparar_telegram_evidencia(entorno, ranuras):
+    """Resuelve CUAL evidencia se enviaria antes de pedir confirmacion; si es de Panico/Amenaza la propuesta es sensible
+    (la pantalla lo dice, la voz calla)."""
+    if not entorno.telegram_listo():
+        return MENSAJE_TELEGRAM_NO_CONFIGURADO
+    zona = ranuras.get("zona") if ranuras.get("ultima") else None
+    evidencia = entorno.evidencia_para_telegram(zona, ranuras.get("numero"))
+    if isinstance(evidencia, str):
+        return evidencia
+    tipo = f", {evidencia['tipo']}" if evidencia.get("tipo") else ""
+    return {"id": int(evidencia["id"]), "sensible": bool(evidencia.get("sensible")),
+            "descripcion": (f"Enviar a Telegram la evidencia {evidencia['id']} (foto de {evidencia.get('zona', '')}, "
+                            f"{str(evidencia.get('fecha', ''))[:16]}{tipo})")}
 
 
 REGISTRO = {
@@ -241,6 +279,37 @@ REGISTRO = {
         ejecutar=lambda e, r: e.silenciar(False),
         describir=lambda r: "Activar la voz",
     ),
+    # EXTERNO (5.2): saca informacion del equipo, asi que SIEMPRE pide confirmacion. Solo se ENVIA: configurar Telegram
+    # sigue siendo a mano (PROHIBIDA)
+    "telegram_prueba": Accion(
+        nombre="telegram_prueba", riesgo=Riesgo.EXTERNO, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.enviar_prueba_telegram(),
+        describir=lambda r: "Enviar un mensaje de prueba a Telegram",
+        preparar=_preparar_telegram_prueba,
+    ),
+    "telegram_evidencia": Accion(
+        nombre="telegram_evidencia", riesgo=Riesgo.EXTERNO, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.enviar_evidencia_telegram(r["id"]),
+        describir=lambda r: r.get("descripcion", "Enviar una evidencia a Telegram"),
+        preparar=_preparar_telegram_evidencia,
+    ),
+    # escribe un archivo NUEVO (nunca sobrescribe) y nada en la BD: con una orden explicita se ejecuta directo
+    "generar_reporte": Accion(
+        nombre="generar_reporte", riesgo=Riesgo.ESCRIBIR_BAJO, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.generar_reporte(r.get("minutos")),
+        describir=lambda r: "Generar el reporte de incidencias",
+    ),
+    # MOSTRAR: solo cambia lo que se ve (ventanas ampliadas) y se detiene sola; no escribe nada
+    "ronda_iniciar": Accion(
+        nombre="ronda_iniciar", riesgo=Riesgo.MOSTRAR, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.iniciar_ronda(),
+        describir=lambda r: "Iniciar la ronda por las cámaras",
+    ),
+    "ronda_detener": Accion(
+        nombre="ronda_detener", riesgo=Riesgo.MOSTRAR, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.detener_ronda(),
+        describir=lambda r: "Detener la ronda",
+    ),
     "ayuda": Accion(
         nombre="ayuda", riesgo=Riesgo.LEER, ranuras_obligatorias=(),
         ejecutar=lambda e, r: Respuesta(MENSAJE_AYUDA, MENSAJE_AYUDA_VOZ),
@@ -284,6 +353,10 @@ _REGLAS_PROHIBIDAS = (
      {"panico", "panicos", "amenaza", "amenazas"}),
     ({"crea", "crear", "agrega", "agregar", "anade", "registra"},
      {"usuario", "usuarios", "empleado", "empleados", "cuenta"}),
+    # los alias de zona cambian como se interpreta una orden hablada: solo se crean y se quitan a mano (Tanda 2)
+    ({"crea", "crear", "agrega", "agregar", "anade", "anadir", "registra", "configura", "configurar", "cambia",
+      "cambiar", "modifica", "edita", "pon", "poner", "quita", "quitar", "borra", "borrar", "elimina", "eliminar"},
+     {"alias", "apodo", "apodos", "sinonimo", "sinonimos"}),
 )
 
 

@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import (
 
 MARCAS = ["Hikvision", "Dahua", "Tapo", "WebcamUSB", "Generico"]
 COLUMNAS = ["ID", "Zona", "Nombre", "Marca", "Conexion", "URL / Indice", "Estado"]
+COLUMNAS_ALIAS = ["ID", "Zona", "Alias"]
 
 
 class CamarasView(QWidget):
@@ -15,10 +16,13 @@ class CamarasView(QWidget):
     agregar_solicitado = pyqtSignal(dict)
     quitar_solicitado = pyqtSignal(int)
     refrescar_solicitado = pyqtSignal()
+    agregar_alias_solicitado = pyqtSignal(dict)    # {"zona", "alias"}
+    quitar_alias_solicitado = pyqtSignal(int)      # IdAlias
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._permitido_quitar = False
+        self._permitido_alias = False
         layout = QVBoxLayout(self)
 
         grupo = QGroupBox("Agregar camara (cualquier marca)")
@@ -79,6 +83,74 @@ class CamarasView(QWidget):
         self.tabla.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.tabla.itemSelectionChanged.connect(self._actualizar_boton_quitar)
         layout.addWidget(self.tabla)
+        layout.addWidget(self._crear_grupo_alias())
+
+    def _crear_grupo_alias(self):
+        """Otros nombres para cada zona ("deposito" para el Patio): Jarvis los entiende ademas de los de fabrica. Solo
+        el Administrador los crea o quita (cambian como se interpreta una orden hablada)."""
+        grupo = QGroupBox("Alias de zona (como la llamas por voz)")
+        layout = QVBoxLayout(grupo)
+
+        self.edicion_alias = QWidget()
+        fila = QHBoxLayout(self.edicion_alias)
+        fila.setContentsMargins(0, 0, 0, 0)
+        self.combo_alias_zona = QComboBox()
+        self.campo_alias = QLineEdit()
+        self.campo_alias.setPlaceholderText("Ej: deposito (3 a 40 letras, sin numeros)")
+        self.campo_alias.returnPressed.connect(self._emitir_agregar_alias)
+        self.btn_agregar_alias = QPushButton("Agregar alias")
+        self.btn_agregar_alias.clicked.connect(self._emitir_agregar_alias)
+        self.btn_quitar_alias = QPushButton("Quitar alias seleccionado")
+        self.btn_quitar_alias.setEnabled(False)
+        self.btn_quitar_alias.clicked.connect(self._emitir_quitar_alias)
+        fila.addWidget(QLabel("Zona:"))
+        fila.addWidget(self.combo_alias_zona)
+        fila.addWidget(self.campo_alias, 1)
+        fila.addWidget(self.btn_agregar_alias)
+        fila.addWidget(self.btn_quitar_alias)
+        layout.addWidget(self.edicion_alias)
+
+        self.tabla_alias = QTableWidget(0, len(COLUMNAS_ALIAS))
+        self.tabla_alias.setHorizontalHeaderLabels(COLUMNAS_ALIAS)
+        self.tabla_alias.setColumnHidden(0, True)
+        self.tabla_alias.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.tabla_alias.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.tabla_alias.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.tabla_alias.setMaximumHeight(130)
+        self.tabla_alias.itemSelectionChanged.connect(self._actualizar_boton_quitar_alias)
+        layout.addWidget(self.tabla_alias)
+        return grupo
+
+    def _emitir_agregar_alias(self):
+        alias = self.campo_alias.text().strip()
+        if not alias:
+            QMessageBox.warning(self, "Falta el alias", "Escriba el alias que quiere darle a la zona.")
+            return
+        self.agregar_alias_solicitado.emit({"zona": self.combo_alias_zona.currentText(), "alias": alias})
+
+    def _emitir_quitar_alias(self):
+        filas = self.tabla_alias.selectionModel().selectedRows()
+        if filas and self._permitido_alias:
+            self.quitar_alias_solicitado.emit(int(self.tabla_alias.item(filas[0].row(), 0).text()))
+
+    def _actualizar_boton_quitar_alias(self):
+        self.btn_quitar_alias.setEnabled(self._permitido_alias and self.tabla_alias.selectionModel().hasSelection())
+
+    def permitir_alias(self, permitido):
+        """Solo el Administrador ve el formulario; los demas ven la lista (de solo lectura)."""
+        self._permitido_alias = permitido
+        self.edicion_alias.setVisible(permitido)
+        self._actualizar_boton_quitar_alias()
+
+    def cargar_alias(self, filas):
+        self.tabla_alias.setRowCount(0)
+        for fila, a in enumerate(filas):
+            self.tabla_alias.insertRow(fila)
+            for columna, valor in enumerate((a["IdAlias"], a["Zona"], a["Alias"])):
+                self.tabla_alias.setItem(fila, columna, QTableWidgetItem(str(valor)))
+
+    def limpiar_alias(self):
+        self.campo_alias.clear()
 
     def _actualizar_placeholder_url(self, tipo):
         if tipo == "USB":
@@ -128,6 +200,11 @@ class CamarasView(QWidget):
         self.campo_zona.addItems(zonas)
         if actual:
             self.campo_zona.setCurrentText(actual)
+        actual_alias = self.combo_alias_zona.currentText()
+        self.combo_alias_zona.clear()
+        self.combo_alias_zona.addItems(zonas)
+        if actual_alias:
+            self.combo_alias_zona.setCurrentText(actual_alias)
 
     def cargar(self, camaras):
         self.tabla.setRowCount(0)

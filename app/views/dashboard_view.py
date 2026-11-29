@@ -133,6 +133,20 @@ puede aparecer una frase <i>[SUGERENCIA]</i> redactada por el asistente local; n
 <li><b>Voz</b>: <i>"jarvis, silencio"</i> deja de hablar (la pantalla sigue y la casilla se marca); <i>"jarvis, habla otra vez"</i>
 la devuelve. <i>"ayuda"</i> o <i>"¿qué puedes hacer?"</i> dice lo que sabe hacer; <i>"hola jarvis"</i> y
 <i>"gracias"</i> se responden; <i>"jarvis"</i> a secas muestra <b>"Te escucho."</b> solo en pantalla.</li>
+<li><b>Telegram</b> (siempre confirmación): <i>"jarvis, manda una prueba a telegram"</i> o
+<i>"jarvis, manda la última evidencia del patio al celular"</i> (también <i>"manda la evidencia 5 al celular"</i>). Solo se
+envían <b>fotos íntegras</b> (se recalcula su firma SHA-256 antes de enviar); el resultado real aparece en la bitácora
+como <i>[TELEGRAM]</i>. Si Telegram no está configurado, Jarvis lo dice y no propone nada. Si la evidencia es de pánico o
+amenaza, solo se ve en pantalla. <b>Configurar</b> Telegram se hace siempre a mano en su pestaña.</li>
+<li><b>Reporte</b>: <i>"jarvis, genera el reporte de hoy"</i> (o <i>"de la última hora"</i>, <i>"de las últimas 3 horas"</i>) crea
+un PDF de incidencias en la carpeta <i>reportes</i>, con un nombre nuevo cada vez (nunca sobrescribe); se arma en segundo
+plano y el nombre del archivo aparece en la bitácora como <i>[REPORTE]</i>. "De ayer" o "de
+personal" no se entienden.</li>
+<li><b>Ronda</b>: <i>"jarvis, inicia la ronda"</i> amplía cada cámara 10 segundos, una vuelta, y termina sola;
+<i>"jarvis, detén la ronda"</i> la para. Si tú pides ampliar una zona o la vista general, la ronda se cancela.</li>
+<li><b>Alias de zona</b>: en la pestaña Cámaras, el administrador puede darle otro nombre a una zona (por ejemplo
+"depósito" para el Patio) y Jarvis lo entiende. <b>Se crean y se quitan siempre a mano</b>; por voz no se pueden.
+Requiere haber corrido <i>db/07_alias_zonas.sql</i>.</li>
 </ul>
 
 <h3>Modo pánico silencioso</h3>

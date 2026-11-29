@@ -22,6 +22,7 @@ _VERBOS = {
     "activar": ("activa", "active"), "desactivar": ("desactiva", "desactive"), "apagar": ("apaga", "apague"),
     "encender": ("enciende", "encienda"), "prender": ("prende", "prenda"),
     "reconectar": ("reconecta", "reconecte"),
+    "mandar": ("manda", "mande"), "enviar": ("envia", "envie"), "pasar": ("pasa", "pase"),
 }
 _A_INFINITIVO = {forma: inf for inf, formas in _VERBOS.items() for forma in (inf, *formas)}
 VERBOS_CONOCIDOS = frozenset(_A_INFINITIVO)   # todas las formas e infinitivos: la calibracion no los acepta como alias

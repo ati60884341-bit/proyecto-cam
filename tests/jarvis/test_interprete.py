@@ -373,3 +373,155 @@ def test_ayuda_saludo_y_silencio_se_reconocen(texto, accion):
 ])
 def test_frases_parecidas_no_son_ayuda_saludo_ni_silencio(texto):
     assert interpretar(texto, ZONAS).accion not in ("silencio_on", "silencio_off", "ayuda", "saludo")
+
+
+# ---------------- Tanda 2, Tarea 1: alias de zona configurables ----------------
+
+def test_un_alias_configurado_se_entiende_como_la_zona():
+    from app.services.asistente_reglas import configurar_alias
+
+    configurar_alias({"Patio": ("deposito",)})
+
+    assert _t("acerca el deposito") == ("comando", "zoom_in", "Patio", None, False, ())
+    assert _t("acerca la camara del deposito") == ("comando", "zoom_in", "Patio", None, False, ())
+
+
+def test_dos_zonas_nombradas_siguen_siendo_ambiguas_aunque_una_sea_un_alias():
+    from app.services.asistente_reglas import configurar_alias
+
+    configurar_alias({"Patio": ("deposito",)})
+
+    assert _t("acerca el deposito y el ingreso") == ("comando", "zoom_in", None, None, False, ("zona",))
+
+
+def test_sin_alias_configurados_el_deposito_no_es_una_zona():
+    from app.services.asistente_reglas import configurar_alias
+
+    configurar_alias({"Patio": ("deposito",)})
+    configurar_alias({})
+
+    assert _t("acerca el deposito")[2] is None
+
+
+# ---------------- Tanda 2, Tarea 3: Telegram (prueba y ultima evidencia) ----------------
+
+def _tg(texto):
+    i = interpretar(texto, ZONAS)
+    return (i.tipo, i.accion, i.zona, i.faltantes, dict(i.ranuras))
+
+
+@pytest.mark.parametrize("texto", [
+    "manda una prueba a telegram", "envía un mensaje de prueba por telegram", "mándame una prueba al celular",
+    "jarvis manda una prueba al telefono", "pásame una prueba por telegram", "envia una prueba al movil",
+])
+def test_la_prueba_de_telegram(texto):
+    assert _tg(texto) == ("comando", "telegram_prueba", None, (), {})
+
+
+@pytest.mark.parametrize("texto, ranuras", [
+    ("manda la última evidencia del patio al celular", {"ultima": True, "zona": "Patio"}),
+    ("envía la última foto a telegram", {"ultima": True, "zona": None}),
+    ("manda la ultima evidencia del pasillo por telegram", {"ultima": True, "zona": "Pasillo"}),
+    ("manda la evidencia 5 al celular", {"numero": 5}),
+    ("envía la foto número 12 a telegram", {"numero": 12}),
+])
+def test_la_evidencia_a_telegram(texto, ranuras):
+    assert _tg(texto) == ("comando", "telegram_evidencia", None, (), ranuras)
+
+
+@pytest.mark.parametrize("texto", [
+    "manda la evidencia al celular", "envía una foto a telegram",
+    "manda la última evidencia del patio y del ingreso al celular",      # dos zonas: nunca adivina entre dos
+    "manda la evidencia 5 y 6 al celular",
+])
+def test_si_no_se_sabe_cual_evidencia_se_pregunta_el_numero(texto):
+    tipo, accion, zona, faltantes, ranuras = _tg(texto)
+
+    assert (tipo, accion, zona, faltantes, ranuras) == ("comando", "telegram_evidencia", None, ("numero",), {})
+
+
+@pytest.mark.parametrize("texto", [
+    "mandé una prueba ayer", "hubo un mensaje de prueba", "¿mandaron una prueba a telegram ayer?",
+    "manda un reporte a telegram", "manda la evidencia del patio de ayer al celular",
+    "manda la evidencia al celular de juan", "manda una prueba", "manda la última evidencia del patio",
+    "manda las evidencias del patio al celular", "envía una prueba a telegram y toma una foto del patio",
+])
+def test_lo_que_no_es_una_orden_clara_de_telegram_no_lo_es(texto):
+    assert _tg(texto)[1] not in ("telegram_prueba", "telegram_evidencia")
+
+
+def test_configurar_telegram_sigue_prohibido_y_abrir_telegram_sigue_siendo_una_pantalla():
+    assert interpretar("configura telegram", ZONAS).tipo == "prohibida"
+    assert interpretar("abre telegram", ZONAS).accion == "abrir_pantalla"
+
+
+# ---------------- Tanda 2, Tarea 5: reporte de incidencias en PDF ----------------
+
+def _rep(texto):
+    i = interpretar(texto, ZONAS, ahora=AHORA)
+    return (i.tipo, i.accion, i.orden_explicita, i.ranuras.get("minutos", "sin-ranura"), i.faltantes)
+
+
+@pytest.mark.parametrize("texto, minutos", [
+    ("genera el reporte de hoy", None), ("crea un reporte de la última hora", 60),
+    ("prepara el reporte de las últimas 3 horas", 180), ("genera un reporte", None),
+    ("haz un reporte de hoy", None), ("saca el reporte de los últimos 30 minutos", 30),
+    ("jarvis genera el reporte de incidencias de hoy", None), ("genera un reporte en pdf", None),
+])
+def test_generar_el_reporte(texto, minutos):
+    assert _rep(texto) == ("comando", "generar_reporte", True, minutos, ())
+
+
+@pytest.mark.parametrize("texto", [
+    "genera el reporte de ayer", "genera el reporte de personal de hoy", "genera el reporte de la semana pasada",
+    "genera el reporte del patio", "genera el reporte de hoy y de la última hora",
+    "¿cuántas incidencias hubo en el reporte?", "el reporte de ayer estaba mal", "hay un reporte nuevo",
+    "genera los reportes de hoy",
+])
+def test_lo_que_no_es_pedir_el_reporte_de_incidencias_de_hoy_o_de_unas_horas_va_a_datos(texto):
+    assert interpretar(texto, ZONAS, ahora=AHORA).tipo == "datos"
+
+
+def test_abrir_reportes_sigue_siendo_una_pantalla():
+    assert interpretar("abre reportes", ZONAS, ahora=AHORA).accion == "abrir_pantalla"
+
+
+# ---------------- Tanda 2, Tarea 6: modo ronda ----------------
+
+@pytest.mark.parametrize("texto", [
+    "inicia la ronda", "empieza una ronda de vigilancia", "haz una ronda por las cámaras", "da una ronda",
+    "jarvis, inicia una ronda por favor", "comienza la ronda", "arranca la ronda",
+])
+def test_iniciar_la_ronda(texto):
+    assert (interpretar(texto, ZONAS).tipo, interpretar(texto, ZONAS).accion) == ("comando", "ronda_iniciar")
+
+
+@pytest.mark.parametrize("texto", [
+    "detén la ronda", "para la ronda", "termina la ronda", "cancela la ronda", "detener la ronda ya",
+    "finaliza la ronda por favor",
+])
+def test_detener_la_ronda(texto):
+    assert (interpretar(texto, ZONAS).tipo, interpretar(texto, ZONAS).accion) == ("comando", "ronda_detener")
+
+
+@pytest.mark.parametrize("texto", [
+    "hubo una ronda del guardia en el patio", "¿a qué hora fue la última ronda?", "inicia la ronda del patio",
+    "para la ronda de ayer dime qué pasó", "la ronda terminó bien", "da una ronda de aplausos",
+])
+def test_hablar_de_una_ronda_no_es_ordenarla(texto):
+    assert interpretar(texto, ZONAS).accion not in ("ronda_iniciar", "ronda_detener")
+
+
+def test_cancelar_el_panico_sigue_prohibido():
+    assert interpretar("cancela el pánico", ZONAS).tipo == "prohibida"
+
+
+def test_un_alias_de_varias_palabras_que_contiene_su_sinonimo_se_reconoce_entero():
+    from app.services.asistente_reglas import configurar_alias, quitar_zonas
+
+    configurar_alias({"Estacionamiento": ("parqueo norte",)})
+
+    assert quitar_zonas("la ultima evidencia del parqueo norte al celular", ZONAS).split() == \
+        ["la", "ultima", "evidencia", "del", "al", "celular"]
+    assert _tg("manda la ultima evidencia del parqueo norte al celular") == \
+        ("comando", "telegram_evidencia", None, (), {"ultima": True, "zona": "Estacionamiento"})

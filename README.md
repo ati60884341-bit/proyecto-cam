@@ -266,8 +266,31 @@ El LLM local solo redacta las respuestas de datos (seccion 5b).
   - *Medición*: `scripts/evaluar_jarvis_audio.py` (voz sintética → reconocedor → Jarvis; **no es tu voz**) y
     `scripts/conjunto_ciego.py` (frases que aportas tú; **pendiente** hasta 30 etiquetadas, ver
     `docs/resultados/instrucciones_conjunto_ciego.md`). Lista de prueba manual: `docs/resultados/prueba_manual_jarvis_fase3.md`.
+- **Tanda 2 — Telegram, reporte, ronda y alias** (`db/07_alias_zonas.sql` para los alias; la app funciona sin correrlo):
+  - *Telegram* (**siempre con confirmación**, nunca directo): *"manda una prueba a telegram"*, *"manda la última
+    evidencia del patio al celular"*, *"manda la evidencia 5 al celular"*. Solo envía **fotos cuya firma SHA-256 sigue
+    íntegra** (se recalcula al proponer y otra vez al enviar); un video o una foto alterada se rechaza con aviso. El envío
+    es asíncrono: Jarvis dice «Enviando…» y el resultado real llega a la bitácora como `[TELEGRAM] …`. Sin Telegram
+    configurado no se propone nada. Si la evidencia es de pánico o amenaza, la voz solo dice «La información está en
+    pantalla». **Configurar** Telegram sigue siendo a mano.
+  - *Reporte*: *"genera el reporte de hoy"* (o *"de la última hora"*, *"de las últimas 3 horas"*) crea un **PDF de
+    incidencias** (por tipo, por zona y la lista, hasta 200 filas) en `reportes/` (ignorada por git), con un nombre nuevo
+    cada vez. Se arma en un hilo aparte (con 200 filas tarda varios segundos): la voz dice «Generando…» y el archivo
+    aparece en la bitácora como `[REPORTE] …`. Con orden explícita se ejecuta sin confirmación (escribe un archivo nuevo, nada en la BD). *"De ayer"* y
+    *"de personal"* no se entienden: la app no tiene reporte de personal y no se inventó.
+  - *Ronda*: *"inicia la ronda"* amplía cada zona con cámara activa **10 s**, **una vuelta**, y termina sola; *"detén la
+    ronda"* la para. Un *"amplía el patio"* o *"vista general"* tuyos la cancelan.
+  - *Alias de zona*: en **Cámaras**, el Administrador le da otro nombre a una zona (*"depósito"* para el Patio) y Jarvis lo
+    entiende además de los de fábrica (*entrada*, *parqueo*...). Se validan (3 a 40 letras, sin palabras que Jarvis ya
+    entiende ni nombres de otra zona) y **solo se crean o quitan a mano**; por voz es «eso se hace a mano».
+  - *Medición* (conjunto conversacional de 86 frases escritas por el implementador, **no ciegas**, `scripts/data/
+    preguntas_conversacional.json`; **0 ejecuciones erróneas**): Telegram 5/5, reporte 4/4, ronda 4/4, alias 2/2; las
+    71 anteriores siguen igual (comandos 14/14, sugerencias 7/7, diálogo 18/18, registros 17/17).
+  - *Límites*: Telegram **no probado contra la red real** (solo con servicio falso); el PDF se comprobó como archivo y
+    dibujando sus páginas a imagen, **no abierto en un visor real**; la ronda sin cámaras reales; el script SQL 07 sin
+    ejecutar contra SQL Server. Lista de prueba manual: `docs/resultados/prueba_manual_jarvis_tanda2.md`.
 - **Siempre a mano** (por voz solo responde "Eso se hace a mano en pantalla"): activar el panico, eliminar
-  evidencias, quitar camaras, configurar Telegram, la deteccion de gesto y crear usuarios.
+  evidencias, quitar camaras, configurar Telegram, crear alias de zona, la deteccion de gesto y crear usuarios.
 - **Voz de salida**: un gestor con cola; el microfono se ignora mientras Jarvis habla y hasta 0,7 s despues, y
   una respuesta con un panico o una amenaza se muestra solo en pantalla (la voz dice "La informacion esta en
   pantalla"). La casilla "Silenciar la voz de Jarvis" deja todo en pantalla.

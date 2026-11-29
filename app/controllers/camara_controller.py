@@ -2,7 +2,8 @@ import traceback
 
 from PyQt6.QtWidgets import QMessageBox
 
-from app.models import camara_model, zona_model
+from app.models import camara_model, zona_alias_model, zona_model
+from app.services import alias_zona_service
 
 
 class CamaraController:
@@ -19,13 +20,47 @@ class CamaraController:
         self.view.agregar_solicitado.connect(self.agregar)
         self.view.quitar_solicitado.connect(self.quitar)
         self.view.refrescar_solicitado.connect(self.cargar)
+        self.view.agregar_alias_solicitado.connect(self.agregar_alias)
+        self.view.quitar_alias_solicitado.connect(self.quitar_alias)
         self.view.permitir_quitar(usuario["Rol"] == "Administrador")
+        self.view.permitir_alias(usuario["Rol"] == "Administrador")
         self.cargar()
 
     def cargar(self):
         self.view.set_zonas_disponibles([z["Nombre"] for z in zona_model.listar()])
         self._camaras = camara_model.listar()
         self.view.cargar(self._camaras)
+        self._cargar_alias()
+
+    def _cargar_alias(self):
+        try:
+            filas = zona_alias_model.listar()
+        except Exception:
+            filas = []      # BD sin el script 07: la pantalla de camaras funciona igual, sin alias
+        self.view.cargar_alias(filas)
+
+    def agregar_alias(self, datos):
+        if self.usuario["Rol"] != "Administrador":
+            QMessageBox.warning(self.view, "Permiso denegado", "Solo un administrador puede crear alias de zona.")
+            return
+        ok, mensaje = alias_zona_service.agregar(datos["zona"], datos["alias"])
+        if not ok:
+            QMessageBox.warning(self.view, "Alias no válido", mensaje)
+            return
+        self.view.limpiar_alias()
+        self._cargar_alias()
+
+    def quitar_alias(self, id_alias):
+        if self.usuario["Rol"] != "Administrador":
+            QMessageBox.warning(self.view, "Permiso denegado", "Solo un administrador puede quitar alias de zona.")
+            return
+        try:
+            alias_zona_service.quitar(id_alias)
+        except Exception as exc:
+            traceback.print_exc()
+            QMessageBox.warning(self.view, "No se pudo quitar el alias", str(exc))
+            return
+        self._cargar_alias()
 
     def agregar(self, datos):
         try:

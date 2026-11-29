@@ -11,6 +11,9 @@ class EntornoFalso:
         self.pendientes = []                                  # filas que devuelve incidencias_pendientes
         self.camaras = {}                                     # lo que devuelve estado_de_camaras
         self.hay_turno = None                                 # None = no se sabe; True/False = lo que dice turno_abierto
+        self.telegram_ok = True                               # lo que dice telegram_listo
+        self.evidencia_telegram = {"id": 12, "zona": "Patio", "tipo": "Sabotaje", "fecha": "2026-11-28 11:20",
+                                   "sensible": False}         # dict, o str con el motivo de no poder enviarla
 
     def _registrar(self, nombre, *args):
         if self.falla == nombre:
@@ -102,3 +105,31 @@ class EntornoFalso:
     def silenciar(self, silenciado):
         self._registrar("silenciar", silenciado)
         return "Voz silenciada." if silenciado else "Voz activada."
+
+    def telegram_listo(self):
+        self.lecturas.append(("telegram_listo",))
+        return self.telegram_ok
+
+    def evidencia_para_telegram(self, zona, numero):
+        self.lecturas.append(("evidencia_para_telegram", zona, numero))
+        return self.evidencia_telegram
+
+    def enviar_prueba_telegram(self):
+        self._registrar("enviar_prueba_telegram")
+        return "Enviando la prueba a Telegram…"
+
+    def enviar_evidencia_telegram(self, id_evidencia):
+        self._registrar("enviar_evidencia_telegram", id_evidencia)
+        return f"Enviando la evidencia {id_evidencia} a Telegram…"
+
+    def generar_reporte(self, minutos):
+        self._registrar("generar_reporte", minutos)
+        return "Reporte guardado: reportes\\reporte_20261128_120000.pdf"
+
+    def iniciar_ronda(self):
+        self._registrar("iniciar_ronda")
+        return "Ronda iniciada."
+
+    def detener_ronda(self):
+        self._registrar("detener_ronda")
+        return "Ronda detenida."

@@ -216,3 +216,33 @@ def test_existen_las_instrucciones_del_conjunto_ciego_y_la_lista_de_prueba_manua
     for punto in ("5 minutos", "aclaración", "atiende esa", "sensible", "silencio", "ayuda", "evaluar_jarvis_audio.py",
                   "Qué anotar", "prueba_manual_jarvis_fase2.md"):
         assert punto in manual, punto
+
+
+FRASES_TANDA_2 = ["manda una prueba a telegram", "manda la última evidencia del patio al celular",
+                  "genera el reporte de hoy", "inicia la ronda", "detén la ronda", "Alias de zona", "siempre confirmación"]
+
+
+def test_el_manual_documenta_telegram_reporte_ronda_y_alias():
+    for frase in FRASES_TANDA_2:
+        assert frase in MANUAL_COMANDOS_HTML, frase
+    assert "a mano" in MANUAL_COMANDOS_HTML and "reportes" in MANUAL_COMANDOS_HTML
+
+
+def test_la_ayuda_en_pantalla_nombra_lo_nuevo_y_la_de_voz_no_nombra_nada_sensible():
+    from app.jarvis.acciones import MENSAJE_AYUDA, MENSAJE_AYUDA_VOZ
+
+    for palabra in ("Telegram", "reporte", "ronda", "alias", "a mano en Cámaras"):
+        assert palabra in MENSAJE_AYUDA, palabra
+    for prohibida in ("anico", "menaza", "sabotaje", "Telegram"):
+        assert prohibida not in MENSAJE_AYUDA_VOZ, prohibida
+    assert "El detalle está en pantalla" in MENSAJE_AYUDA_VOZ
+
+
+def test_el_readme_describe_la_tanda_2_y_sus_limites():
+    with open(README, encoding="utf-8") as f:
+        texto = f.read()
+    seccion = texto[texto.index("## 5c. Jarvis"):]
+    seccion = seccion[:seccion.index("\n## 6.")]
+    for punto in ("Tanda 2", "07_alias_zonas.sql", "reportes/", "ronda", "prueba_manual_jarvis_tanda2.md",
+                  "no probado contra la red real"):
+        assert punto in seccion, punto

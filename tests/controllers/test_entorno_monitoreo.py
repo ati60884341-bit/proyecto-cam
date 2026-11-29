@@ -1,3 +1,5 @@
+import os
+
 import numpy as np
 import pytest
 
@@ -409,3 +411,300 @@ def test_un_navegador_sin_filas_no_rompe_abrir_pantalla(amp):
     amp.e._navegador = types.SimpleNamespace(abrir=lambda pantalla, filtros: "Abriendo.")
 
     assert amp.e.abrir_pantalla("incidencias", {}) == ("Abriendo.", False)
+
+
+# ---------------- Tanda 2, Tarea 4: Telegram (prueba y evidencia) ----------------
+
+FOTO = {"IdEvidencia": 12, "Zona": "Patio", "TipoArchivo": "Foto", "RutaArchivo": "evidencias/sabotaje_patio.jpg",
+        "HashSHA256": "a" * 64, "FechaCaptura": "2026-11-28 11:20:33", "TipoIncidencia": "Sabotaje"}
+
+
+@pytest.fixture
+def tg(amp, monkeypatch):
+    """Telegram, evidencia_model y hash_service falsos: ni red, ni BD, ni archivos."""
+    estado = {"envios": [], "listados": [], "obtenidas": [], "verificadas": [], "filas": [FOTO], "estado_hash": "integra",
+              "configurado": True}
+    monkeypatch.setattr("app.controllers.entorno_monitoreo.telegram_service.configurado", lambda: estado["configurado"])
+    monkeypatch.setattr("app.controllers.entorno_monitoreo.telegram_service.enviar_mensaje_async",
+                        lambda texto, al_terminar=None: estado["envios"].append(("mensaje", texto, al_terminar)))
+    monkeypatch.setattr("app.controllers.entorno_monitoreo.telegram_service.enviar_foto_async",
+                        lambda ruta, caption, al_terminar=None: estado["envios"].append(("foto", ruta, caption, al_terminar)))
+
+    def listar(**kw):
+        estado["listados"].append(kw)
+        return list(estado["filas"])
+
+    def obtener(i):
+        estado["obtenidas"].append(i)
+        return next((f for f in estado["filas"] if f["IdEvidencia"] == i), None)
+
+    def verificar(ruta, hash_):
+        estado["verificadas"].append((ruta, hash_))
+        return estado["estado_hash"]
+
+    monkeypatch.setattr("app.controllers.entorno_monitoreo.evidencia_model.listar", listar)
+    monkeypatch.setattr("app.controllers.entorno_monitoreo.evidencia_model.obtener", obtener)
+    monkeypatch.setattr("app.controllers.entorno_monitoreo.hash_service.verificar_archivo", verificar)
+    amp.t = estado
+    return amp
+
+
+def test_telegram_listo_refleja_si_esta_configurado(tg):
+    assert tg.e.telegram_listo() is True
+    tg.t["configurado"] = False
+    assert tg.e.telegram_listo() is False
+
+
+def test_la_ultima_evidencia_de_una_zona_pide_una_sola_foto_y_se_verifica(tg):
+    r = tg.e.evidencia_para_telegram("Patio", None)
+
+    assert tg.t["listados"] == [{"limite": 1, "zona": "Patio", "tipo_archivo": "Foto"}]
+    assert tg.t["verificadas"] == [("evidencias/sabotaje_patio.jpg", "a" * 64)]
+    assert r == {"id": 12, "zona": "Patio", "tipo": "Sabotaje", "fecha": "2026-11-28 11:20", "sensible": False}
+
+
+def test_la_ultima_evidencia_sin_zona_no_filtra_por_zona(tg):
+    tg.e.evidencia_para_telegram(None, None)
+
+    assert tg.t["listados"] == [{"limite": 1, "zona": None, "tipo_archivo": "Foto"}]
+
+
+def test_una_evidencia_de_panico_se_marca_sensible(tg):
+    tg.t["filas"] = [dict(FOTO, TipoIncidencia="Panico")]
+
+    assert tg.e.evidencia_para_telegram("Patio", None)["sensible"] is True
+    tg.t["filas"] = [dict(FOTO, TipoIncidencia=None, RutaArchivo="evidencias/amenaza_patio.jpg")]
+    assert tg.e.evidencia_para_telegram("Patio", None)["sensible"] is True      # por el prefijo del archivo
+
+
+def test_sin_evidencias_dice_donde_no_hay(tg):
+    tg.t["filas"] = []
+
+    assert tg.e.evidencia_para_telegram("Patio", None) == "No hay evidencias en Patio."
+    assert tg.e.evidencia_para_telegram(None, None) == "No hay evidencias."
+
+
+def test_por_numero_usa_obtener_y_dice_si_no_existe(tg):
+    assert tg.e.evidencia_para_telegram(None, 12)["id"] == 12
+    assert tg.t["obtenidas"] == [12] and tg.t["listados"] == []
+    assert tg.e.evidencia_para_telegram(None, 5) == "No existe la evidencia 5."
+
+
+def test_un_video_no_se_envia(tg):
+    tg.t["filas"] = [dict(FOTO, IdEvidencia=7, TipoArchivo="Video")]
+
+    assert tg.e.evidencia_para_telegram(None, 7) == "La evidencia 7 es un video; solo envío fotos."
+    assert tg.t["verificadas"] == []
+
+
+@pytest.mark.parametrize("estado, fragmento", [
+    ("alterada", "no la envío"), ("no_encontrado", "No encuentro el archivo"), ("ilegible", "No pude leer"),
+])
+def test_una_evidencia_alterada_ausente_o_ilegible_no_se_envia_y_dice_por_que(tg, estado, fragmento):
+    tg.t["estado_hash"] = estado
+
+    r = tg.e.evidencia_para_telegram("Patio", None)
+
+    assert isinstance(r, str) and "12" in r and fragmento in r
+
+
+def test_enviar_la_prueba_llama_al_servicio_con_el_puente_y_no_afirma_que_se_envio(tg):
+    texto = tg.e.enviar_prueba_telegram()
+
+    from app.services import telegram_service
+
+    tipo, mensaje, callback = tg.t["envios"][0]
+    assert tipo == "mensaje" and mensaje == telegram_service.MENSAJE_PRUEBA
+    callback(False, "sin red")                                   # es el puente de la bitacora, no un callback cualquiera
+    assert "[TELEGRAM] sin red" in tg.v.eventos
+    assert texto.startswith("Enviando") and "enviado" not in texto.lower()
+
+
+def test_el_resultado_del_envio_llega_a_la_bitacora(tg):
+    tg.e.enviar_prueba_telegram()
+    callback = tg.t["envios"][0][2]
+
+    callback(True, "Mensaje de prueba enviado.")
+
+    assert "[TELEGRAM] Mensaje de prueba enviado." in tg.v.eventos
+
+
+def test_enviar_la_evidencia_relee_la_fila_la_verifica_otra_vez_y_manda_la_foto_con_su_firma(tg):
+    texto = tg.e.enviar_evidencia_telegram(12)
+
+    tipo, ruta, caption, callback = tg.t["envios"][0]
+    assert tipo == "foto" and ruta == "evidencias/sabotaje_patio.jpg"
+    callback(True, "Alerta enviada a Telegram.")
+    assert "[TELEGRAM] Alerta enviada a Telegram." in tg.v.eventos
+    assert "Patio" in caption and "2026-11-28 11:20" in caption and "SHA-256: " + "a" * 64 in caption
+    assert tg.t["obtenidas"] == [12] and len(tg.t["verificadas"]) == 1
+    assert texto.startswith("Enviando") and "enviada" not in texto.lower()
+
+
+def test_enviar_la_evidencia_que_se_altero_tras_la_propuesta_no_envia_nada(tg):
+    tg.t["estado_hash"] = "alterada"
+
+    texto = tg.e.enviar_evidencia_telegram(12)
+
+    assert tg.t["envios"] == [] and "no la envío" in texto
+
+
+def test_enviar_una_evidencia_que_ya_no_existe_no_llama_al_servicio(tg):
+    assert tg.e.enviar_evidencia_telegram(99) == "No existe la evidencia 99." and tg.t["envios"] == []
+
+
+def test_el_boton_probar_de_la_pestana_telegram_sigue_enviando_el_mismo_texto(monkeypatch):
+    from PyQt6.QtCore import QObject, pyqtSignal
+
+    from app.controllers.telegram_controller import TelegramController
+    from app.services import telegram_service
+
+    class VistaTelegram(QObject):
+        guardar_solicitado = pyqtSignal(dict)
+        probar_solicitado = pyqtSignal()
+        generar_qr_solicitado = pyqtSignal(str)
+
+        def __init__(self):
+            super().__init__()
+            self.eventos = []
+
+        def cargar_config(self, cfg):
+            pass
+
+        def registrar_evento(self, texto):
+            self.eventos.append(texto)
+
+    enviados = []
+    monkeypatch.setattr(telegram_service, "cargar_config", lambda: {"bot_token": "", "chat_id": "", "bot_username": ""})
+    monkeypatch.setattr(telegram_service, "enviar_mensaje_async", lambda texto, al_terminar=None: enviados.append(texto))
+    vista = VistaTelegram()
+    controlador = TelegramController(vista)       # (referencia viva: la senal no la retiene)
+
+    vista.probar_solicitado.emit()
+
+    assert enviados == [telegram_service.MENSAJE_PRUEBA] and controlador.view is vista
+    assert telegram_service.MENSAJE_PRUEBA.startswith("Prueba desde CAM - Centro de Monitoreo Inteligente.")
+
+
+def test_de_punta_a_punta_la_prueba_solo_sale_tras_el_si_y_su_resultado_llega_a_la_bitacora(tg):
+    tg.v.comando_manual_enviado.emit("manda una prueba a telegram")
+
+    assert tg.t["envios"] == []                                   # solo hay una pendiente
+    tg.v.comando_manual_enviado.emit("sí")
+
+    assert [e[0] for e in tg.t["envios"]] == ["mensaje"]
+    tg.t["envios"][0][2](True, "Mensaje de prueba enviado.")
+    assert "[TELEGRAM] Mensaje de prueba enviado." in tg.v.eventos
+
+
+def test_de_punta_a_punta_sin_telegram_configurado_no_hay_pendiente(tg):
+    tg.t["configurado"] = False
+
+    tg.v.comando_manual_enviado.emit("manda una prueba a telegram")
+    tg.v.comando_manual_enviado.emit("sí")
+
+    assert tg.t["envios"] == [] and tg.c.jarvis.pendiente() is None
+
+
+# ---------------- Tanda 2, Tarea 5: generar el reporte (en un hilo aparte: el PDF tarda varios segundos) ----------------
+
+@pytest.fixture
+def rep(amp, monkeypatch, tmp_path):
+    from app.controllers import entorno_monitoreo
+
+    estado = {"datos": [], "pdf": [], "falla_datos": None, "falla_pdf": None, "pendientes": []}
+
+    def datos(minutos, ahora):
+        estado["datos"].append((minutos, ahora))
+        if estado["falla_datos"]:
+            raise estado["falla_datos"]
+        return {"total": 0}
+
+    def pdf(d, carpeta, ahora):
+        estado["pdf"].append((d, carpeta, ahora))
+        if estado["falla_pdf"]:
+            raise estado["falla_pdf"]
+        return os.path.join(carpeta, "reporte_20261127_120000.pdf")
+
+    monkeypatch.setattr(entorno_monitoreo, "BASE_DIR", str(tmp_path))
+    monkeypatch.setattr(entorno_monitoreo.reporte_service, "datos_del_reporte", datos)
+    monkeypatch.setattr(entorno_monitoreo.reporte_service, "generar_pdf", pdf)
+    # el hilo se sustituye: la tarea queda en `pendientes` y el test decide cuando corre (`correr()`)
+    monkeypatch.setattr(amp.e, "_en_segundo_plano", lambda tarea: estado["pendientes"].append(tarea))
+    amp.r = estado
+    amp.base = str(tmp_path)
+    amp.correr = lambda: [t() for t in estado["pendientes"]] and estado["pendientes"].clear()
+    return amp
+
+
+def test_generar_reporte_vuelve_al_instante_sin_hacer_el_trabajo_en_el_hilo_de_la_ui(rep):
+    texto = rep.e.generar_reporte(None)
+
+    assert texto.startswith("Generando el reporte") and "guardado" not in texto.lower()
+    assert rep.r["datos"] == [] and rep.r["pdf"] == [] and len(rep.r["pendientes"]) == 1
+
+
+def test_el_reporte_se_guarda_en_la_carpeta_reportes_y_el_resultado_llega_a_la_bitacora(rep):
+    rep.e.generar_reporte(None)
+    rep.correr()
+
+    assert rep.r["datos"] == [(None, rep.reloj())] and rep.r["pdf"][0][1] == os.path.join(rep.base, "reportes")
+    assert rep.r["pdf"][0][2] == rep.reloj()
+    assert f"[REPORTE] Reporte guardado: reportes{os.sep}reporte_20261127_120000.pdf" in rep.v.eventos
+
+
+def test_generar_reporte_pasa_la_ventana(rep):
+    rep.e.generar_reporte(180)
+    rep.correr()
+
+    assert rep.r["datos"][0][0] == 180
+
+
+def test_un_fallo_de_disco_se_informa_en_la_bitacora_sin_propagar(rep):
+    rep.r["falla_pdf"] = OSError("disco lleno")
+    rep.e.generar_reporte(None)
+
+    rep.correr()
+
+    assert "[REPORTE] No pude guardar el reporte: disco lleno" in rep.v.eventos
+
+
+def test_un_fallo_de_la_bd_se_informa_en_la_bitacora_sin_propagar(rep):
+    rep.r["falla_datos"] = RuntimeError("sin conexion")
+    rep.e.generar_reporte(None)
+
+    rep.correr()
+
+    assert any(e.startswith("[REPORTE] No pude leer las incidencias para el reporte") and "sin conexion" in e
+               for e in rep.v.eventos)
+    assert rep.r["pdf"] == []
+
+
+def test_la_voz_no_lee_el_error_tecnico_porque_el_resultado_solo_va_a_la_bitacora(rep):
+    rep.r["falla_pdf"] = OSError("C:\\ruta\\larga\\sin\\permiso")
+
+    assert "ruta" not in rep.e.generar_reporte(None)
+
+
+def test_el_hilo_real_corre_la_tarea_fuera_del_hilo_de_la_ui(amp):
+    import threading
+
+    hilos = []
+    hecho = threading.Event()
+
+    def tarea():
+        hilos.append(threading.current_thread())
+        hecho.set()
+
+    amp.e._en_segundo_plano(tarea)
+
+    assert hecho.wait(5) and hilos[0] is not threading.current_thread() and hilos[0].daemon is True
+
+
+def test_de_punta_a_punta_la_orden_de_texto_genera_el_reporte_sin_pendiente(rep):
+    rep.v.comando_manual_enviado.emit("genera el reporte de hoy")
+    assert rep.c.jarvis.pendiente() is None and len(rep.r["pendientes"]) == 1
+
+    rep.correr()
+
+    assert len(rep.r["pdf"]) == 1 and any("Reporte guardado" in e for e in rep.v.eventos)

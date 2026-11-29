@@ -330,7 +330,8 @@ def test_el_dataset_conversacional_tiene_las_cuatro_categorias_y_etiquetas_valid
                 "mover_izquierda", "mover_derecha", "mover_arriba", "mover_abajo"}
 
     assert len(items) >= 30
-    assert {i["categoria"] for i in items} == {"datos", "comando", "sugerencia", "fuera", "registros", "dialogo"}
+    assert {i["categoria"] for i in items} == {"datos", "comando", "sugerencia", "fuera", "registros", "dialogo",
+                                               "telegram", "reporte", "ronda", "alias"}
     acciones_fase2 = {"abrir_pantalla", "reconectar", "fatiga_ok", "estado_camaras", "estado_turno",
                       "verificar_evidencia"}
     for i in items:
@@ -341,6 +342,8 @@ def test_el_dataset_conversacional_tiene_las_cuatro_categorias_y_etiquetas_valid
             assert i["herramienta"] in NOMBRES_HERRAMIENTAS and isinstance(i["argumentos"], dict)
         if i["categoria"] == "datos":
             assert i["herramienta"] in NOMBRES_HERRAMIENTAS and isinstance(i["argumentos"], dict)
+        if i["categoria"] in ("telegram", "reporte", "ronda", "alias") and i["destino"] == "comando":    # Tanda 2
+            assert i["accion"] in {"generar_reporte", "ronda_iniciar", "ronda_detener"} and i["zona"] is None
         if i["categoria"] == "comando":
             assert i["destino"] == "comando" and i["accion"] in acciones and (i["zona"] is None or i["zona"] in {z.lower() for z in ZONAS})
 

@@ -40,6 +40,10 @@ _ESCRITURA = (Riesgo.ESCRIBIR_BAJO, Riesgo.ESCRIBIR_ALTO, Riesgo.EXTERNO)
 # lo que "otra vez" puede repetir y de lo que "acercalo mas" puede hablar: solo acciones YA ejecutadas
 _REPETIBLES = frozenset({"zoom_in", "zoom_out", "zoom_reset", "mover", "ampliar", "capturar", "reconectar",
                          "abrir_pantalla"})
+# acciones que NO se repiten con 'otra vez' ni con '¿y en el ingreso?': al ejecutarlas se olvida la accion anterior (si no,
+# 'otra vez' tras iniciar la ronda repetiria el 'amplia el patio' de antes)
+_NO_SE_REPITEN = frozenset({"telegram_prueba", "telegram_evidencia", "generar_reporte", "ronda_iniciar",
+                            "ronda_detener"})
 _FALTANTE = {"zona": "Indica en qué zona.", "direccion": "Indica hacia dónde.",
              "numero": "Indica el número de la evidencia.", "pantalla": "Indica qué pantalla abrir.",
              "referencia": "Indica cuáles: «todas», una zona o un tipo, o «la última del patio».",
@@ -371,7 +375,8 @@ class Jarvis:
             return _resultado_fijo("ignorado", MENSAJE_REPETIR)
 
         directa = accion.riesgo in (Riesgo.LEER, Riesgo.MOSTRAR, Riesgo.CAMARA) or (
-            accion.riesgo is Riesgo.ESCRIBIR_BAJO and intencion.orden_explicita and zona is not None
+            accion.riesgo is Riesgo.ESCRIBIR_BAJO and intencion.orden_explicita
+            and (zona is not None or "zona" not in accion.ranuras_obligatorias)   # sin zona: solo si no la necesita
             and not intencion.inferida)       # lo resuelto con contexto que escribe va SIEMPRE a confirmacion
         if directa:
             valor = accion.ejecutar(self._entorno, ranuras)
@@ -388,7 +393,8 @@ class Jarvis:
                 return _resultado_fijo("sin_efecto", preparadas)
             ranuras = preparadas
         origen = "ambigua" if accion.riesgo is Riesgo.ESCRIBIR_BAJO else "alto_impacto"
-        return self.proponer(((accion.nombre, ranuras),), origen, accion.describir(ranuras))
+        return self.proponer(((accion.nombre, ranuras),), origen, accion.describir(ranuras),
+                             sensible=bool(ranuras.get("sensible")))
 
     def _frase_vacia(self, texto, sin_palabra, principal):
         """Lo que queda tras quitar la palabra y las cortesias es nada: un saludo con la palabra ('hola jarvis') se
@@ -481,6 +487,8 @@ class Jarvis:
         return None
 
     def _recordar_accion(self, accion, intencion, zona):
+        if accion.nombre in _NO_SE_REPITEN:
+            self._contexto.olvidar_accion()
         if accion.nombre not in _REPETIBLES:
             return
         if zona is not None:
@@ -493,6 +501,8 @@ class Jarvis:
         for _, ranuras in acciones:
             if ranuras.get("zona"):
                 self._contexto.recordar_zona(ranuras["zona"])
+        if any(nombre in _NO_SE_REPITEN for nombre, _ in acciones):
+            self._contexto.olvidar_accion()
         if len(acciones) != 1 or acciones[0][0] not in _REPETIBLES | {"amenaza_on", "amenaza_off"}:
             return
         nombre, ranuras = acciones[0]
