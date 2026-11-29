@@ -75,3 +75,19 @@ def actualizar_perfil(id_camara, url_conexion, modelo, firmware, categoria, capa
         "WHERE IdCamara = ?",
         (url_conexion, modelo, firmware, categoria, capacidades_json, acceso, id_camara),
     )
+
+
+def guardar_ficha_radar(id_camara, ip, mac, modelo, firmware, categoria, acceso, capacidades_json):
+    """Guarda lo que el radar supo de la camara (script 17). Si la BD aun no tiene esas columnas no pasa nada: la camara
+    ya quedo registrada y se comporta como siempre."""
+    try:
+        execute(
+            "UPDATE cam.Camaras SET Ip = ?, Mac = ?, Modelo = ?, Firmware = ?, Categoria = ?, Acceso = ?, Capacidades = ? "
+            "WHERE IdCamara = ?",
+            (ip, mac, modelo, firmware, categoria, acceso, capacidades_json, id_camara),
+        )
+        return True
+    except Exception as error:
+        if "invalid column name" in str(error).lower():
+            return False
+        raise

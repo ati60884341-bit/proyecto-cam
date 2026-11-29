@@ -55,3 +55,48 @@ def test_el_formato_del_manual_anterior_con_la_camara_primero_llega_a_los_preset
     ctx.c._procesar_comando_manual("camara 1 preset 2 guardar")
 
     assert any("preset" in e.lower() for e in ctx.v.eventos) and not any("en qué zona" in e for e in ctx.v.eventos)
+
+
+@pytest.mark.parametrize("frase", ["elimina la camara 1", "quita la camara 1", "borra la camara 2", "da de baja la camara 1"])
+def test_lo_prohibido_sigue_prohibido_aunque_se_diga_con_el_numero(ctx, frase):
+    ctx.c._procesar_comando_manual(frase)
+
+    assert any("a mano" in e.lower() for e in ctx.v.eventos), ctx.v.eventos
+    assert ctx.c.factor_zoom == {}
+
+
+def test_camara_numero_foto_captura_como_en_el_manual_anterior(ctx):
+    capturas = []
+    ctx.c.capturar_evidencia = lambda zona: capturas.append(zona) or True
+
+    ctx.c._procesar_comando_manual("camara 1 foto")
+
+    assert capturas == ["Patio"]
+
+
+def test_camara_numero_ronda_y_parar_ronda_son_la_patrulla_de_esa_camara(ctx, monkeypatch):
+    llamadas = []
+    monkeypatch.setattr(type(ctx.c.entorno), "funcion_camara", lambda self, zona, funcion: llamadas.append((zona, funcion)) or "ok")
+
+    ctx.c._procesar_comando_manual("camara 2 ronda")
+    ctx.c._procesar_comando_manual("camara 2 parar ronda")
+
+    assert llamadas == [("Ingreso Principal", "ronda_on"), ("Ingreso Principal", "ronda_off")]
+
+
+def test_las_funciones_de_imou_aceptan_una_camara_guardada_como_imou(ctx, monkeypatch):
+    monkeypatch.setattr("app.controllers.monitoreo_controller.imou_cloud.configurada", lambda: False)
+    ctx.c.camaras_por_zona["Patio"] = {"IdCamara": 1, "IdZona": 1, "Nombre": "Patio", "Clave": "Patio", "Marca": "Imou",
+                                       "TipoConexion": "RTSP", "UrlConexion": "rtsp://admin:x@192.168.1.5:554/"}
+
+    resultado = ctx.c._accion_nube_imou("Patio", "luz_on")
+
+    assert "no es Imou" not in resultado and "Falta configurar la nube Imou" in resultado
+
+
+def test_el_manual_no_interpreta_como_html_el_nombre_de_una_camara():
+    from app.views.dashboard_view import html_manual_comandos
+
+    html = html_manual_comandos([(1, "<b>Hola</b><img src=x onerror=1>")], [])
+
+    assert "<b>Hola</b>" not in html and "&lt;b&gt;Hola&lt;/b&gt;" in html
