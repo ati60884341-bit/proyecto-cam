@@ -46,6 +46,12 @@ class Entorno(Protocol):
     def incidencias_pendientes(self) -> list: ...   # sin atender del turno abierto (o ultimas 8 h); lectura, todos los tipos
     def estado_de_camaras(self) -> dict: ...        # {zona: conectada|sin_senal|sabotaje} de las zonas con camara
     def silenciar(self, silenciado: bool) -> str: ...   # calla (o devuelve) la VOZ; la pantalla sigue igual
+    def telegram_listo(self) -> bool: ...           # Telegram esta configurado (token y chat); lectura
+    # la evidencia (foto integra) que se enviaria: {"id", "zona", "tipo", "fecha", "sensible"}, o un str con el motivo
+    # de que no se pueda enviar (no hay, no existe, es un video, esta alterada...); lectura
+    def evidencia_para_telegram(self, zona: Optional[str], numero: Optional[int]) -> Union[dict, str]: ...
+    def enviar_prueba_telegram(self) -> str: ...    # asincrono: devuelve "Enviando...", el resultado llega a la bitacora
+    def enviar_evidencia_telegram(self, id_evidencia: int) -> str: ...   # idem; relee la fila y la verifica otra vez
 
 
 @dataclass(frozen=True)
@@ -149,6 +155,30 @@ def _preparar_cerrar_turno(entorno, ranuras):
     return {}
 
 
+MENSAJE_TELEGRAM_NO_CONFIGURADO = "Telegram no está configurado; se configura a mano en la pestaña Telegram."
+
+
+def _preparar_telegram_prueba(entorno, ranuras):
+    if not entorno.telegram_listo():
+        return MENSAJE_TELEGRAM_NO_CONFIGURADO               # nada que proponer: no se crea una pendiente que no se puede cumplir
+    return {}
+
+
+def _preparar_telegram_evidencia(entorno, ranuras):
+    """Resuelve CUAL evidencia se enviaria antes de pedir confirmacion; si es de Panico/Amenaza la propuesta es sensible
+    (la pantalla lo dice, la voz calla)."""
+    if not entorno.telegram_listo():
+        return MENSAJE_TELEGRAM_NO_CONFIGURADO
+    zona = ranuras.get("zona") if ranuras.get("ultima") else None
+    evidencia = entorno.evidencia_para_telegram(zona, ranuras.get("numero"))
+    if isinstance(evidencia, str):
+        return evidencia
+    tipo = f", {evidencia['tipo']}" if evidencia.get("tipo") else ""
+    return {"id": int(evidencia["id"]), "sensible": bool(evidencia.get("sensible")),
+            "descripcion": (f"Enviar a Telegram la evidencia {evidencia['id']} (foto de {evidencia.get('zona', '')}, "
+                            f"{str(evidencia.get('fecha', ''))[:16]}{tipo})")}
+
+
 REGISTRO = {
     "zoom_in": _zoom("zoom_in", "Acercar"),
     "zoom_out": _zoom("zoom_out", "Alejar"),
@@ -240,6 +270,20 @@ REGISTRO = {
         nombre="silencio_off", riesgo=Riesgo.CAMARA, ranuras_obligatorias=(),
         ejecutar=lambda e, r: e.silenciar(False),
         describir=lambda r: "Activar la voz",
+    ),
+    # EXTERNO (5.2): saca informacion del equipo, asi que SIEMPRE pide confirmacion. Solo se ENVIA: configurar Telegram
+    # sigue siendo a mano (PROHIBIDA)
+    "telegram_prueba": Accion(
+        nombre="telegram_prueba", riesgo=Riesgo.EXTERNO, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.enviar_prueba_telegram(),
+        describir=lambda r: "Enviar un mensaje de prueba a Telegram",
+        preparar=_preparar_telegram_prueba,
+    ),
+    "telegram_evidencia": Accion(
+        nombre="telegram_evidencia", riesgo=Riesgo.EXTERNO, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.enviar_evidencia_telegram(r["id"]),
+        describir=lambda r: r.get("descripcion", "Enviar una evidencia a Telegram"),
+        preparar=_preparar_telegram_evidencia,
     ),
     "ayuda": Accion(
         nombre="ayuda", riesgo=Riesgo.LEER, ranuras_obligatorias=(),

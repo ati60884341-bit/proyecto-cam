@@ -388,7 +388,8 @@ class Jarvis:
                 return _resultado_fijo("sin_efecto", preparadas)
             ranuras = preparadas
         origen = "ambigua" if accion.riesgo is Riesgo.ESCRIBIR_BAJO else "alto_impacto"
-        return self.proponer(((accion.nombre, ranuras),), origen, accion.describir(ranuras))
+        return self.proponer(((accion.nombre, ranuras),), origen, accion.describir(ranuras),
+                             sensible=bool(ranuras.get("sensible")))
 
     def _frase_vacia(self, texto, sin_palabra, principal):
         """Lo que queda tras quitar la palabra y las cortesias es nada: un saludo con la palabra ('hola jarvis') se

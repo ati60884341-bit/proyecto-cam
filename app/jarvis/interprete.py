@@ -225,6 +225,46 @@ def _respuesta_de_saludo(texto):
     return None
 
 
+# ---- Tanda 2: Telegram (frase COMPLETA: verbo de enviar + destino; configurarlo es PROHIBIDA y no llega aqui) ----
+_VERBOS_DE_ENVIAR = {"mandar", "enviar", "pasar"}
+_DESTINOS_TELEGRAM = {"telegram", "celular", "telefono", "movil"}
+_RELLENO_TELEGRAM = {"un", "una", "el", "la", "al", "a", "de", "del", "por", "en", "mi", "mensaje", "favor", "y",
+                     "numero", "nro"}
+_OBJETOS_EVIDENCIA = {"evidencia", "foto", "fotografia", "imagen", "captura"}   # solo SINGULAR: 'las evidencias' no es una
+
+
+def _telegram(norma, tokens, zonas):
+    """'manda una prueba a telegram' / 'manda la ultima evidencia del patio al celular'. Toda palabra que sobra anula
+    la frase ('mande una prueba ayer' no es una orden); si no se sabe CUAL evidencia (ninguna indicada, dos zonas o dos
+    numeros) se pregunta el numero: nunca se adivina para lo que saca informacion del equipo."""
+    if tokens[0] not in _VERBOS_DE_ENVIAR:
+        return None
+    palabras = set(tokens[1:])
+    if not palabras & _DESTINOS_TELEGRAM:
+        return None
+    mencionadas = zonas_mencionadas(norma, zonas)
+    resto = quitar_zonas(" ".join(tokens[1:]), zonas).split()
+    objetos = palabras & _OBJETOS_EVIDENCIA
+    if "prueba" in palabras and not objetos:
+        if mencionadas or any(t not in _RELLENO_TELEGRAM | _DESTINOS_TELEGRAM | {"prueba"} for t in resto):
+            return None
+        return Intencion("comando", accion="telegram_prueba")
+    if not objetos or any(t not in _RELLENO_TELEGRAM | _DESTINOS_TELEGRAM | _OBJETOS_EVIDENCIA | {"ultima", "ultimo"}
+                          and not t.isdigit() for t in resto):
+        return None
+    numeros = [int(t) for t in tokens if t.isdigit()]
+    ultima = bool(palabras & {"ultima", "ultimo"})
+    pedir_numero = Intencion("comando", accion="telegram_evidencia", faltantes=("numero",))
+    if len(numeros) > 1 or len(mencionadas) > 1 or (numeros and ultima):
+        return pedir_numero
+    if numeros:
+        return Intencion("comando", accion="telegram_evidencia", ranuras={"numero": numeros[0]})
+    if ultima:
+        return Intencion("comando", accion="telegram_evidencia",
+                         ranuras={"ultima": True, "zona": mencionadas[0] if mencionadas else None})
+    return pedir_numero
+
+
 def _comando(accion, zona, direccion=None, orden_explicita=False, zona_ambigua=False):
     faltantes = []
     if accion in _NECESITAN_ZONA and (zona is None or zona_ambigua):
@@ -284,6 +324,9 @@ def interpretar(texto: str, zonas: Sequence[str], ahora=None) -> Intencion:
     pantalla = _abrir_pantalla(norma, tokens, zonas, ahora)
     if pantalla is not None:
         return pantalla
+    telegram = _telegram(norma, tokens, zonas)
+    if telegram is not None:
+        return telegram
 
     if "turno" in tokens and tokens[1:] and all(t in _RELLENO_TURNO for t in tokens[1:]):
         if cabeza in _ABRIR_TURNO:

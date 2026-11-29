@@ -401,3 +401,55 @@ def test_sin_alias_configurados_el_deposito_no_es_una_zona():
     configurar_alias({})
 
     assert _t("acerca el deposito")[2] is None
+
+
+# ---------------- Tanda 2, Tarea 3: Telegram (prueba y ultima evidencia) ----------------
+
+def _tg(texto):
+    i = interpretar(texto, ZONAS)
+    return (i.tipo, i.accion, i.zona, i.faltantes, dict(i.ranuras))
+
+
+@pytest.mark.parametrize("texto", [
+    "manda una prueba a telegram", "envía un mensaje de prueba por telegram", "mándame una prueba al celular",
+    "jarvis manda una prueba al telefono", "pásame una prueba por telegram", "envia una prueba al movil",
+])
+def test_la_prueba_de_telegram(texto):
+    assert _tg(texto) == ("comando", "telegram_prueba", None, (), {})
+
+
+@pytest.mark.parametrize("texto, ranuras", [
+    ("manda la última evidencia del patio al celular", {"ultima": True, "zona": "Patio"}),
+    ("envía la última foto a telegram", {"ultima": True, "zona": None}),
+    ("manda la ultima evidencia del pasillo por telegram", {"ultima": True, "zona": "Pasillo"}),
+    ("manda la evidencia 5 al celular", {"numero": 5}),
+    ("envía la foto número 12 a telegram", {"numero": 12}),
+])
+def test_la_evidencia_a_telegram(texto, ranuras):
+    assert _tg(texto) == ("comando", "telegram_evidencia", None, (), ranuras)
+
+
+@pytest.mark.parametrize("texto", [
+    "manda la evidencia al celular", "envía una foto a telegram",
+    "manda la última evidencia del patio y del ingreso al celular",      # dos zonas: nunca adivina entre dos
+    "manda la evidencia 5 y 6 al celular",
+])
+def test_si_no_se_sabe_cual_evidencia_se_pregunta_el_numero(texto):
+    tipo, accion, zona, faltantes, ranuras = _tg(texto)
+
+    assert (tipo, accion, zona, faltantes, ranuras) == ("comando", "telegram_evidencia", None, ("numero",), {})
+
+
+@pytest.mark.parametrize("texto", [
+    "mandé una prueba ayer", "hubo un mensaje de prueba", "¿mandaron una prueba a telegram ayer?",
+    "manda un reporte a telegram", "manda la evidencia del patio de ayer al celular",
+    "manda la evidencia al celular de juan", "manda una prueba", "manda la última evidencia del patio",
+    "manda las evidencias del patio al celular", "envía una prueba a telegram y toma una foto del patio",
+])
+def test_lo_que_no_es_una_orden_clara_de_telegram_no_lo_es(texto):
+    assert _tg(texto)[1] not in ("telegram_prueba", "telegram_evidencia")
+
+
+def test_configurar_telegram_sigue_prohibido_y_abrir_telegram_sigue_siendo_una_pantalla():
+    assert interpretar("configura telegram", ZONAS).tipo == "prohibida"
+    assert interpretar("abre telegram", ZONAS).accion == "abrir_pantalla"

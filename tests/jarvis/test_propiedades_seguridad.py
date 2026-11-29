@@ -16,6 +16,8 @@ FRASE_POR_ACCION = {
     "turno_abrir": "abre el turno",
     "turno_cerrar": "cierra el turno",
     "atender_incidencias": "atiende todas",
+    "telegram_prueba": "manda una prueba a telegram",
+    "telegram_evidencia": "manda la última evidencia del patio al celular",
 }
 
 PROHIBIDAS = [

@@ -14,6 +14,7 @@ def test_cada_accion_declara_su_nivel_de_riesgo():
         "turno_abrir": Riesgo.ESCRIBIR_ALTO, "turno_cerrar": Riesgo.ESCRIBIR_ALTO,
         "verificar_evidencia": Riesgo.LEER, "atender_incidencias": Riesgo.ESCRIBIR_ALTO,
         "silencio_on": Riesgo.CAMARA, "silencio_off": Riesgo.CAMARA, "ayuda": Riesgo.LEER, "saludo": Riesgo.LEER,
+        "telegram_prueba": Riesgo.EXTERNO, "telegram_evidencia": Riesgo.EXTERNO,
     }
 
 
@@ -52,7 +53,9 @@ def test_describir_nombra_la_zona_y_dice_que_se_captura_evidencia():
 def test_propiedad_de_seguridad_ninguna_accion_del_registro_es_prohibida():
     for nombre, accion in REGISTRO.items():
         assert isinstance(accion, Accion) and isinstance(accion.riesgo, Riesgo)
-        assert not any(p in nombre for p in ("panico", "eliminar", "quitar_camara", "gesto", "telegram"))
+        assert not any(p in nombre for p in ("panico", "eliminar", "quitar_camara", "gesto", "config", "token"))
+        # Telegram solo se ENVIA por voz (prueba y evidencia, siempre con confirmacion); su configuracion es a mano
+        assert "telegram" not in nombre or nombre in ("telegram_prueba", "telegram_evidencia")
         assert accion.nombre == nombre
 
 
@@ -373,3 +376,26 @@ def test_preguntar_por_alias_no_es_prohibido(texto):
     from app.jarvis.normalizador import normalizar
 
     assert not es_prohibida(normalizar(texto)), texto
+
+
+# ---------------- Tanda 2, Tarea 3: Telegram ----------------
+
+def test_las_acciones_de_telegram_delegan_en_el_entorno_y_dicen_que_estan_enviando():
+    entorno = EntornoFalso()
+
+    prueba = REGISTRO["telegram_prueba"].ejecutar(entorno, {})
+    evidencia = REGISTRO["telegram_evidencia"].ejecutar(entorno, {"id": 12})
+
+    assert entorno.llamadas == [("enviar_prueba_telegram",), ("enviar_evidencia_telegram", 12)]
+    assert prueba.startswith("Enviando") and evidencia.startswith("Enviando")
+
+
+def test_las_acciones_de_telegram_exigen_confirmacion_y_resuelven_antes_de_proponer():
+    for nombre in ("telegram_prueba", "telegram_evidencia"):
+        assert REGISTRO[nombre].riesgo is Riesgo.EXTERNO and REGISTRO[nombre].preparar is not None
+
+
+def test_describir_la_evidencia_usa_la_descripcion_ya_resuelta():
+    descripcion = "Enviar a Telegram la evidencia 12 (foto de Patio, 2026-11-28 11:20)"
+
+    assert REGISTRO["telegram_evidencia"].describir({"id": 12, "descripcion": descripcion}) == descripcion
