@@ -300,6 +300,38 @@ El LLM local solo redacta las respuestas de datos (seccion 5b).
   microfono reales; el reconocimiento usa Google (internet); lo no verificado en hardware esta en
   `docs/resultados/prueba_manual_jarvis_1c.md`.
 
+## 5d. Radar de cámaras
+
+El administrador encuentra las cámaras de su red sin escribir nada a mano: **Cámaras > Buscar cámaras (Radar)**. El radar
+muestra, con un icono por categoría (cámara fija, PTZ, cámara de tipo por confirmar, NVR, DVR, canal de DVR y desconocido), la
+**IP, la marca, el modelo, el tipo y el acceso** de cada equipo, y la razón de lo que no se pudo saber.
+
+- **Cómo identifica (por capas):** WS-Discovery de ONVIF, prefijo de la MAC (registro público del IEEE), puertos propios de cada
+  marca, banners HTTP/RTSP **sin enviar nunca credenciales**, y las reglas del catálogo (`app/deteccion/datos/catalogo_huellas.json`,
+  generado con `scripts/generar_catalogo.py`; cada dato cita su fuente y lo que no se pudo verificar no se incluye). Si las pistas se
+  contradicen o no alcanzan, la marca es «Desconocida» con su motivo: nunca se elige una al azar.
+- **Credenciales:** un equipo que pide usuario y clave se registra en una zona como «detectado, sin acceso» (sin video) y la bitácora
+  avisa; al darle el usuario y la clave que escribe el administrador se lee su perfil ONVIF (modelo, firmware, si gira y hace zoom,
+  cuántos canales) y arranca su video. **Nunca se prueban claves por defecto.** La clave solo vive en la URL de la cámara (como
+  antes); en pantalla y en la bitácora se ve enmascarada (`rtsp://***:***@…`).
+- **DVR y NVR:** las cámaras **analógicas** solo se ven como **canales de su DVR** (solas no existen en la red). Tras dar credenciales
+  al grabador aparecen sus canales y cada uno se registra en una zona (la URL del canal se deduce solo en Hikvision y Dahua).
+- **Jarvis se adapta a cada cámara:** «mueve la cámara del patio» solo funciona con una PTZ; una fija responde que no se mueve. Las
+  cámaras anteriores al radar se comportan como siempre. **Buscar, escanear o agregar cámaras por voz es siempre «eso se hace a mano».**
+- **Seguridad:** solo el **Administrador**; solo redes privadas y como máximo una /22; uno solo a la vez y cancelable; los datos que
+  llegan de la red son hostiles (se recortan, se limpian y se muestran como texto plano). Esta fase **no hace ninguna petición a
+  internet**; la actualización del catálogo y el cuidado de la instalación (cambio de IP, hora, firmware, auditoría pasiva) son la
+  Fase 2.
+- **Base de datos:** `db/08_camaras_perfil.sql` (la app funciona sin correrlo, solo que no guarda ni usa el perfil).
+- **Medición (honesta):** `docs/resultados/evaluacion_deteccion.md` evalúa 33 dispositivos **simulados** (10 marcas, tres escenarios).
+  Con prefijos MAC reales pero modelos, scopes y banners escritos por el implementador: sin clave la marca sale bien pero el
+  modelo y el tipo exacto casi nunca se conocen («por confirmar», lo honesto); con clave marca y modelo salen exactos; hay **0 marcas
+  erróneas** y un error conocido (un DVR se ve como NVR sin una regla de modelo verificada). **La precisión sobre equipos reales
+  no está medida**: la guía `docs/resultados/prueba_manual_deteccion.md` queda lista para hacerlo.
+- **Límites:** ONVIF apagado o cámaras de nube sin ONVIF no dan modelo ni tipo (Imou y EZVIZ de consumo suelen necesitar activar ONVIF
+  y crear su usuario ONVIF); las cámaras en otra VLAN no aparecen; el cliente ONVIF real no se probó contra hardware; el script SQL 08
+  no se ejecutó contra SQL Server.
+
 ## 6. Alertas instantaneas a Telegram
 
 Cuando el sistema detecta un sabotaje o activa el modo panico, puede enviar
