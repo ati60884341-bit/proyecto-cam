@@ -1,5 +1,5 @@
 from app.models import camara_model
-from app.services import alias_zona_service
+from app.services import alias_zona_service, registro_camaras_service
 from app.views.main_window import MainWindow
 from app.controllers.monitoreo_controller import MonitoreoController
 from app.controllers.incidencia_controller import IncidenciaController
@@ -61,6 +61,8 @@ class AppController:
     def __init__(self, usuario, camaras=None):
         self.usuario = usuario
         camaras = camara_model.listar() if camaras is None else camaras
+        # una camara detectada y aun sin credenciales no tiene video: se ve en la pestana Camaras, no en el monitoreo
+        camaras = [c for c in camaras if registro_camaras_service.requiere_video(c)]
         # los alias de zona se cargan ANTES de armar el monitoreo: asi la primera orden hablada ya los entiende
         alias_zona_service.cargar_en_asistente()
 
