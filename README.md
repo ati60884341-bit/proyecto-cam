@@ -322,6 +322,12 @@ muestra, con un icono por categoría (cámara fija, PTZ, cámara de tipo por con
   llegan de la red son hostiles (se recortan, se limpian y se muestran como texto plano). Esta fase **no hace ninguna petición a
   internet**; la actualización del catálogo y el cuidado de la instalación (cambio de IP, hora, firmware, auditoría pasiva) son la
   Fase 2.
+- **Modo demostración (para probar sin equipos reales):** en el radar, marca **«Modo demostración (equipos de prueba)»** (solo el
+  Administrador). Aparecen 15 equipos simulados de 10 marcas (Hikvision, Dahua, Tapo, Imou, EZVIZ, Reolink, Axis, Uniview, Hanwha,
+  Amcrest): cámaras fijas, PTZ, de tipo por confirmar, un **NVR de 16 canales**, un **DVR de 8 canales** y un equipo desconocido.
+  Para darles credenciales usa usuario `admin` y clave `demo1234` (solo valen en la demostración). **No toca la red ni la base de
+  datos, no arranca video y no guarda nada**; al desmarcarla vuelve al escáner real. Sirve para ver los iconos, los motivos, el
+  flujo de credenciales y los canales del grabador; no mide la precisión real.
 - **Base de datos:** `db/08_camaras_perfil.sql` (la app funciona sin correrlo, solo que no guarda ni usa el perfil).
 - **Medición (honesta):** `docs/resultados/evaluacion_deteccion.md` evalúa 33 dispositivos **simulados** (10 marcas, tres escenarios).
   Con prefijos MAC reales pero modelos, scopes y banners escritos por el implementador: sin clave la marca sale bien pero el
