@@ -51,7 +51,7 @@ class Catalogo:
             return None
         return {"alias": list(c.get("alias", [])), "puertos": [p["puerto"] for p in c["puertos"]],
                 "puerto_onvif": c.get("puerto_onvif", PUERTO_ONVIF_POR_DEFECTO),
-                "oui_generico": bool(c.get("oui_generico", False)),
+                "oui_generico": bool(c.get("oui_generico", False)), "fabricante_oui": c.get("fabricante_oui"),
                 "rtsp": [r["plantilla"] for r in c.get("rtsp", [])],
                 "banners": [b["patron"] for b in c.get("banners", [])],
                 "modelos": [dict(m) for m in c.get("modelos", [])]}
@@ -92,6 +92,9 @@ def validar(datos) -> Catalogo:
         for p in config["puertos"]:
             _puerto(p.get("puerto") if isinstance(p, dict) else None, f"{nombre}.puertos")
             _fuente(p, f"{nombre}.puertos")
+        if "fabricante_oui" in config and (not isinstance(config["fabricante_oui"], str)
+                                           or not 0 < len(config["fabricante_oui"]) <= 60):
+            raise CatalogoInvalido(f"{nombre}.fabricante_oui invalido")
         if "puerto_onvif" in config:
             _puerto(config["puerto_onvif"], f"{nombre}.puerto_onvif")
         for r in config.get("rtsp", []):

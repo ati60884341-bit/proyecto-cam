@@ -475,6 +475,7 @@
     "tp-link"
    ],
    "oui_generico": true,
+   "fabricante_oui": "TP-Link",
    "puerto_onvif": 2020,
    "puertos": [
     {
