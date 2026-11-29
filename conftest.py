@@ -329,6 +329,7 @@ def _alias_de_zona_limpios(monkeypatch):
     from app.services.asistente_reglas import configurar_alias
 
     monkeypatch.setattr("app.models.zona_alias_model.listar", lambda: [])
+    monkeypatch.setattr("app.models.zona_model.listar", lambda: [])       # cargar_en_asistente tambien lee las zonas
     configurar_alias({})
     yield
     configurar_alias({})

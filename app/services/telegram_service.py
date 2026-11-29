@@ -14,6 +14,11 @@ MENSAJE_PRUEBA = (
 )
 
 
+def ocultar_token(texto, token):
+    """Los errores de `requests` traen la URL completa (con el token del bot): nunca deben llegar a la bitacora."""
+    return texto.replace(token, "***") if token else texto
+
+
 def cargar_config():
     if not os.path.exists(CONFIG_PATH):
         return {"bot_token": "", "chat_id": "", "bot_username": ""}
@@ -76,7 +81,7 @@ def enviar_foto_async(ruta_foto, caption, al_terminar=None):
                 al_terminar(True, "Alerta enviada a Telegram.")
         except Exception as exc:
             if al_terminar:
-                al_terminar(False, f"No se pudo enviar la alerta a Telegram: {exc}")
+                al_terminar(False, f"No se pudo enviar la alerta a Telegram: {ocultar_token(str(exc), cfg['bot_token'])}")
 
     threading.Thread(target=tarea, daemon=True).start()
 
@@ -95,6 +100,6 @@ def enviar_mensaje_async(texto, al_terminar=None):
                 al_terminar(True, "Mensaje de prueba enviado.")
         except Exception as exc:
             if al_terminar:
-                al_terminar(False, f"No se pudo enviar el mensaje de prueba: {exc}")
+                al_terminar(False, f"No se pudo enviar el mensaje de prueba: {ocultar_token(str(exc), cfg['bot_token'])}")
 
     threading.Thread(target=tarea, daemon=True).start()

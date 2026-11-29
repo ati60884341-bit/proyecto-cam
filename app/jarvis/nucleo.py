@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Callable, Iterable, Optional, Sequence
 
-from app.jarvis.acciones import (MENSAJE_NADA_QUE_ATENDER, REGISTRO, Entorno, Respuesta, Riesgo,
+from app.jarvis.acciones import (MENSAJE_NADA_QUE_ATENDER, REGISTRO, Entorno, Rechazo, Respuesta, Riesgo,
                                  solo_atendibles_por_voz)
 from app.jarvis.activacion import contiene_palabra, elegir_hipotesis, menciona_la_palabra, quitar_palabra
 from app.jarvis.confirmacion import GestorDeConfirmacion, Pendiente, clasificar_respuesta
@@ -156,7 +156,8 @@ class Jarvis:
             resultado = _resultado_fijo("error", MENSAJE_ERROR)
         return replace(resultado, texto=self._texto_usado)
 
-    def proponer(self, acciones, origen: str, descripcion: str, sensible: bool = False) -> Resultado:
+    def proponer(self, acciones, origen: str, descripcion: str, sensible: bool = False,
+                 hablada: Optional[str] = None) -> Resultado:
         """Deja una confirmacion pendiente (la usan las sugerencias y las acciones de alto impacto). Con `sensible` la
         pantalla dice todo y la VOZ solo el mensaje neutro (spec 6.2c: sugerencia de la regla 1)."""
         try:
@@ -165,7 +166,7 @@ class Jarvis:
             pendiente = self._gestor.proponer(acciones, origen, descripcion, sensible)
             pregunta = f"{descripcion}. ¿Lo hago?"
             pantalla = f"{pregunta} Di «jarvis, sí» o usa el botón (15 s)."
-            hablado = f"{MENSAJE_SENSIBLE_VOZ} ¿Lo hago?" if sensible else pregunta
+            hablado = f"{MENSAJE_SENSIBLE_VOZ} ¿Lo hago?" if sensible else f"{hablada or descripcion}. ¿Lo hago?"
             if self._gestor.reemplazada is not None:
                 hablado = f"Reemplazo la confirmación anterior. {hablado}"
                 pantalla = f"Reemplazo la confirmación anterior. {pantalla}"
@@ -394,7 +395,7 @@ class Jarvis:
             ranuras = preparadas
         origen = "ambigua" if accion.riesgo is Riesgo.ESCRIBIR_BAJO else "alto_impacto"
         return self.proponer(((accion.nombre, ranuras),), origen, accion.describir(ranuras),
-                             sensible=bool(ranuras.get("sensible")))
+                             sensible=bool(ranuras.get("sensible")), hablada=ranuras.get("descripcion_hablada"))
 
     def _frase_vacia(self, texto, sin_palabra, principal):
         """Lo que queda tras quitar la palabra y las cortesias es nada: un saludo con la palabra ('hola jarvis') se
@@ -531,10 +532,14 @@ class Jarvis:
                 texto_accion, es_sensible_accion = _texto_y_sensible(REGISTRO[nombre].ejecutar(self._entorno, ranuras))
                 textos.append(texto_accion)
                 sensible = sensible or es_sensible_accion
-            except Exception:
-                traceback.print_exc()
+            except Exception as error:
+                rechazo = isinstance(error, Rechazo)
+                if not rechazo:
+                    traceback.print_exc()
                 # fallo parcial: se informa lo que SI se hizo y lo que no (no se ejecutan las siguientes)
                 if not textos:
+                    if rechazo:                      # una razon legible (la evidencia cambio...): se dice, no es un fallo tecnico
+                        return _con_sensibilidad("error", str(error), sensible)
                     return _resultado_fijo("error", MENSAJE_ERROR)
                 hecho = " ".join(t if t.rstrip().endswith((".", "!", "?")) else t.rstrip() + "." for t in textos)
                 faltante = REGISTRO[nombre].describir(ranuras)
