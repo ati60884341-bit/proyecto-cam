@@ -20,8 +20,7 @@ class TelegramController:
     def probar(self):
         self.view.registrar_evento("Enviando mensaje de prueba...")
         telegram_service.enviar_mensaje_async(
-            "Prueba desde CAM - Centro de Monitoreo Inteligente. Si ve este mensaje, las alertas "
-            "de sabotaje y panico llegaran aqui durante la demo.",
+            telegram_service.MENSAJE_PRUEBA,
             al_terminar=lambda ok, msg: self.view.registrar_evento(msg),
         )
 

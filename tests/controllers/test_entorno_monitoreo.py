@@ -409,3 +409,196 @@ def test_un_navegador_sin_filas_no_rompe_abrir_pantalla(amp):
     amp.e._navegador = types.SimpleNamespace(abrir=lambda pantalla, filtros: "Abriendo.")
 
     assert amp.e.abrir_pantalla("incidencias", {}) == ("Abriendo.", False)
+
+
+# ---------------- Tanda 2, Tarea 4: Telegram (prueba y evidencia) ----------------
+
+FOTO = {"IdEvidencia": 12, "Zona": "Patio", "TipoArchivo": "Foto", "RutaArchivo": "evidencias/sabotaje_patio.jpg",
+        "HashSHA256": "a" * 64, "FechaCaptura": "2026-11-28 11:20:33", "TipoIncidencia": "Sabotaje"}
+
+
+@pytest.fixture
+def tg(amp, monkeypatch):
+    """Telegram, evidencia_model y hash_service falsos: ni red, ni BD, ni archivos."""
+    estado = {"envios": [], "listados": [], "obtenidas": [], "verificadas": [], "filas": [FOTO], "estado_hash": "integra",
+              "configurado": True}
+    monkeypatch.setattr("app.controllers.entorno_monitoreo.telegram_service.configurado", lambda: estado["configurado"])
+    monkeypatch.setattr("app.controllers.entorno_monitoreo.telegram_service.enviar_mensaje_async",
+                        lambda texto, al_terminar=None: estado["envios"].append(("mensaje", texto, al_terminar)))
+    monkeypatch.setattr("app.controllers.entorno_monitoreo.telegram_service.enviar_foto_async",
+                        lambda ruta, caption, al_terminar=None: estado["envios"].append(("foto", ruta, caption, al_terminar)))
+
+    def listar(**kw):
+        estado["listados"].append(kw)
+        return list(estado["filas"])
+
+    def obtener(i):
+        estado["obtenidas"].append(i)
+        return next((f for f in estado["filas"] if f["IdEvidencia"] == i), None)
+
+    def verificar(ruta, hash_):
+        estado["verificadas"].append((ruta, hash_))
+        return estado["estado_hash"]
+
+    monkeypatch.setattr("app.controllers.entorno_monitoreo.evidencia_model.listar", listar)
+    monkeypatch.setattr("app.controllers.entorno_monitoreo.evidencia_model.obtener", obtener)
+    monkeypatch.setattr("app.controllers.entorno_monitoreo.hash_service.verificar_archivo", verificar)
+    amp.t = estado
+    return amp
+
+
+def test_telegram_listo_refleja_si_esta_configurado(tg):
+    assert tg.e.telegram_listo() is True
+    tg.t["configurado"] = False
+    assert tg.e.telegram_listo() is False
+
+
+def test_la_ultima_evidencia_de_una_zona_pide_una_sola_foto_y_se_verifica(tg):
+    r = tg.e.evidencia_para_telegram("Patio", None)
+
+    assert tg.t["listados"] == [{"limite": 1, "zona": "Patio", "tipo_archivo": "Foto"}]
+    assert tg.t["verificadas"] == [("evidencias/sabotaje_patio.jpg", "a" * 64)]
+    assert r == {"id": 12, "zona": "Patio", "tipo": "Sabotaje", "fecha": "2026-11-28 11:20", "sensible": False}
+
+
+def test_la_ultima_evidencia_sin_zona_no_filtra_por_zona(tg):
+    tg.e.evidencia_para_telegram(None, None)
+
+    assert tg.t["listados"] == [{"limite": 1, "zona": None, "tipo_archivo": "Foto"}]
+
+
+def test_una_evidencia_de_panico_se_marca_sensible(tg):
+    tg.t["filas"] = [dict(FOTO, TipoIncidencia="Panico")]
+
+    assert tg.e.evidencia_para_telegram("Patio", None)["sensible"] is True
+    tg.t["filas"] = [dict(FOTO, TipoIncidencia=None, RutaArchivo="evidencias/amenaza_patio.jpg")]
+    assert tg.e.evidencia_para_telegram("Patio", None)["sensible"] is True      # por el prefijo del archivo
+
+
+def test_sin_evidencias_dice_donde_no_hay(tg):
+    tg.t["filas"] = []
+
+    assert tg.e.evidencia_para_telegram("Patio", None) == "No hay evidencias en Patio."
+    assert tg.e.evidencia_para_telegram(None, None) == "No hay evidencias."
+
+
+def test_por_numero_usa_obtener_y_dice_si_no_existe(tg):
+    assert tg.e.evidencia_para_telegram(None, 12)["id"] == 12
+    assert tg.t["obtenidas"] == [12] and tg.t["listados"] == []
+    assert tg.e.evidencia_para_telegram(None, 5) == "No existe la evidencia 5."
+
+
+def test_un_video_no_se_envia(tg):
+    tg.t["filas"] = [dict(FOTO, IdEvidencia=7, TipoArchivo="Video")]
+
+    assert tg.e.evidencia_para_telegram(None, 7) == "La evidencia 7 es un video; solo envío fotos."
+    assert tg.t["verificadas"] == []
+
+
+@pytest.mark.parametrize("estado, fragmento", [
+    ("alterada", "no la envío"), ("no_encontrado", "No encuentro el archivo"), ("ilegible", "No pude leer"),
+])
+def test_una_evidencia_alterada_ausente_o_ilegible_no_se_envia_y_dice_por_que(tg, estado, fragmento):
+    tg.t["estado_hash"] = estado
+
+    r = tg.e.evidencia_para_telegram("Patio", None)
+
+    assert isinstance(r, str) and "12" in r and fragmento in r
+
+
+def test_enviar_la_prueba_llama_al_servicio_con_el_puente_y_no_afirma_que_se_envio(tg):
+    texto = tg.e.enviar_prueba_telegram()
+
+    from app.services import telegram_service
+
+    tipo, mensaje, callback = tg.t["envios"][0]
+    assert tipo == "mensaje" and mensaje == telegram_service.MENSAJE_PRUEBA
+    callback(False, "sin red")                                   # es el puente de la bitacora, no un callback cualquiera
+    assert "[TELEGRAM] sin red" in tg.v.eventos
+    assert texto.startswith("Enviando") and "enviado" not in texto.lower()
+
+
+def test_el_resultado_del_envio_llega_a_la_bitacora(tg):
+    tg.e.enviar_prueba_telegram()
+    callback = tg.t["envios"][0][2]
+
+    callback(True, "Mensaje de prueba enviado.")
+
+    assert "[TELEGRAM] Mensaje de prueba enviado." in tg.v.eventos
+
+
+def test_enviar_la_evidencia_relee_la_fila_la_verifica_otra_vez_y_manda_la_foto_con_su_firma(tg):
+    texto = tg.e.enviar_evidencia_telegram(12)
+
+    tipo, ruta, caption, callback = tg.t["envios"][0]
+    assert tipo == "foto" and ruta == "evidencias/sabotaje_patio.jpg"
+    callback(True, "Alerta enviada a Telegram.")
+    assert "[TELEGRAM] Alerta enviada a Telegram." in tg.v.eventos
+    assert "Patio" in caption and "2026-11-28 11:20" in caption and "SHA-256: " + "a" * 64 in caption
+    assert tg.t["obtenidas"] == [12] and len(tg.t["verificadas"]) == 1
+    assert texto.startswith("Enviando") and "enviada" not in texto.lower()
+
+
+def test_enviar_la_evidencia_que_se_altero_tras_la_propuesta_no_envia_nada(tg):
+    tg.t["estado_hash"] = "alterada"
+
+    texto = tg.e.enviar_evidencia_telegram(12)
+
+    assert tg.t["envios"] == [] and "no la envío" in texto
+
+
+def test_enviar_una_evidencia_que_ya_no_existe_no_llama_al_servicio(tg):
+    assert tg.e.enviar_evidencia_telegram(99) == "No existe la evidencia 99." and tg.t["envios"] == []
+
+
+def test_el_boton_probar_de_la_pestana_telegram_sigue_enviando_el_mismo_texto(monkeypatch):
+    from PyQt6.QtCore import QObject, pyqtSignal
+
+    from app.controllers.telegram_controller import TelegramController
+    from app.services import telegram_service
+
+    class VistaTelegram(QObject):
+        guardar_solicitado = pyqtSignal(dict)
+        probar_solicitado = pyqtSignal()
+        generar_qr_solicitado = pyqtSignal(str)
+
+        def __init__(self):
+            super().__init__()
+            self.eventos = []
+
+        def cargar_config(self, cfg):
+            pass
+
+        def registrar_evento(self, texto):
+            self.eventos.append(texto)
+
+    enviados = []
+    monkeypatch.setattr(telegram_service, "cargar_config", lambda: {"bot_token": "", "chat_id": "", "bot_username": ""})
+    monkeypatch.setattr(telegram_service, "enviar_mensaje_async", lambda texto, al_terminar=None: enviados.append(texto))
+    vista = VistaTelegram()
+    controlador = TelegramController(vista)       # (referencia viva: la senal no la retiene)
+
+    vista.probar_solicitado.emit()
+
+    assert enviados == [telegram_service.MENSAJE_PRUEBA] and controlador.view is vista
+    assert telegram_service.MENSAJE_PRUEBA.startswith("Prueba desde CAM - Centro de Monitoreo Inteligente.")
+
+
+def test_de_punta_a_punta_la_prueba_solo_sale_tras_el_si_y_su_resultado_llega_a_la_bitacora(tg):
+    tg.v.comando_manual_enviado.emit("manda una prueba a telegram")
+
+    assert tg.t["envios"] == []                                   # solo hay una pendiente
+    tg.v.comando_manual_enviado.emit("sí")
+
+    assert [e[0] for e in tg.t["envios"]] == ["mensaje"]
+    tg.t["envios"][0][2](True, "Mensaje de prueba enviado.")
+    assert "[TELEGRAM] Mensaje de prueba enviado." in tg.v.eventos
+
+
+def test_de_punta_a_punta_sin_telegram_configurado_no_hay_pendiente(tg):
+    tg.t["configurado"] = False
+
+    tg.v.comando_manual_enviado.emit("manda una prueba a telegram")
+    tg.v.comando_manual_enviado.emit("sí")
+
+    assert tg.t["envios"] == [] and tg.c.jarvis.pendiente() is None

@@ -8,6 +8,10 @@ from app.config import BASE_DIR
 
 CONFIG_PATH = os.path.join(BASE_DIR, "telegram_config.json")
 API_BASE = "https://api.telegram.org/bot{token}/{metodo}"
+MENSAJE_PRUEBA = (
+    "Prueba desde CAM - Centro de Monitoreo Inteligente. Si ve este mensaje, las alertas "
+    "de sabotaje y panico llegaran aqui durante la demo."
+)
 
 
 def cargar_config():

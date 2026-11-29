@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 
 from app.jarvis.acciones import LIMITE_ATENDER, MENSAJE_NADA_QUE_ATENDER
 from app.models import evidencia_model, incidencia_model
-from app.services import hash_service
+from app.services import hash_service, telegram_service
 from app.services.asistente_herramientas import sin_tildes
 from app.services.asistente_sensibilidad import es_sensible
 
@@ -206,3 +206,56 @@ class EntornoMonitoreo:
             "no_encontrado": f"No encuentro el archivo de la evidencia {numero}; no puedo verificarla.",
         }.get(estado, f"No pude leer el archivo de la evidencia {numero}.")
         return texto, es_sensible("listar_evidencias", [fila])
+
+    # ---------------- Telegram (solo se ENVIA; configurarlo es a mano) ----------------
+    def telegram_listo(self):
+        return telegram_service.configurado()
+
+    @staticmethod
+    def _evidencia_enviable(fila):
+        """El dict de la evidencia a enviar, o un str con el motivo. Solo FOTOS INTEGRAS: la firma SHA-256 se
+        recalcula aqui (otra vez al enviar, no solo al proponer: el archivo pudo cambiar entre ambos momentos)."""
+        numero = fila["IdEvidencia"]
+        if fila.get("TipoArchivo") != "Foto":
+            return f"La evidencia {numero} es un video; solo envío fotos."
+        estado = hash_service.verificar_archivo(fila["RutaArchivo"], fila["HashSHA256"])
+        if estado == "alterada":
+            return (f"La evidencia {numero} fue alterada o reemplazada (la firma SHA-256 no coincide): no la envío.")
+        if estado == "no_encontrado":
+            return f"No encuentro el archivo de la evidencia {numero}; no puedo enviarla."
+        if estado != "integra":
+            return f"No pude leer el archivo de la evidencia {numero}; no la envío."
+        return {"id": int(numero), "zona": fila.get("Zona", ""), "tipo": fila.get("TipoIncidencia") or "",
+                "fecha": str(fila.get("FechaCaptura", ""))[:16], "sensible": es_sensible("listar_evidencias", [fila])}
+
+    def evidencia_para_telegram(self, zona, numero):
+        """LECTURA: la evidencia que se enviaria (la ultima foto de la zona, o la numero N) o el motivo de que no se pueda."""
+        if numero is not None:
+            fila = evidencia_model.obtener(numero)
+            if fila is None:
+                return f"No existe la evidencia {numero}."
+        else:
+            filas = evidencia_model.listar(limite=1, zona=zona, tipo_archivo="Foto")
+            if not filas:
+                return f"No hay evidencias en {zona}." if zona else "No hay evidencias."
+            fila = filas[0]
+        return self._evidencia_enviable(fila)
+
+    def enviar_prueba_telegram(self):
+        """Asincrono: no se afirma 'enviado' antes de saberlo; el resultado real llega a la bitacora como [TELEGRAM]."""
+        telegram_service.enviar_mensaje_async(telegram_service.MENSAJE_PRUEBA,
+                                              al_terminar=self._c._puente_telegram.resultado.emit)
+        return "Enviando la prueba a Telegram; el resultado aparece en la bitácora."
+
+    def enviar_evidencia_telegram(self, id_evidencia):
+        fila = evidencia_model.obtener(id_evidencia)
+        if fila is None:
+            return f"No existe la evidencia {id_evidencia}."
+        evidencia = self._evidencia_enviable(fila)
+        if isinstance(evidencia, str):
+            return evidencia
+        telegram_service.enviar_foto_async(
+            fila["RutaArchivo"],
+            f"Evidencia {evidencia['id']} - {evidencia['zona']} - {evidencia['fecha']}\nSHA-256: {fila['HashSHA256']}",
+            al_terminar=self._c._puente_telegram.resultado.emit)
+        return f"Enviando la evidencia {id_evidencia} a Telegram; el resultado aparece en la bitácora."
