@@ -7,6 +7,7 @@ class IncidenciaController:
     def __init__(self, view, ahora=datetime.now):
         self.view = view
         self._ahora = ahora
+        self.filas = []          # las filas cargadas en la tabla (Jarvis las recuerda para 'atiende esa')
         self.view.refrescar_solicitado.connect(self.refrescar)
         self.view.filtros_cambiados.connect(self.cargar)
         self.view.atender_solicitado.connect(self.atender)
@@ -41,6 +42,7 @@ class IncidenciaController:
 
     def cargar(self):
         filas = incidencia_model.listar(**self._consulta())
+        self.filas = list(filas)
         self.view.cargar(filas)
         return len(filas)
 

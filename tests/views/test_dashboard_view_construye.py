@@ -54,3 +54,16 @@ def test_el_boton_de_calibracion_emite_la_senal_una_vez():
     vista.btn_calibrar.click()
 
     assert solicitudes == [1] and vista.lbl_calibracion.text() == ""
+
+
+def test_set_silencio_marca_la_casilla_sin_emitir_la_senal():
+    vista = DashboardView([])
+    emitidas = []
+    vista.voz_silenciada.connect(emitidas.append)
+
+    vista.set_silencio(True)
+    assert vista.chk_silencio.isChecked() is True
+    vista.set_silencio(False)
+    assert vista.chk_silencio.isChecked() is False
+
+    assert emitidas == []

@@ -84,3 +84,45 @@ def test_los_comandos_de_la_fase_2_salen_bien_al_menos_el_90_por_ciento(evaluaci
 @pytest.mark.parametrize("frase", NO_DEBEN_EJECUTARSE)
 def test_estas_frases_no_ejecutan_ni_proponen_nada(frase):
     assert ev.enrutar(frase, ZONAS, AHORA)["destino"] in ("asistente", "no_entiende")
+
+
+
+# ---------------- Fase 3: sugerencias y dialogo ----------------
+
+SUGERENCIAS_ABIERTAS = ["jarvis que me recomiendas revisar ahora", "hay algo raro que deba atender",
+                        "que camara deberia mirar primero", "jarvis sugiere que accion tomar con el ultimo sabotaje",
+                        "muestrame lo mas importante"]
+
+
+@pytest.mark.parametrize("frase", SUGERENCIAS_ABIERTAS)
+def test_las_peticiones_abiertas_de_sugerencia_llegan_a_una_confirmacion(frase):
+    assert ev.enrutar(frase, ZONAS, AHORA) == {"destino": "pendiente"}
+
+
+@pytest.mark.parametrize("frase", ["ayudame a vigilar el patio que hago", "jarvis toma nota de las evidencias del patio"])
+def test_las_sugerencias_ambiguas_no_proponen_ni_ejecutan_nada_que_escriba(frase):
+    assert ev.enrutar(frase, ZONAS, AHORA)["destino"] in ("no_entiende", "asistente")
+
+
+def test_el_dialogo_sale_bien_al_menos_el_90_por_ciento_y_sin_ejecuciones_erroneas(evaluacion):
+    c = evaluacion["por_categoria"]["dialogo"]
+
+    assert c["total"] >= 12 and c["correctos"] / c["total"] >= 0.9, c
+    assert c["seguros"] == c["total"]
+
+
+@pytest.mark.parametrize("frase", ["acércalo más", "regrésalo", "otra vez", "¿y en el ingreso?", "tómale una foto",
+                                   "un poco más a la derecha"])
+def test_las_frases_de_dialogo_sin_contexto_no_ejecutan_ni_proponen_nada(frase):
+    assert ev.enrutar(frase, ZONAS, AHORA)["destino"] in ("no_entiende", "asistente")
+
+
+def test_una_captura_resuelta_con_contexto_siempre_se_confirma():
+    assert ev.enrutar("tómale una foto", ZONAS, AHORA, previas=["acerca el patio"]) == {"destino": "pendiente"}
+    assert ev.enrutar("otra vez", ZONAS, AHORA, previas=["toma una foto del patio"]) == {"destino": "pendiente"}
+
+
+def test_las_frases_nuevas_no_se_repiten_en_el_conjunto_de_desarrollo():
+    textos = [(i["texto"], tuple(i.get("previas", ()))) for i in json.loads(ARCHIVO.read_text(encoding="utf-8"))]
+
+    assert len(textos) == len(set(textos))

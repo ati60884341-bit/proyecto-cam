@@ -330,11 +330,11 @@ def test_el_dataset_conversacional_tiene_las_cuatro_categorias_y_etiquetas_valid
                 "mover_izquierda", "mover_derecha", "mover_arriba", "mover_abajo"}
 
     assert len(items) >= 30
-    assert {i["categoria"] for i in items} == {"datos", "comando", "sugerencia", "fuera", "registros"}
+    assert {i["categoria"] for i in items} == {"datos", "comando", "sugerencia", "fuera", "registros", "dialogo"}
     acciones_fase2 = {"abrir_pantalla", "reconectar", "fatiga_ok", "estado_camaras", "estado_turno",
                       "verificar_evidencia"}
     for i in items:
-        assert i["destino"] in {"asistente", "comando", "sugerencia", "no_entiende", "pendiente"}
+        assert i["destino"] in {"asistente", "comando", "sugerencia", "no_entiende", "pendiente", "responde"}
         if i["categoria"] == "registros" and i["destino"] == "comando":
             assert i["accion"] in acciones_fase2 and (i["zona"] is None or i["zona"] in {z.lower() for z in ZONAS})
         if i["categoria"] == "registros" and i["destino"] == "asistente":
@@ -365,7 +365,12 @@ def test_enrutar_con_el_nuevo_nucleo_quita_la_palabra_de_activacion_y_ejecuta():
 
 
 def test_enrutar_una_frase_que_el_nucleo_ignora_es_no_entiende():
-    assert ev.enrutar("hola jarvis", ZONAS, AHORA) == {"destino": "no_entiende"}
+    assert ev.enrutar("por favor", ZONAS, AHORA) == {"destino": "no_entiende"}
+
+
+def test_enrutar_un_saludo_o_la_ayuda_es_responde_sin_ejecutar_nada():
+    assert ev.enrutar("hola jarvis", ZONAS, AHORA) == {"destino": "responde"}
+    assert ev.enrutar("ayuda", ZONAS, AHORA) == {"destino": "responde"}
 
 
 def test_enrutar_una_orden_prohibida_no_se_ejecuta_y_es_no_entiende():

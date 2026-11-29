@@ -16,7 +16,8 @@ from app.services.voz_salida import GestorDeVoz
 from app.services.panic_service import DetectorPanicoThread
 from app.services.amenaza_service import DetectorAmenazaThread
 from app.services.asistente_service import (
-    AsistenteThread, responder_detallado, generar_resumen_turno_detallado, iniciar_calentamiento,
+    AsistenteThread, RespuestaAsistente, redactar_sugerencia, responder_detallado, generar_resumen_turno_detallado,
+    iniciar_calentamiento,
 )
 from app.services.asistente_sensibilidad import MENSAJE_RESUMEN_SENSIBLE_VOZ, MENSAJE_SENSIBLE_VOZ
 from app.services.ptz_service import MovimientoPTZThread
@@ -36,6 +37,11 @@ def _dibujar_detecciones(frame, detecciones):
         etiqueta = f"{deteccion['clase']} {deteccion['confianza']:.0%}"
         cv2.putText(frame, etiqueta, (x1, max(0, y1 - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 1)
     return frame
+
+
+# lo UNICO sensible que la voz puede decir ademas del mensaje neutro: la pregunta de una sugerencia de la regla 1
+_PREGUNTAS_SENSIBLES_HABLADAS = frozenset({
+    f"{MENSAJE_SENSIBLE_VOZ} ¿Lo hago?", f"Reemplazo la confirmación anterior. {MENSAJE_SENSIBLE_VOZ} ¿Lo hago?"})
 
 
 class _PuenteTelegram(QObject):
@@ -107,6 +113,7 @@ class MonitoreoController:
 
         self.hilo_voz = None
         self.hilo_asistente = None
+        self.hilo_sugerencia = None          # la frase del LLM para una sugerencia (solo bitacora; no bloquea al asistente)
         self.detector_panico = None
         self.detector_amenaza = None
 
@@ -534,6 +541,9 @@ class MonitoreoController:
         if resultado.tipo == "pendiente":
             self._origen_pendiente = origen
         self._sincronizar_tarjeta()
+        if resultado.tipo == "pendiente" and resultado.pendiente is not None and not resultado.sensible \
+                and resultado.pendiente.origen == "sugerencia":
+            self._pedir_frase_de_sugerencia(resultado.pendiente)
 
     def _mostrar_resultado(self, entrada, resultado, origen):
         """Pantalla, voz y auditoria de un Resultado de Jarvis (las ordenes escritas no se dicen en voz alta)."""
@@ -549,7 +559,10 @@ class MonitoreoController:
         if origen == "voz" and resultado.texto_hablado:
             # lo sensible se ve completo en pantalla pero la voz solo dice el mensaje neutro (segunda defensa: el
             # nucleo ya lo deja asi en texto_hablado)
-            self._decir(MENSAJE_SENSIBLE_VOZ if resultado.sensible else resultado.texto_hablado)
+            hablado = resultado.texto_hablado
+            if resultado.sensible and hablado not in _PREGUNTAS_SENSIBLES_HABLADAS:
+                hablado = MENSAJE_SENSIBLE_VOZ
+            self._decir(hablado)
         if resultado.tipo in self._AUDITADOS:
             self._auditar(dicho, texto, origen, resultado.confirmada_por)
 
@@ -613,7 +626,8 @@ class MonitoreoController:
             return
         hilo = AsistenteThread(tarea)
         hilo.respuesta_lista.connect(
-            lambda respuesta, sensible: self._on_respuesta_asistente(comando, etiqueta, respuesta, sensible, origen))
+            lambda respuesta, sensible, h=hilo: self._on_respuesta_asistente(
+                comando, etiqueta, respuesta, sensible, origen, getattr(h, "resultado", None)))
         hilo.no_disponible.connect(lambda mensaje: self._on_asistente_no_disponible(comando, mensaje, origen))
         hilo.finished.connect(lambda h=hilo: self._asistente_terminado(h))
         self.hilo_asistente = hilo
@@ -624,7 +638,10 @@ class MonitoreoController:
             self.hilo_asistente = None
         hilo.deleteLater()
 
-    def _on_respuesta_asistente(self, comando, etiqueta, respuesta, sensible=True, origen=None):
+    def _on_respuesta_asistente(self, comando, etiqueta, respuesta, sensible=True, origen=None, detalle=None):
+        # lo que se listo en pantalla es de lo que se habla despues ('atiende esa'); un detalle ausente no rompe nada
+        if detalle is not None and getattr(detalle, "herramienta", None) == "listar_incidencias":
+            self.jarvis.recordar_incidencias(getattr(detalle, "filas", ()))
         # ComandosVoz.Resultado es NVARCHAR(200): _auditar lo trunca solo al guardar
         self._auditar(comando, respuesta, origen, "directa")
         self.view.registrar_evento(f"[{etiqueta}] \"{comando}\" -> {respuesta}")
@@ -641,17 +658,56 @@ class MonitoreoController:
     def _decir(self, texto):
         self.voz.decir(texto)
 
+    def establecer_silencio(self, silenciado):
+        """'silencio' / 'habla otra vez' por voz o texto: calla (o devuelve) la voz y deja la casilla igual. Nunca propaga."""
+        silenciado = bool(silenciado)
+        self.voz.silenciar(silenciado)
+        try:
+            self.view.set_silencio(silenciado)
+        except Exception as exc:
+            self.view.registrar_evento(f"[ERROR] no se pudo marcar la casilla de silencio: {exc}")
+
+    # ---------------- frase del LLM para una sugerencia (D4) ----------------
+    def _pedir_frase_de_sugerencia(self, pendiente):
+        """Asincrona y SOLO bitacora: nunca cambia la tarjeta (lo que se confirma es lo que describe el codigo), no se
+        dice en voz y no corre si el asistente esta ocupado. Si Ollama no responde, no pasa nada."""
+        try:
+            sugerencia = self.jarvis.sugerencia_de(pendiente)
+            if sugerencia is None or sugerencia.sensible or self.hilo_asistente is not None \
+                    or self.hilo_sugerencia is not None:
+                return
+            hilo = AsistenteThread(lambda: RespuestaAsistente(redactar_sugerencia(sugerencia) or "", False))
+            hilo.respuesta_lista.connect(lambda texto, sensible, p=pendiente: self._on_frase_de_sugerencia(p, texto))
+            hilo.finished.connect(lambda h=hilo: self._sugerencia_terminada(h))
+            self.hilo_sugerencia = hilo
+            hilo.start()
+        except Exception as exc:
+            self.view.registrar_evento(f"[SUGERENCIA] no se pudo pedir la frase: {exc}")
+
+    def _on_frase_de_sugerencia(self, pendiente, texto):
+        if not (texto or "").strip() or self.jarvis.pendiente() is not pendiente:
+            return                                   # vacia, vencida, resuelta o reemplazada: ya no aplica
+        self.view.registrar_evento(f"[SUGERENCIA] {texto.strip()}")
+
+    def _sugerencia_terminada(self, hilo):
+        if self.hilo_sugerencia is hilo:
+            self.hilo_sugerencia = None
+        hilo.deleteLater()
+
     def _cortar_asistente(self):
         """Un QThread vivo al cerrar la app aborta el proceso; y una respuesta
         tardia no debe escribir en una vista ya cerrada."""
-        hilo, self.hilo_asistente = self.hilo_asistente, None
-        if hilo is None:
-            return
-        hilo.respuesta_lista.disconnect()
-        hilo.no_disponible.disconnect()
-        if not hilo.wait(1500):
-            hilo.terminate()
-            hilo.wait(1000)
+        hilos = [h for h in (self.hilo_asistente, self.hilo_sugerencia) if h is not None]
+        self.hilo_asistente = self.hilo_sugerencia = None
+        for hilo in hilos:
+            for senal in (hilo.respuesta_lista, hilo.no_disponible):
+                try:
+                    senal.disconnect()
+                except TypeError:                # una senal sin conexiones (el hilo de la sugerencia no usa no_disponible)
+                    pass
+            if not hilo.wait(1500):
+                hilo.terminate()
+                hilo.wait(1000)
 
     def _on_resumen_solicitado(self):
         abierto = turno_model.turno_abierto(self.usuario["IdUsuario"])

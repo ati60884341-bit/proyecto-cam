@@ -2,6 +2,7 @@
 modelos, para heredar sus reglas). Implementa el protocolo `Entorno` del nucleo; cada metodo devuelve el texto
 del resultado. No decide nada: solo traduce. Unica excepcion: la verificacion de una evidencia y la lista de
 incidencias atendibles LEEN de los modelos (sin efectos), y atender_varias escribe con el seguro del modelo."""
+import traceback
 from datetime import datetime, timedelta
 
 from app.jarvis.acciones import LIMITE_ATENDER, MENSAJE_NADA_QUE_ATENDER
@@ -11,6 +12,7 @@ from app.services.asistente_herramientas import sin_tildes
 from app.services.asistente_sensibilidad import es_sensible
 
 _NO_ATENDIBLES = ("Panico", "Amenaza")
+LIMITE_PARA_IDS = 500            # al buscar incidencias NOMBRADAS (por id) se mira mas atras que el tope de atender
 
 
 class EntornoMonitoreo:
@@ -56,6 +58,23 @@ class EntornoMonitoreo:
 
     def zonas_con_camara(self):
         return list(self._c.hilos_camara)
+
+    # ---------------- voz ----------------
+    def silenciar(self, silenciado):
+        self._c.establecer_silencio(bool(silenciado))
+        return "Voz silenciada; sigo respondiendo en pantalla." if silenciado else "Voz activada."
+
+    # ---------------- sugerencias (lecturas) ----------------
+    def incidencias_pendientes(self):
+        """Sin atender del turno abierto, o de las ultimas 8 h sin turno. Es una LECTURA: incluye Panico y Amenaza (las
+        reglas de sugerencia los necesitan; la voz nunca los dice)."""
+        inicio = getattr(self._turnos, "fecha_inicio_actual", None) if self._turnos is not None else None
+        desde = inicio if inicio is not None else self._ahora() - timedelta(hours=8)
+        return incidencia_model.listar(atendida=False, desde=desde)
+
+    def estado_de_camaras(self):
+        """{zona: conectada|sin_senal|sabotaje} de las zonas con camara activa y estado conocido (una copia)."""
+        return {z: e for z, e in self._c.estado_por_zona.items() if z in self._c.hilos_camara}
 
     # ---------------- estado y fatiga ----------------
     def confirmar_fatiga(self):
@@ -105,7 +124,20 @@ class EntornoMonitoreo:
         if self._navegador is None:
             return "No puedo abrir pantallas aquí.", False
         sensible = sin_tildes(str((filtros or {}).get("tipo") or "").lower()) in ("panico", "amenaza")
-        return self._navegador.abrir(pantalla, filtros), sensible
+        texto = self._navegador.abrir(pantalla, filtros)
+        if pantalla == "incidencias":
+            self._recordar_incidencias_mostradas()
+        return texto, sensible
+
+    def _recordar_incidencias_mostradas(self):
+        """Lo que la pantalla Incidencias acaba de mostrar es de lo que se habla ('atiende esa'). Nunca rompe abrir."""
+        filas = getattr(self._navegador, "filas_incidencias", None)
+        if not callable(filas):
+            return
+        try:
+            self._c.jarvis.recordar_incidencias(filas())
+        except Exception:
+            traceback.print_exc()
 
     # ---------------- turnos ----------------
     def turno_abierto(self):
@@ -134,7 +166,10 @@ class EntornoMonitoreo:
     def incidencias_atendibles(self, filtros):
         """Sin atender y NUNCA Panico/Amenaza (se piden asi al modelo y se descartan de nuevo aqui)."""
         # una fila de mas que el tope: basta para saber si son 'mas de 50' sin traer cientos
-        consulta = {"atendida": False, "excluir_tipos": _NO_ATENDIBLES, "limite": LIMITE_ATENDER + 1}
+        ids = filtros.get("ids")
+        # con ids se piden mas filas: la incidencia nombrada puede no estar entre las 51 mas recientes
+        consulta = {"atendida": False, "excluir_tipos": _NO_ATENDIBLES,
+                    "limite": LIMITE_PARA_IDS if ids is not None else LIMITE_ATENDER + 1}
         if filtros.get("zona"):
             consulta["zona"] = filtros["zona"]
         if filtros.get("tipo"):
@@ -143,7 +178,11 @@ class EntornoMonitoreo:
             consulta["desde"] = self._ahora() - timedelta(minutes=filtros["minutos"])
         filas = incidencia_model.listar(**consulta)
         prohibidos = {sin_tildes(t.lower()) for t in _NO_ATENDIBLES}
-        return [f for f in filas if sin_tildes(str(f.get("Tipo", "")).strip().lower()) not in prohibidos]
+        filas = [f for f in filas if sin_tildes(str(f.get("Tipo", "")).strip().lower()) not in prohibidos]
+        if ids is not None:
+            pedidos = {int(i) for i in ids}
+            filas = [f for f in filas if int(f["IdIncidencia"]) in pedidos]
+        return filas
 
     def atender_incidencias(self, ids):
         if not ids:

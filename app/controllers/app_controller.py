@@ -35,6 +35,10 @@ class NavegadorDeApp:
         # panico (spec 6.2). La cuenta se ve en la tabla.
         return f"Abriendo {self.NOMBRES[pantalla]}."
 
+    def filas_incidencias(self):
+        """Las filas que la pantalla Incidencias muestra ahora (el adaptador las pasa al contexto de Jarvis)."""
+        return list(self._incidencias.filas)
+
 
 def crear_controlador_de_monitoreo(main_window, usuario, camaras, obtener_turno_actual, navegador=None, turnos=None):
     """Arma el controlador de monitoreo con la ventana real: la tarjeta de confirmacion de Jarvis vive en la

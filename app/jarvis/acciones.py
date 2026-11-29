@@ -7,7 +7,7 @@ gesto -que es el mecanismo del panico silencioso-, crear usuarios) NO existen en
 from dataclasses import dataclass
 from enum import Enum
 from collections import Counter
-from typing import Callable, Optional, Protocol, Union
+from typing import Callable, NamedTuple, Optional, Protocol, Union
 
 from app.services.asistente_herramientas import sin_tildes
 
@@ -43,6 +43,9 @@ class Entorno(Protocol):
     def incidencias_atendibles(self, filtros: dict) -> list: ...   # lo mas reciente primero; NUNCA Panico/Amenaza
     def atender_incidencias(self, ids: list) -> str: ...
     def zonas_con_camara(self) -> list: ...
+    def incidencias_pendientes(self) -> list: ...   # sin atender del turno abierto (o ultimas 8 h); lectura, todos los tipos
+    def estado_de_camaras(self) -> dict: ...        # {zona: conectada|sin_senal|sabotaje} de las zonas con camara
+    def silenciar(self, silenciado: bool) -> str: ...   # calla (o devuelve) la VOZ; la pantalla sigue igual
 
 
 @dataclass(frozen=True)
@@ -55,6 +58,30 @@ class Accion:
     # solo ESCRIBIR_ALTO/EXTERNO: resuelve el conjunto ANTES de proponer. Devuelve las ranuras completas a
     # confirmar (con ids, descripcion...) o un str = no hay nada que proponer
     preparar: Optional[Callable[[Entorno, dict], Union[dict, str]]] = None
+    # False: responde pero no es una accion (ayuda, saludos): el resultado directo es `sin_efecto` y no se audita
+    auditable: bool = True
+
+
+class Respuesta(NamedTuple):
+    """Lo que un ejecutor devuelve cuando la pantalla y la voz dicen cosas distintas (la ayuda es larga en pantalla)."""
+    pantalla: str
+    hablado: str
+
+
+MENSAJE_AYUDA = (
+    "Puedo ayudarte con:\n"
+    "• Cámaras: acercar, alejar, mover, ampliar, vista general, reconectar, capturar evidencia y activar o apagar la "
+    "detección de amenazas.\n"
+    "• Pantallas: abrir Incidencias, Evidencias, Turnos, Reportes o Cámaras, con filtros (zona, tipo, hora).\n"
+    "• Incidencias y turnos: atender incidencias (también «atiende esa»), abrir y cerrar turno.\n"
+    "• Evidencia: verificar que no fue alterada.\n"
+    "• Estado: cómo están las cámaras y cuánto llevas de turno.\n"
+    "• Sugerencias: «¿qué me recomiendas?».\n"
+    "• Voz: «silencio» y «habla otra vez».\n"
+    "Eliminar, configurar y crear usuarios se hace a mano en pantalla."
+)
+MENSAJE_AYUDA_VOZ = ("Puedo manejar las cámaras, abrir pantallas, atender incidencias, abrir y cerrar turnos, verificar "
+                     "evidencias y sugerirte qué revisar. El detalle está en pantalla.")
 
 
 def _zoom(accion, verbo):
@@ -73,12 +100,20 @@ LIMITE_ATENDER = 50
 _TIPOS_QUE_NO_SE_ATIENDEN_POR_VOZ = frozenset({"panico", "amenaza"})
 
 
+def solo_atendibles_por_voz(filas):
+    """Quita Panico/Amenaza aunque el entorno los entregue (defensa en profundidad: eso se atiende a mano)."""
+    return [f for f in filas
+            if sin_tildes(str(f.get("Tipo", "")).strip().lower()) not in _TIPOS_QUE_NO_SE_ATIENDEN_POR_VOZ]
+
+
 def _preparar_atender(entorno, ranuras):
     """Resuelve QUE se va a atender antes de pedir confirmacion (la tarjeta dice cuantas y de que tipos). Descarta
     Panico/Amenaza aunque el entorno las entregue (defensa en profundidad)."""
     filtros = dict(ranuras.get("filtros", {}))
-    filas = [f for f in entorno.incidencias_atendibles(filtros)
-             if sin_tildes(str(f.get("Tipo", "")).strip().lower()) not in _TIPOS_QUE_NO_SE_ATIENDEN_POR_VOZ]
+    filas = solo_atendibles_por_voz(entorno.incidencias_atendibles(filtros))
+    if "ids" in filtros:                                  # 'atiende esa': solo las que el contexto nombro
+        pedidos = {int(i) for i in filtros["ids"]}
+        filas = [f for f in filas if int(f["IdIncidencia"]) in pedidos]
     if not filas:
         return MENSAJE_NADA_QUE_ATENDER
     alcance = filtros.get("alcance", "todas")
@@ -195,6 +230,26 @@ REGISTRO = {
         nombre="capturar", riesgo=Riesgo.ESCRIBIR_BAJO, ranuras_obligatorias=("zona",),
         ejecutar=lambda e, r: e.capturar(r["zona"]),
         describir=lambda r: f"Capturar evidencia en {r.get('zona', '')}".strip(),
+    ),
+    "silencio_on": Accion(
+        nombre="silencio_on", riesgo=Riesgo.CAMARA, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.silenciar(True),
+        describir=lambda r: "Callar la voz (la pantalla sigue)",
+    ),
+    "silencio_off": Accion(
+        nombre="silencio_off", riesgo=Riesgo.CAMARA, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.silenciar(False),
+        describir=lambda r: "Activar la voz",
+    ),
+    "ayuda": Accion(
+        nombre="ayuda", riesgo=Riesgo.LEER, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: Respuesta(MENSAJE_AYUDA, MENSAJE_AYUDA_VOZ),
+        describir=lambda r: "Decir lo que puedo hacer", auditable=False,
+    ),
+    "saludo": Accion(
+        nombre="saludo", riesgo=Riesgo.LEER, ranuras_obligatorias=("respuesta",),
+        ejecutar=lambda e, r: r["respuesta"],
+        describir=lambda r: "Responder al saludo", auditable=False,
     ),
 }
 

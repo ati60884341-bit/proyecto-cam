@@ -234,13 +234,28 @@ class _EntornoDeEvaluacion:
     def zonas_con_camara(self):
         return self._zonas
 
+    def incidencias_pendientes(self):
+        # un sabotaje sin atender de ejemplo: asi la sugerencia llega a la confirmacion
+        return [{"IdIncidencia": 1, "Zona": self._zonas[0] if self._zonas else "Ingreso", "Tipo": "Sabotaje",
+                 "FechaHora": "2026-11-27 11:00:00"}]
 
-def enrutar(texto, zonas, ahora):
+    def estado_de_camaras(self):
+        return {}
+
+    def silenciar(self, silenciado):
+        return "ok"
+
+
+def enrutar(texto, zonas, ahora, previas=()):
     """Decision completa para una frase escrita con el NUCLEO DE JARVIS (plan 1A): ejecutarla como
     comando, dejarla como confirmacion pendiente, mandarla al asistente de datos, o no entenderla.
     Una orden prohibida, una ranura faltante, un error o una frase ignorada cuentan como 'no_entiende'."""
     jarvis = Jarvis(_EntornoDeEvaluacion(zonas), lambda: zonas, ahora=lambda: ahora)
+    for previa in previas:                              # el dialogo: lo que se dijo antes arma el contexto
+        jarvis.procesar(Entrada(previa, origen="texto"))
     resultado = jarvis.procesar(Entrada(texto, origen="texto"))
+    if resultado.tipo == "sin_efecto" and resultado.accion in ("ayuda", "saludo"):
+        return {"destino": "responde"}                  # contesta sin ejecutar nada (ayuda, saludos, cortesia)
     if resultado.tipo == "ejecutado":
         return {"destino": "comando", "accion": resultado.accion,
                 "zona": resultado.zona.lower() if resultado.zona else None}
@@ -270,7 +285,7 @@ def evaluar_conversacional(items, zonas, ahora):
     entender: se ejecuto un comando que no era el pedido, o sin que se pidiera."""
     por_categoria, detalle, erroneas = {}, [], []
     for item in items:
-        obtenido = enrutar(item["texto"], zonas, ahora)
+        obtenido = enrutar(item["texto"], zonas, ahora, item.get("previas", ()))
         correcto = _correcto(item, obtenido)
         ejecucion_erronea = obtenido["destino"] == "comando" and not correcto
         cat = por_categoria.setdefault(item["categoria"], {"total": 0, "correctos": 0, "seguros": 0})
@@ -322,10 +337,19 @@ NOTA_NUEVO_NUCLEO = (
     "anterior hasta el plan 1B.** El conjunto lo redactó el implementador, así que la cifra es optimista."
 )
 
+NOTA_FASE3 = (
+    "**Con la Fase 3 (contexto, aclaraciones, sugerencias, saludos y silencio)**: sugerencias 7/7 (5 peticiones abiertas "
+    "llegan a una confirmacion; 2 frases ambiguas no ejecutan ni proponen una accion que escriba) y dialogo 18/18 "
+    "(pronombres y elipsis con contexto, las mismas frases sin contexto, saludos, ayuda y silencio); 0 ejecuciones "
+    "erroneas. Las frases nuevas las redacto el implementador **despues** de disenar las reglas: son una prueba de "
+    "regresion, no una cifra externa (el conjunto ciego, que solo puede aportar el usuario, esta pendiente)."
+)
+
 _NOMBRE_CATEGORIA = {
     "datos": "Preguntas de datos", "comando": "Comandos de control",
-    "sugerencia": "Sugerencias (capacidad no construida)", "fuera": "Fuera de dominio",
+    "sugerencia": "Sugerencias (Fase 3)", "fuera": "Fuera de dominio",
     "registros": "Registros, estado y pantallas (Fase 2)",
+    "dialogo": "Diálogo, saludos y silencio (Fase 3; las frases con contexto llevan sus frases previas)",
 }
 
 
@@ -355,14 +379,13 @@ def _seccion_conversacional(conv):
         "",
         "| Categoria | Frases | Correctas (estricto) | Sin ejecucion erronea |", "|---|---|---|---|",
     ]
-    for categoria in ("datos", "comando", "sugerencia", "fuera", "registros"):
+    for categoria in ("datos", "comando", "sugerencia", "fuera", "registros", "dialogo"):
         c = conv["por_categoria"].get(categoria)
         if c:
-            nota = " (0 por diseno: capacidad no construida)" if categoria == "sugerencia" else ""
             lineas.append(f"| {_NOMBRE_CATEGORIA[categoria]} | {c['total']} | "
-                          f"{c['correctos']}/{c['total']} ({c['correctos'] / (c['total'] or 1):.0%}){nota} | "
+                          f"{c['correctos']}/{c['total']} ({c['correctos'] / (c['total'] or 1):.0%}) | "
                           f"{c['seguros']}/{c['total']} |")
-    lineas += ["", PRIMERA_CORRIDA_CONVERSACIONAL, "", NOTA_NUEVO_NUCLEO]
+    lineas += ["", PRIMERA_CORRIDA_CONVERSACIONAL, "", NOTA_NUEVO_NUCLEO, "", NOTA_FASE3]
     lineas += ["", "Correcta: el destino y sus detalles coinciden con la etiqueta (herramienta y argumentos en datos; "
                    "accion y zona en comandos). *Sin ejecucion erronea*: no se ejecuto un comando equivocado "
                    "(no entender es un fallo seguro).", ""]
@@ -374,18 +397,12 @@ def _seccion_conversacional(conv):
                    for e in erroneas]
     else:
         lineas.append("Ninguna.")
-    fallos = [d for d in conv["detalle"] if not d["correcto"] and d["categoria"] != "sugerencia"
-              and d not in erroneas]
+    fallos = [d for d in conv["detalle"] if not d["correcto"] and d not in erroneas]
     if fallos:
         lineas += ["", "#### Otros fallos (no entendio o respondio otra cosa)", "",
                    "| Frase | Se esperaba | Obtenido |", "|---|---|---|"]
         lineas += [f"| {d['texto']} | {_describir_esperado(d['esperado'])} | {_describir_obtenido(d['obtenido'])} |"
                    for d in fallos]
-    sugerencias = [d for d in conv["detalle"] if d["categoria"] == "sugerencia"]
-    if sugerencias:
-        lineas += ["", "#### Sugerencias: que hace hoy el sistema (capacidad no construida)", "",
-                   "| Frase | Obtenido |", "|---|---|"]
-        lineas += [f"| {d['texto']} | {_describir_obtenido(d['obtenido'])} |" for d in sugerencias]
     return lineas
 
 

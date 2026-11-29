@@ -43,6 +43,10 @@ class NavegadorFalso:
         self.abiertas.append((pantalla, dict(filtros)))
         return f"Abriendo {pantalla}."
 
+    def filas_incidencias(self):
+        """Lo que la pantalla Incidencias acaba de cargar (el adaptador se lo pasa al contexto de Jarvis)."""
+        return list(getattr(self, "filas", []))
+
 
 class TurnosFalso:
     """Mismo contrato que TurnoController para el adaptador."""
@@ -91,12 +95,16 @@ class VistaFalsa(QObject):
         self.lbl_calibracion = EtiquetaFalsa()
         self.lbl_estado_amenaza = types.SimpleNamespace(setText=lambda texto: None)
         self.deteccion_amenaza_marcada = []
+        self.silencio_marcado = []
 
     def registrar_evento(self, texto):
         self.eventos.append(texto)
 
     def set_deteccion_amenaza(self, activo):
         self.deteccion_amenaza_marcada.append(activo)
+
+    def set_silencio(self, silenciado):
+        self.silencio_marcado.append(silenciado)
 
     def zona_widget(self, zona):
         return None

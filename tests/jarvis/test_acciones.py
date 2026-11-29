@@ -13,6 +13,7 @@ def test_cada_accion_declara_su_nivel_de_riesgo():
         "estado_turno": Riesgo.LEER, "abrir_pantalla": Riesgo.MOSTRAR,
         "turno_abrir": Riesgo.ESCRIBIR_ALTO, "turno_cerrar": Riesgo.ESCRIBIR_ALTO,
         "verificar_evidencia": Riesgo.LEER, "atender_incidencias": Riesgo.ESCRIBIR_ALTO,
+        "silencio_on": Riesgo.CAMARA, "silencio_off": Riesgo.CAMARA, "ayuda": Riesgo.LEER, "saludo": Riesgo.LEER,
     }
 
 

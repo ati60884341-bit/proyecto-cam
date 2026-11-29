@@ -8,7 +8,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 
 from app.config import OLLAMA_KEEP_ALIVE, OLLAMA_MODELO, OLLAMA_TIMEOUT_SEG, OLLAMA_URL
 from app.models import incidencia_model, zona_model
-from app.services.asistente_herramientas import LIMITE_FILAS_HERRAMIENTA, ejecutar_herramienta, filas_a_json
+from app.services.asistente_herramientas import LIMITE_FILAS_HERRAMIENTA, ejecutar_herramienta, filas_a_json, sin_tildes
 from app.services.asistente_reglas import interpretar_pregunta
 from app.services.asistente_sensibilidad import es_sensible
 from app.services.asistente_verificacion import LIMITE_HECHOS, plantilla, problemas
@@ -202,7 +202,9 @@ def narrar_verificado(texto, filas, cliente, herramienta):
     return _narrar_con_guardarrail(mensajes_de_narracion(texto, filas, herramienta), filas, herramienta, cliente)
 
 
-RespuestaAsistente = namedtuple("RespuestaAsistente", "texto sensible")
+# herramienta/argumentos/filas: lo que se consulto de verdad (el controlador las usa para recordar las incidencias mostradas)
+RespuestaAsistente = namedtuple("RespuestaAsistente", "texto sensible herramienta argumentos filas",
+                                defaults=(None, None, ()))
 
 
 def responder_detallado(texto, cliente=None, ahora=None):
@@ -227,15 +229,49 @@ def responder_detallado(texto, cliente=None, ahora=None):
     if not filas:
         # sensible por la CONSULTA aun sin filas: si solo 'hay registros' se ocultara en la voz, el silencio delataria
         return RespuestaAsistente(f"{MENSAJE_SIN_REGISTROS} (Consulta: {consulta}.)",
-                                  es_sensible(nombre, [], argumentos))
+                                  es_sensible(nombre, [], argumentos), nombre, argumentos, ())
 
     sensible = es_sensible(nombre, filas, argumentos)  # sobre las filas reales y la consulta, antes de narrar
     narracion = narrar_verificado(texto, filas, cliente or OllamaCliente(), nombre)
-    return RespuestaAsistente(f"{narracion.texto} (Consulta: {consulta}.)", sensible)
+    return RespuestaAsistente(f"{narracion.texto} (Consulta: {consulta}.)", sensible, nombre, argumentos, tuple(filas))
 
 
 def responder(texto, cliente=None, ahora=None):
     return responder_detallado(texto, cliente, ahora).texto
+
+
+_SISTEMA_SUGERENCIA = (
+    "Eres el asistente de un sistema de videovigilancia (CAM). En UNA frase corta en espanol, que se pueda leer en "
+    "voz alta, explica por que conviene revisar lo indicado. Usa SOLO los datos entregados, nombra la zona y el tipo, "
+    "no inventes cifras, no digas que algo ya fue atendido y evita las palabras no y sin.")
+
+
+def redactar_sugerencia(sugerencia, cliente=None):
+    """Frase corta de contexto para una sugerencia NO sensible (D4). Las REGLAS ya decidieron las acciones: esto solo
+    redacta, y solo se muestra en la bitacora. Nunca lanza: devuelve None si el LLM no esta o el guardarrail la
+    rechaza (cifras ajenas, negaciones, marcado, no nombra la zona). La regla 1 (sensible) y la 4 (nada que decir) no
+    consultan al LLM."""
+    zona = sugerencia.hechos.get("zona")
+    if sugerencia.sensible or sugerencia.regla not in (2, 3) or not zona:
+        return None
+    if sugerencia.regla == 2:
+        filas = [{"Tipo": "Sabotaje", "Zona": zona, "FechaHora": sugerencia.hechos.get("fecha", "")}]
+        datos = f"Hay {sugerencia.hechos.get('total', 1)} incidencia(s) de sabotaje pendiente(s); la mas reciente es en {zona}."
+        herramienta = "listar_incidencias"
+    else:
+        filas = []
+        datos = f"La camara de {zona} esta caida: perdio la senal."
+        herramienta = "estado_camara"
+    mensajes = [{"role": "system", "content": _SISTEMA_SUGERENCIA}, {"role": "user", "content": datos}]
+    try:
+        respuesta = ((cliente or OllamaCliente()).chat(mensajes).get("content") or "").strip()
+    except Exception:
+        return None
+    if problemas(respuesta, filas, herramienta, datos + " " + str(sugerencia.hechos.get("fecha", ""))):
+        return None
+    if sin_tildes(zona.lower()) not in sin_tildes(respuesta.lower()):
+        return None
+    return respuesta
 
 
 def generar_resumen_turno(desde, hasta, cliente=None):
@@ -274,11 +310,13 @@ class AsistenteThread(QThread):
     def __init__(self, tarea, parent=None):
         super().__init__(parent)
         self._tarea = tarea
+        self.resultado = None      # la ultima RespuestaAsistente (con herramienta y filas); None si la tarea devolvio un str
 
     def run(self):
         try:
             resultado = self._tarea()
             if isinstance(resultado, RespuestaAsistente):
+                self.resultado = resultado            # ANTES de emitir: el slot que recibe el texto ya puede leerlo
                 self.respuesta_lista.emit(resultado.texto, resultado.sensible)
             else:
                 self.respuesta_lista.emit(str(resultado), True)     # sin declarar su sensibilidad: falla cerrado

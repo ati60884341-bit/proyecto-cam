@@ -194,3 +194,18 @@ def quitar_tipos(plano):
     for patron in _NOMBRES_DE_TIPO.values():
         plano = re.sub(rf"\b{patron}\b", " ", plano)
     return plano
+
+
+def sustituir_zona(plano, zona_vieja, zona_nueva, zonas):
+    """La pregunta con otra zona ('¿y en el ingreso?'): cambia la mención de la zona vieja (o la única que haya) y, si
+    no hay ninguna, agrega 'en el <zona>' al final. `plano` ya va sin tildes y en minúsculas."""
+    nueva = sin_tildes(zona_nueva.lower())
+    plano = " ".join(re.sub(r"[¿?¡!]", " ", plano).split())
+    if zona_vieja is None:
+        presentes = zonas_mencionadas(plano, zonas)
+        zona_vieja = presentes[0] if len(presentes) == 1 else None
+    if zona_vieja is not None:
+        sustituida = re.sub(_patron_de_zona(zona_vieja), nueva, plano, count=1)
+        if sustituida != plano:
+            return sustituida
+    return f"{plano.rstrip('.')} en el {nueva}"

@@ -53,7 +53,7 @@ def test_comandos_con_ranuras_faltantes(texto, esperado):
     "puedes mostrarme las fotos que se tomaron en el ingreso", "muestrame las fotos del ingreso",
     "toma nota de las evidencias del patio", "toma nota de evidencias", "hay evidencias en el patio",
     "¿tomaron fotos en el patio hace 10 minutos?", "¿qué pasó en el patio?", "cuantas fotos hay del patio",
-    "hola jarvis", "gracias", "dime que paso en las ultimas horas", "buenas me puedes decir si alguien activo el boton de panico hoy",
+    "dime que paso en las ultimas horas", "buenas me puedes decir si alguien activo el boton de panico hoy",
 ])
 def test_lo_que_no_es_un_comando_va_a_datos(texto):
     assert interpretar(texto, ZONAS).tipo == "datos"
@@ -329,3 +329,47 @@ def test_el_estado_de_la_camara_de_una_zona(texto, zona):
 @pytest.mark.parametrize("texto", ["¿qué cámaras están caídas?", "¿cuántas cámaras están caídas?", "cámaras desconectadas"])
 def test_el_estado_de_todas_las_camaras_sigue_igual(texto):
     assert _r(texto) == ("comando", "estado_camaras", None, (), {})
+
+
+# ---------------- Fase 3, Tarea 4: referencias ("esa") ----------------
+
+@pytest.mark.parametrize("texto, referencia", [
+    ("atiende esa", {}), ("marca esa como atendida", {}), ("atiende la incidencia", {}),
+    ("atiende esa incidencia", {}), ("atiende esa de sabotaje", {"tipo": "Sabotaje"}),
+    ("atiende esa del patio", {"zona": "Patio"}),
+])
+def test_una_referencia_suelta_pide_la_referencia_con_sus_filtros(texto, referencia):
+    i = interpretar(texto, ZONAS)
+
+    assert (i.accion, i.faltantes, i.ranuras) == ("atender_incidencias", ("referencia",), {"referencia": referencia})
+
+
+@pytest.mark.parametrize("texto", ["atiende las incidencias", "atiende las de la cocina", "atiende las del patio y del ingreso",
+                                   "atiende la incidencia 12 del patio", "atiende todas"])
+def test_lo_que_no_es_una_referencia_singular_no_lleva_la_ranura_referencia(texto):
+    assert "referencia" not in interpretar(texto, ZONAS).ranuras
+
+
+# ---------------- Fase 3, Tarea 5: ayuda, saludos y silencio ----------------
+
+@pytest.mark.parametrize("texto, accion", [
+    ("silencio", "silencio_on"), ("cállate", "silencio_on"), ("silénciate", "silencio_on"), ("no hables", "silencio_on"),
+    ("solo en pantalla", "silencio_on"),
+    ("habla otra vez", "silencio_off"), ("puedes hablar", "silencio_off"), ("activa la voz", "silencio_off"),
+    ("ya puedes hablar", "silencio_off"),
+    ("ayuda", "ayuda"), ("¿qué puedes hacer?", "ayuda"), ("¿qué sabes hacer?", "ayuda"), ("¿cómo te uso?", "ayuda"),
+    ("hola", "saludo"), ("buenas tardes", "saludo"), ("gracias", "saludo"), ("adiós", "saludo"),
+])
+def test_ayuda_saludo_y_silencio_se_reconocen(texto, accion):
+    i = interpretar(texto, ZONAS)
+
+    assert (i.tipo, i.accion) == ("comando", accion)
+
+
+@pytest.mark.parametrize("texto", [
+    "hubo silencio en el patio", "ayúdame a vigilar el patio", "¿qué puedes decirme del patio?", "habla con el cliente",
+    "gracias por la información de las incidencias del patio", "hola, ¿qué pasó en el patio?", "no hables tanto",
+    "¿qué es el silencio?", "dime ayuda", "oye", "por favor",
+])
+def test_frases_parecidas_no_son_ayuda_saludo_ni_silencio(texto):
+    assert interpretar(texto, ZONAS).accion not in ("silencio_on", "silencio_off", "ayuda", "saludo")
