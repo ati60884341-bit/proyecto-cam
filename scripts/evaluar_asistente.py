@@ -245,6 +245,29 @@ class _EntornoDeEvaluacion:
     def silenciar(self, silenciado):
         return "ok"
 
+    # Tanda 2: nada sale de aqui (la evaluacion mide a donde se enruta cada frase, no el envio)
+    def telegram_listo(self):
+        return True
+
+    def evidencia_para_telegram(self, zona, numero):
+        return {"id": numero or 1, "zona": zona or "Patio", "tipo": "Sabotaje", "fecha": "2026-11-27 11:00",
+                "sensible": False}
+
+    def enviar_prueba_telegram(self):
+        return "ok"
+
+    def enviar_evidencia_telegram(self, id_evidencia):
+        return "ok"
+
+    def generar_reporte(self, minutos):
+        return "ok"
+
+    def iniciar_ronda(self):
+        return "ok"
+
+    def detener_ronda(self):
+        return "ok"
+
 
 def enrutar(texto, zonas, ahora, previas=()):
     """Decision completa para una frase escrita con el NUCLEO DE JARVIS (plan 1A): ejecutarla como

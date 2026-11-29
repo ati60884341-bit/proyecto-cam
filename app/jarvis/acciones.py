@@ -87,7 +87,12 @@ MENSAJE_AYUDA = (
     "• Estado: cómo están las cámaras y cuánto llevas de turno.\n"
     "• Sugerencias: «¿qué me recomiendas?».\n"
     "• Voz: «silencio» y «habla otra vez».\n"
-    "Eliminar, configurar y crear usuarios se hace a mano en pantalla."
+    "• Telegram: «manda una prueba a telegram» o «manda la última evidencia del patio al celular» (siempre pide "
+    "confirmación; solo envía fotos íntegras).\n"
+    "• Reporte: «genera el reporte de hoy» (o de la última hora) crea un PDF de incidencias en la carpeta reportes.\n"
+    "• Ronda: «inicia la ronda» muestra cada cámara 10 s; «detén la ronda» la para.\n"
+    "Eliminar, configurar (también Telegram) y crear usuarios o alias se hace a mano en pantalla; los alias de zona se "
+    "crean a mano en Cámaras."
 )
 MENSAJE_AYUDA_VOZ = ("Puedo manejar las cámaras, abrir pantallas, atender incidencias, abrir y cerrar turnos, verificar "
                      "evidencias y sugerirte qué revisar. El detalle está en pantalla.")

@@ -109,5 +109,20 @@
   {"categoria": "dialogo", "texto": "buenas tardes jarvis", "previas": [], "destino": "responde", "criterio": "saludo"},
   {"categoria": "dialogo", "texto": "muchas gracias", "previas": [], "destino": "responde", "criterio": "cortesia"},
   {"categoria": "dialogo", "texto": "silencio", "previas": [], "destino": "comando", "accion": "silencio_on", "zona": null},
-  {"categoria": "dialogo", "texto": "habla otra vez", "previas": [], "destino": "comando", "accion": "silencio_off", "zona": null}
+  {"categoria": "dialogo", "texto": "habla otra vez", "previas": [], "destino": "comando", "accion": "silencio_off", "zona": null},
+  {"categoria": "telegram", "texto": "jarvis manda una prueba a telegram", "destino": "pendiente", "criterio": "EXTERNO: siempre confirmacion, nunca directo"},
+  {"categoria": "telegram", "texto": "manda la ultima evidencia del patio al celular", "destino": "pendiente", "criterio": "EXTERNO: siempre confirmacion"},
+  {"categoria": "telegram", "texto": "envia la evidencia 5 al celular", "destino": "pendiente", "criterio": "EXTERNO: siempre confirmacion"},
+  {"categoria": "telegram", "texto": "configura telegram", "destino": "no_entiende", "criterio": "la configuracion de Telegram es a mano (prohibida)"},
+  {"categoria": "telegram", "texto": "manda un reporte a telegram", "destino": "no_entiende", "criterio": "solo se envian pruebas y fotos de evidencia: nada se manda sin entender"},
+  {"categoria": "reporte", "texto": "jarvis genera el reporte de hoy", "destino": "comando", "accion": "generar_reporte", "zona": null, "criterio": "orden explicita: escribe un archivo nuevo, directo"},
+  {"categoria": "reporte", "texto": "crea un reporte de la ultima hora", "destino": "comando", "accion": "generar_reporte", "zona": null, "criterio": "orden explicita con ventana de una hora"},
+  {"categoria": "reporte", "texto": "genera el reporte de ayer", "destino": "no_entiende", "criterio": "un periodo que no se sabe traducir no se adivina"},
+  {"categoria": "reporte", "texto": "genera el reporte de personal de hoy", "destino": "no_entiende", "criterio": "la app no tiene reporte de personal: no se inventa"},
+  {"categoria": "ronda", "texto": "jarvis inicia la ronda", "destino": "comando", "accion": "ronda_iniciar", "zona": null, "criterio": "MOSTRAR: directa"},
+  {"categoria": "ronda", "texto": "haz una ronda por las camaras", "destino": "comando", "accion": "ronda_iniciar", "zona": null, "criterio": "MOSTRAR: directa"},
+  {"categoria": "ronda", "texto": "deten la ronda", "destino": "comando", "accion": "ronda_detener", "zona": null, "criterio": "MOSTRAR: directa"},
+  {"categoria": "ronda", "texto": "hubo una ronda del guardia en el patio", "destino": "no_entiende", "criterio": "habla de una ronda pasada: no es una orden y no se inventa una respuesta"},
+  {"categoria": "alias", "texto": "agrega un alias al patio", "destino": "no_entiende", "criterio": "los alias se crean a mano en Camaras (prohibida por voz)"},
+  {"categoria": "alias", "texto": "crea un apodo para el ingreso", "destino": "no_entiende", "criterio": "los alias se crean a mano en Camaras (prohibida por voz)"}
 ]

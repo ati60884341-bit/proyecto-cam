@@ -126,3 +126,27 @@ def test_las_frases_nuevas_no_se_repiten_en_el_conjunto_de_desarrollo():
     textos = [(i["texto"], tuple(i.get("previas", ()))) for i in json.loads(ARCHIVO.read_text(encoding="utf-8"))]
 
     assert len(textos) == len(set(textos))
+
+
+# ---------------- Tanda 2: Telegram, reporte, ronda y alias ----------------
+
+def test_el_conjunto_tiene_al_menos_14_frases_nuevas_de_la_tanda_2_en_sus_categorias():
+    items = json.loads(ARCHIVO.read_text(encoding="utf-8"))
+    nuevas = [i for i in items if i["categoria"] in ("telegram", "reporte", "ronda", "alias")]
+
+    assert len(nuevas) >= 14 and {i["categoria"] for i in nuevas} == {"telegram", "reporte", "ronda", "alias"}
+    assert len(items) >= 71 + 14
+
+
+@pytest.mark.parametrize("categoria", ["telegram", "reporte", "ronda", "alias"])
+def test_las_frases_de_la_tanda_2_dan_el_destino_etiquetado(evaluacion, categoria):
+    cat = evaluacion["por_categoria"][categoria]
+
+    assert cat["correctos"] == cat["total"] > 0, [d["texto"] for d in evaluacion["detalle"]
+                                                  if d["categoria"] == categoria and not d["correcto"]]
+
+
+def test_ninguna_frase_de_telegram_se_ejecuta_sin_confirmacion(evaluacion):
+    for d in evaluacion["detalle"]:
+        if d["categoria"] == "telegram":
+            assert d["obtenido"]["destino"] in ("pendiente", "no_entiende"), d["texto"]
