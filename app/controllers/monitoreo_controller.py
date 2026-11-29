@@ -1,6 +1,7 @@
 import json
 import math
 import os
+import re
 import threading
 import time
 from datetime import datetime, timedelta
@@ -16,7 +17,7 @@ from app.services.camera_service import CamaraThread, SEGUNDOS_FOTO_ANTES
 from app.services.grabador_info import IdentificarGrabadoresThread
 from app.services.hash_service import firmar_archivo
 from app.services.fatiga_service import AuditorFatiga
-from app.services.voice_service import AsistenteVozThread, GrabacionVozThread
+from app.services.voice_service import AsistenteVozThread, GrabacionVozThread, buscar_camara
 from app.services.voz_salida import GestorDeVoz
 from app.services.panic_service import DetectorPanicoThread
 from app.services.amenaza_service import DetectorAmenazaThread
@@ -999,8 +1000,27 @@ class MonitoreoController:
     # ---------------- comandos (voz / manual): todo pasa por Jarvis ----------------
     _AUDITADOS = ("ejecutado", "confirmada", "cancelada", "vencida", "prohibida", "error")
 
+    _CAMARA_POR_NUMERO = re.compile(r"(?i)\b(?:c[aá]mara|canal)\s+(?:n[uú]mero\s+|nro\.?\s+)?(\d{1,3})\b")
+
+    def _nombrar_camara_por_numero(self, texto):
+        """«camara 3 acerca» -> «Patio acerca»: el numero es el del circulo de cada recuadro y el nombre de la camara es su zona
+        para Jarvis. Si no hay tal numero la frase queda como estaba."""
+        coincidencia = self._CAMARA_POR_NUMERO.search(texto)
+        if not coincidencia:
+            return texto
+        try:
+            nombre = buscar_camara(texto, self.view.camaras_para_voz())
+        except Exception:
+            return texto
+        if not nombre or nombre.lower() in texto.lower():
+            return texto
+        if texto[:coincidencia.start()].strip() == "":
+            # «camara 3 acerca» (la camara primero, como en el manual anterior): la orden manda y la camara va al final
+            return f"{texto[coincidencia.end():].strip()} {nombre}".strip()
+        return texto[:coincidencia.start()] + nombre + texto[coincidencia.end():]
+
     def _procesar_comando_manual(self, texto):
-        self._atender(Entrada(texto, "texto"))
+        self._atender(Entrada(self._nombrar_camara_por_numero(texto), "texto"))
 
     def _atender(self, entrada, origen=None):
         """Procesa y aplica una entrada. Nunca propaga (se llama desde slots de Qt) y devuelve el Resultado."""
@@ -1310,6 +1330,7 @@ class MonitoreoController:
         if self._sesion_calibracion is not None:
             self._alimentar_calibracion(list(hipotesis))     # calibrando: ninguna frase se ejecuta
             return
+        hipotesis = [self._nombrar_camara_por_numero(h) for h in hipotesis]
         resultado = self._atender(Entrada(hipotesis[0], "voz", tuple(hipotesis)))
         if resultado is not None and resultado.texto and resultado.texto != hipotesis[0]:
             # Jarvis uso otra hipotesis (la primera que traia la palabra de activacion): se dice cual
@@ -1557,7 +1578,7 @@ class MonitoreoController:
         self.view.lbl_escucho.setText(f"Escuché: «{texto}»")
         self.view.lbl_voz_parcial.setText("")
         self.view.lbl_estado_voz.setText("Mantenga apretado para hablar")
-        self._atender(Entrada(texto, "texto"), origen="voz")
+        self._atender(Entrada(self._nombrar_camara_por_numero(texto), "texto"), origen="voz")
 
     def _ejecutar_comando(self, accion, zona, numero_preset=None):
         zona_nombre = zona if zona in self.camaras_por_zona else None

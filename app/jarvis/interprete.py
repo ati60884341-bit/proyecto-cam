@@ -11,6 +11,7 @@ from typing import Optional, Sequence
 
 from app.jarvis.acciones import es_prohibida
 from app.jarvis.activacion import quitar_palabra
+from app.jarvis import funciones_camara
 from app.jarvis.normalizador import normalizar
 from app.services.asistente_herramientas import sin_tildes
 from app.services.asistente_reglas import _BASE as _NUMEROS_EN_PALABRAS
@@ -367,6 +368,15 @@ def interpretar(texto: str, zonas: Sequence[str], ahora=None) -> Intencion:
 
     if norma in _FRASES_DE_FATIGA:
         return Intencion("comando", accion="fatiga_ok")
+    # posiciones guardadas (presets) y funciones propias de la camara (nube Imou): solo ordenes que nombran una camara
+    if funciones_camara.es_orden(tokens) and (zona is not None or ambigua or palabras & {"camara", "camaras"}):
+        funcion, numero = funciones_camara.interpretar(norma)
+        if funcion is not None:
+            ranuras = {"numero": numero} if funcion.startswith("preset") else {"funcion": funcion}
+            faltantes = ("zona",) if (zona is None or ambigua) else ()
+            return Intencion("comando", accion=funciones_camara.nombre_de_accion(funcion), zona=None if ambigua else zona,
+                             orden_explicita=funcion == "preset_guardar", faltantes=faltantes, ranuras=ranuras)
+
     pantalla = _abrir_pantalla(norma, tokens, zonas, ahora)
     if pantalla is not None:
         return pantalla

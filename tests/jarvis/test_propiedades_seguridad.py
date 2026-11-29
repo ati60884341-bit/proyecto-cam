@@ -18,6 +18,7 @@ FRASE_POR_ACCION = {
     "atender_incidencias": "atiende todas",
     "telegram_prueba": "manda una prueba a telegram",
     "telegram_evidencia": "manda la última evidencia del patio al celular",
+    "camara_funcion_alta": "enciende la sirena del patio",
 }
 
 PROHIBIDAS = [
@@ -113,7 +114,8 @@ def test_toda_accion_directa_del_registro_esta_cubierta_por_una_frase_del_interp
               "abrir_pantalla": "abre incidencias", "verificar_evidencia": "verifica la evidencia 5",
               "silencio_on": "silencio", "silencio_off": "habla otra vez", "ayuda": "ayuda", "saludo": "hola",
               "generar_reporte": "genera el reporte de hoy", "ronda_iniciar": "inicia la ronda",
-              "ronda_detener": "detén la ronda"}
+              "ronda_detener": "detén la ronda", "camara_funcion": "apaga la luz del patio",
+              "preset_ir": "ve al preset 2 del patio", "preset_guardar": "guarda el preset 2 del patio"}
     directas = {n for n, a in REGISTRO.items() if a.riesgo not in ESCRITURAS}
 
     assert directas <= set(frases)

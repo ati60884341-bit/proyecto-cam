@@ -29,6 +29,14 @@ class EntornoFalso:
         self._registrar("mover", zona, direccion)
         return f"Moviendo {zona} hacia {direccion}"
 
+    def funcion_camara(self, zona, funcion):
+        self._registrar("funcion_camara", zona, funcion)
+        return f"{funcion} en {zona}"
+
+    def preset(self, zona, numero, modo):
+        self._registrar("preset", zona, numero, modo)
+        return f"preset {numero} ({modo}) en {zona}"
+
     def ampliar(self, zona):
         self._registrar("ampliar", zona)
         return f"Ampliando {zona}"
