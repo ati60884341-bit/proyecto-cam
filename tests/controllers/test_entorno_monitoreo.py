@@ -1,3 +1,5 @@
+import os
+
 import numpy as np
 import pytest
 
@@ -602,3 +604,67 @@ def test_de_punta_a_punta_sin_telegram_configurado_no_hay_pendiente(tg):
     tg.v.comando_manual_enviado.emit("sí")
 
     assert tg.t["envios"] == [] and tg.c.jarvis.pendiente() is None
+
+
+# ---------------- Tanda 2, Tarea 5: generar el reporte ----------------
+
+@pytest.fixture
+def rep(amp, monkeypatch, tmp_path):
+    from app.controllers import entorno_monitoreo
+
+    estado = {"datos": [], "pdf": [], "falla_datos": None, "falla_pdf": None}
+
+    def datos(minutos, ahora):
+        estado["datos"].append((minutos, ahora))
+        if estado["falla_datos"]:
+            raise estado["falla_datos"]
+        return {"total": 0}
+
+    def pdf(d, carpeta, ahora):
+        estado["pdf"].append((d, carpeta, ahora))
+        if estado["falla_pdf"]:
+            raise estado["falla_pdf"]
+        return os.path.join(carpeta, "reporte_20261127_120000.pdf")
+
+    monkeypatch.setattr(entorno_monitoreo, "BASE_DIR", str(tmp_path))
+    monkeypatch.setattr(entorno_monitoreo.reporte_service, "datos_del_reporte", datos)
+    monkeypatch.setattr(entorno_monitoreo.reporte_service, "generar_pdf", pdf)
+    amp.r = estado
+    amp.base = str(tmp_path)
+    return amp
+
+
+def test_generar_reporte_guarda_en_la_carpeta_reportes_y_dice_el_archivo(rep):
+    texto = rep.e.generar_reporte(None)
+
+    assert texto == f"Reporte guardado: reportes{os.sep}reporte_20261127_120000.pdf"
+    assert rep.r["datos"] == [(None, rep.reloj())] and rep.r["pdf"][0][1] == os.path.join(rep.base, "reportes")
+    assert rep.r["pdf"][0][2] == rep.reloj()
+
+
+def test_generar_reporte_pasa_la_ventana(rep):
+    rep.e.generar_reporte(180)
+
+    assert rep.r["datos"][0][0] == 180
+
+
+def test_un_fallo_de_disco_se_informa_sin_propagar(rep):
+    rep.r["falla_pdf"] = OSError("disco lleno")
+
+    assert rep.e.generar_reporte(None) == "No pude guardar el reporte: disco lleno"
+
+
+def test_un_fallo_de_la_bd_se_informa_sin_propagar(rep):
+    rep.r["falla_datos"] = RuntimeError("sin conexion")
+
+    texto = rep.e.generar_reporte(None)
+
+    assert texto.startswith("No pude leer las incidencias para el reporte") and "sin conexion" in texto
+    assert rep.r["pdf"] == []
+
+
+def test_de_punta_a_punta_la_orden_de_texto_genera_el_reporte_sin_pendiente(rep):
+    rep.v.comando_manual_enviado.emit("genera el reporte de hoy")
+
+    assert len(rep.r["pdf"]) == 1 and rep.c.jarvis.pendiente() is None
+    assert any("Reporte guardado" in e for e in rep.v.eventos)

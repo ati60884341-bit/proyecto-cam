@@ -15,6 +15,7 @@ def test_cada_accion_declara_su_nivel_de_riesgo():
         "verificar_evidencia": Riesgo.LEER, "atender_incidencias": Riesgo.ESCRIBIR_ALTO,
         "silencio_on": Riesgo.CAMARA, "silencio_off": Riesgo.CAMARA, "ayuda": Riesgo.LEER, "saludo": Riesgo.LEER,
         "telegram_prueba": Riesgo.EXTERNO, "telegram_evidencia": Riesgo.EXTERNO,
+        "generar_reporte": Riesgo.ESCRIBIR_BAJO,
     }
 
 
@@ -399,3 +400,15 @@ def test_describir_la_evidencia_usa_la_descripcion_ya_resuelta():
     descripcion = "Enviar a Telegram la evidencia 12 (foto de Patio, 2026-11-28 11:20)"
 
     assert REGISTRO["telegram_evidencia"].describir({"id": 12, "descripcion": descripcion}) == descripcion
+
+
+# ---------------- Tanda 2, Tarea 5: reporte ----------------
+
+def test_el_reporte_es_escribir_bajo_sin_ranuras_obligatorias_y_delega_con_los_minutos():
+    entorno = EntornoFalso()
+
+    texto = REGISTRO["generar_reporte"].ejecutar(entorno, {"minutos": 60})
+    REGISTRO["generar_reporte"].ejecutar(entorno, {})
+
+    assert REGISTRO["generar_reporte"].riesgo is Riesgo.ESCRIBIR_BAJO and REGISTRO["generar_reporte"].ranuras_obligatorias == ()
+    assert entorno.llamadas == [("generar_reporte", 60), ("generar_reporte", None)] and "Reporte guardado" in texto

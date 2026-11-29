@@ -52,6 +52,7 @@ class Entorno(Protocol):
     def evidencia_para_telegram(self, zona: Optional[str], numero: Optional[int]) -> Union[dict, str]: ...
     def enviar_prueba_telegram(self) -> str: ...    # asincrono: devuelve "Enviando...", el resultado llega a la bitacora
     def enviar_evidencia_telegram(self, id_evidencia: int) -> str: ...   # idem; relee la fila y la verifica otra vez
+    def generar_reporte(self, minutos: Optional[int]) -> str: ...   # PDF de incidencias (None = hoy); devuelve el archivo
 
 
 @dataclass(frozen=True)
@@ -284,6 +285,12 @@ REGISTRO = {
         ejecutar=lambda e, r: e.enviar_evidencia_telegram(r["id"]),
         describir=lambda r: r.get("descripcion", "Enviar una evidencia a Telegram"),
         preparar=_preparar_telegram_evidencia,
+    ),
+    # escribe un archivo NUEVO (nunca sobrescribe) y nada en la BD: con una orden explicita se ejecuta directo
+    "generar_reporte": Accion(
+        nombre="generar_reporte", riesgo=Riesgo.ESCRIBIR_BAJO, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.generar_reporte(r.get("minutos")),
+        describir=lambda r: "Generar el reporte de incidencias",
     ),
     "ayuda": Accion(
         nombre="ayuda", riesgo=Riesgo.LEER, ranuras_obligatorias=(),

@@ -371,7 +371,8 @@ class Jarvis:
             return _resultado_fijo("ignorado", MENSAJE_REPETIR)
 
         directa = accion.riesgo in (Riesgo.LEER, Riesgo.MOSTRAR, Riesgo.CAMARA) or (
-            accion.riesgo is Riesgo.ESCRIBIR_BAJO and intencion.orden_explicita and zona is not None
+            accion.riesgo is Riesgo.ESCRIBIR_BAJO and intencion.orden_explicita
+            and (zona is not None or "zona" not in accion.ranuras_obligatorias)   # sin zona: solo si no la necesita
             and not intencion.inferida)       # lo resuelto con contexto que escribe va SIEMPRE a confirmacion
         if directa:
             valor = accion.ejecutar(self._entorno, ranuras)

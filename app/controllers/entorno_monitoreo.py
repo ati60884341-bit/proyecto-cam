@@ -2,12 +2,14 @@
 modelos, para heredar sus reglas). Implementa el protocolo `Entorno` del nucleo; cada metodo devuelve el texto
 del resultado. No decide nada: solo traduce. Unica excepcion: la verificacion de una evidencia y la lista de
 incidencias atendibles LEEN de los modelos (sin efectos), y atender_varias escribe con el seguro del modelo."""
+import os
 import traceback
 from datetime import datetime, timedelta
 
 from app.jarvis.acciones import LIMITE_ATENDER, MENSAJE_NADA_QUE_ATENDER
+from app.config import BASE_DIR
 from app.models import evidencia_model, incidencia_model
-from app.services import hash_service, telegram_service
+from app.services import hash_service, reporte_service, telegram_service
 from app.services.asistente_herramientas import sin_tildes
 from app.services.asistente_sensibilidad import es_sensible
 
@@ -259,3 +261,17 @@ class EntornoMonitoreo:
             f"Evidencia {evidencia['id']} - {evidencia['zona']} - {evidencia['fecha']}\nSHA-256: {fila['HashSHA256']}",
             al_terminar=self._c._puente_telegram.resultado.emit)
         return f"Enviando la evidencia {id_evidencia} a Telegram; el resultado aparece en la bitácora."
+
+    # ---------------- reporte ----------------
+    def generar_reporte(self, minutos):
+        """PDF de incidencias en reportes/ (archivo nuevo cada vez). Un fallo se informa; no se propaga."""
+        ahora = self._ahora()
+        try:
+            datos = reporte_service.datos_del_reporte(minutos, ahora)
+        except Exception as error:
+            return f"No pude leer las incidencias para el reporte: {error}"
+        try:
+            ruta = reporte_service.generar_pdf(datos, os.path.join(BASE_DIR, "reportes"), ahora)
+        except Exception as error:
+            return f"No pude guardar el reporte: {error}"
+        return f"Reporte guardado: reportes{os.sep}{os.path.basename(ruta)}"

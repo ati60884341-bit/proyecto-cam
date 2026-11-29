@@ -453,3 +453,34 @@ def test_lo_que_no_es_una_orden_clara_de_telegram_no_lo_es(texto):
 def test_configurar_telegram_sigue_prohibido_y_abrir_telegram_sigue_siendo_una_pantalla():
     assert interpretar("configura telegram", ZONAS).tipo == "prohibida"
     assert interpretar("abre telegram", ZONAS).accion == "abrir_pantalla"
+
+
+# ---------------- Tanda 2, Tarea 5: reporte de incidencias en PDF ----------------
+
+def _rep(texto):
+    i = interpretar(texto, ZONAS, ahora=AHORA)
+    return (i.tipo, i.accion, i.orden_explicita, i.ranuras.get("minutos", "sin-ranura"), i.faltantes)
+
+
+@pytest.mark.parametrize("texto, minutos", [
+    ("genera el reporte de hoy", None), ("crea un reporte de la última hora", 60),
+    ("prepara el reporte de las últimas 3 horas", 180), ("genera un reporte", None),
+    ("haz un reporte de hoy", None), ("saca el reporte de los últimos 30 minutos", 30),
+    ("jarvis genera el reporte de incidencias de hoy", None), ("genera un reporte en pdf", None),
+])
+def test_generar_el_reporte(texto, minutos):
+    assert _rep(texto) == ("comando", "generar_reporte", True, minutos, ())
+
+
+@pytest.mark.parametrize("texto", [
+    "genera el reporte de ayer", "genera el reporte de personal de hoy", "genera el reporte de la semana pasada",
+    "genera el reporte del patio", "genera el reporte de hoy y de la última hora",
+    "¿cuántas incidencias hubo en el reporte?", "el reporte de ayer estaba mal", "hay un reporte nuevo",
+    "genera los reportes de hoy",
+])
+def test_lo_que_no_es_pedir_el_reporte_de_incidencias_de_hoy_o_de_unas_horas_va_a_datos(texto):
+    assert interpretar(texto, ZONAS, ahora=AHORA).tipo == "datos"
+
+
+def test_abrir_reportes_sigue_siendo_una_pantalla():
+    assert interpretar("abre reportes", ZONAS, ahora=AHORA).accion == "abrir_pantalla"

@@ -121,3 +121,7 @@ class EntornoFalso:
     def enviar_evidencia_telegram(self, id_evidencia):
         self._registrar("enviar_evidencia_telegram", id_evidencia)
         return f"Enviando la evidencia {id_evidencia} a Telegram…"
+
+    def generar_reporte(self, minutos):
+        self._registrar("generar_reporte", minutos)
+        return "Reporte guardado: reportes\\reporte_20261128_120000.pdf"

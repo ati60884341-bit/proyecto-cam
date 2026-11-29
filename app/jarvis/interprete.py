@@ -265,6 +265,30 @@ def _telegram(norma, tokens, zonas):
     return pedir_numero
 
 
+# ---- Tanda 2: reporte de incidencias en PDF (hoy o las ultimas N horas/minutos; todo lo demas no se entiende) ----
+_VERBOS_DE_REPORTE = {"generar", "genera", "crear", "crea", "preparar", "prepara", "hacer", "sacar", "armar", "arma"}
+_RELLENO_REPORTE = {"el", "un", "una", "de", "del", "la", "las", "los", "en", "pdf", "favor", "por", "para", "incidencias",
+                    "reporte"}
+_PALABRAS_DE_PERIODO = {"ultima", "ultimo", "ultimas", "ultimos", "hora", "horas", "minuto", "minutos", "min", "mins"}
+
+
+def _reporte(norma, tokens, ahora):
+    """'genera el reporte de hoy' / 'de la ultima hora' / 'de las ultimas 3 horas'. Un periodo que no se sabe traducir
+    ('ayer', 'la semana pasada') o una palabra de mas ('de personal', 'del patio') anula la frase: no se adivina."""
+    if tokens[0] not in _VERBOS_DE_REPORTE or "reporte" not in tokens:
+        return None
+    palabras = set(tokens[1:])
+    minutos, soportado = ventana_minutos(norma, ahora or datetime.now())
+    if not soportado or ("hoy" in palabras and palabras & _PALABRAS_DE_PERIODO):
+        return None
+    permitido = _RELLENO_REPORTE | _PALABRAS_DE_TIEMPO
+    if any(t not in permitido and not (t.isdigit() and minutos) for t in tokens[1:]):
+        return None
+    if "hoy" in palabras or minutos is None:
+        minutos = None                                   # por defecto (y con 'hoy') el reporte es de hoy
+    return Intencion("comando", accion="generar_reporte", orden_explicita=True, ranuras={"minutos": minutos})
+
+
 def _comando(accion, zona, direccion=None, orden_explicita=False, zona_ambigua=False):
     faltantes = []
     if accion in _NECESITAN_ZONA and (zona is None or zona_ambigua):
@@ -327,6 +351,9 @@ def interpretar(texto: str, zonas: Sequence[str], ahora=None) -> Intencion:
     telegram = _telegram(norma, tokens, zonas)
     if telegram is not None:
         return telegram
+    reporte = _reporte(norma, tokens, ahora)
+    if reporte is not None:
+        return reporte
 
     if "turno" in tokens and tokens[1:] and all(t in _RELLENO_TURNO for t in tokens[1:]):
         if cabeza in _ABRIR_TURNO:
