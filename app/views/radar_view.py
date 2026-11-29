@@ -8,7 +8,7 @@ from typing import Optional
 
 from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QConicalGradient, QPainter, QPen
-from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
                              QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from app.views.UI.iconos_camara import icono
@@ -106,6 +106,7 @@ class RadarView(QWidget):
     cancelar_solicitado = pyqtSignal()
     registrar_solicitado = pyqtSignal(dict)          # {"ip", "zona"[, "canal"]}
     credenciales_solicitadas = pyqtSignal(dict)      # {"ip", "usuario", "clave"}
+    demo_alternado = pyqtSignal(bool)                # modo demostracion (equipos de prueba)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -123,7 +124,9 @@ class RadarView(QWidget):
         self.btn_escanear.clicked.connect(self._emitir_escanear)
         self.campo_rango.returnPressed.connect(self._emitir_escanear)
         self.btn_cancelar.clicked.connect(self.cancelar_solicitado.emit)
-        for w in (self.campo_rango, self.btn_escanear, self.btn_cancelar):
+        self.chk_demo = QCheckBox("Modo demostración (equipos de prueba)")
+        self.chk_demo.toggled.connect(self.demo_alternado.emit)
+        for w in (self.campo_rango, self.btn_escanear, self.btn_cancelar, self.chk_demo):
             fila.addWidget(w)
         raiz.addWidget(self.panel_escaneo)
 
@@ -186,6 +189,12 @@ class RadarView(QWidget):
         self.combo_zona.clear()
         self.combo_zona.addItems(list(zonas))
         self.combo_zona.setCurrentText(actual)
+
+    def set_demo(self, activo: bool):
+        """Marca o desmarca la casilla sin emitir la senal (el controlador la revierte si no se puede)."""
+        self.chk_demo.blockSignals(True)
+        self.chk_demo.setChecked(activo)
+        self.chk_demo.blockSignals(False)
 
     def set_estado(self, texto):
         self.lbl_estado.setText(texto or "")

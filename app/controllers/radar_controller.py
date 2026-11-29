@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
-from app.deteccion import escaneo, perfil_onvif
+from app.deteccion import demo, escaneo, perfil_onvif
 from app.deteccion.catalogo import cargar_incluido
 from app.deteccion.modelos import Capacidades, Dispositivo
 from app.deteccion.perfil_onvif import ErrorAutenticacion, ErrorPerfil, ErrorSinOnvif, PerfilOnvif
@@ -90,6 +90,8 @@ class RadarController:
         self._on_camara_agregada, self._on_aviso, self._al_cambiar = on_camara_agregada, on_aviso, al_cambiar
         self._zonas = zonas or (lambda: [z["Nombre"] for z in zona_model.listar()])
         self.catalogo = catalogo
+        self._reales = (escanear, perfilar, registrar, dar_credenciales)
+        self._demo = False
         self._hilo: Optional[HiloEscaneo] = None
         self._hilo_perfil: Optional[HiloPerfil] = None
         self._ip_perfil: Optional[str] = None
@@ -116,6 +118,7 @@ class RadarController:
         self.view.cancelar_solicitado.connect(self._on_cancelar)
         self.view.registrar_solicitado.connect(self._on_registrar)
         self.view.credenciales_solicitadas.connect(self._on_credenciales)
+        self.view.demo_alternado.connect(self._on_demo)
 
     # ---------------- estado ----------------
     def _es_admin(self) -> bool:
@@ -127,6 +130,40 @@ class RadarController:
 
     def _denegar(self):
         self.view.set_estado(MENSAJE_SOLO_ADMIN)
+
+    # ---------------- modo demostracion ----------------
+    def _on_demo(self, activo):
+        """Equipos de prueba simulados: ni red, ni base de datos, ni video. Apagarlo vuelve al escaner real."""
+        if not self._es_admin():
+            self.view.set_demo(self._demo)
+            self._denegar()
+            return
+        if self.escaneando or (self._hilo_perfil is not None and self._hilo_perfil.isRunning()):
+            self.view.set_demo(self._demo)
+            self.view.set_estado("Espera a que termine el escaneo o la lectura en curso.")
+            return
+        self._demo = bool(activo)
+        if self._demo:
+            self._escanear, self._perfilar, self._registrar, self._dar_credenciales = (
+                demo.escanear_demo, demo.perfilar_demo, demo.registrar_demo, demo.dar_credenciales_demo)
+        else:
+            self._escanear, self._perfilar, self._registrar, self._dar_credenciales = self._reales
+        self.view.limpiar()
+        self._dispositivos.clear(), self._registradas.clear(), self._perfiles.clear(), self._canales.clear()
+        self.view.set_estado(
+            f"Modo demostración: equipos simulados; no se guarda nada ni se toca la red. Para dar credenciales usa "
+            f"usuario {demo.USUARIO_DEMO} y clave {demo.CLAVE_DEMO}." if self._demo else "Modo real.")
+
+    def _agregar_camara(self, camara):
+        if not self._demo:                       # en la demostracion no hay video que arrancar
+            self._on_camara_agregada(camara)
+
+    def _notificar_cambio(self):
+        if not self._demo:
+            self._al_cambiar()
+
+    def _avisar(self, texto):
+        self._on_aviso(f"[DEMOSTRACIÓN] {texto} (simulado: no se guardó nada)" if self._demo else texto)
 
     # ---------------- escaneo ----------------
     def _on_escanear(self, rango):
@@ -165,7 +202,8 @@ class RadarController:
         if self._hilo is not None and self._hilo.cancelado:
             self.view.set_estado("Escaneo cancelado.")
         else:
-            self.view.set_estado(f"Escaneo terminado: {n} equipo{'s' if n != 1 else ''}.")
+            self.view.set_estado(f"Escaneo terminado: {n} equipo{'s' if n != 1 else ''}"
+                                 + (" (demostración)." if self._demo else "."))
 
     def _on_fallo(self, mensaje):
         self.view.set_escaneando(False)
@@ -213,9 +251,9 @@ class RadarController:
                 self.view.set_estado(f"No se pudo registrar la cámara ({type(error).__name__}).")
             return
         self._registradas[ip] = fila
-        self._on_aviso(f"Cámara {self._descripcion(d['marca'], d['modelo'], ip)} detectada y registrada en {zona}. "
+        self._avisar(f"Cámara {self._descripcion(d['marca'], d['modelo'], ip)} detectada y registrada en {zona}. "
                        "Para ver su video y usar sus comandos, ingresa su usuario y clave en Cámaras > Radar.")
-        self._al_cambiar()
+        self._notificar_cambio()
 
     def _registrar_canal(self, ip, zona, n):
         perfil, equipo, canal = self._perfiles.get(ip), self._registradas.get(ip), self._canales.get((ip, n))
@@ -227,16 +265,16 @@ class RadarController:
                 sintetico = PerfilOnvif(marca=perfil.marca, modelo=perfil.modelo, firmware=perfil.firmware,
                                         capacidades=Capacidades(canales=1, firmware=perfil.firmware), url_rtsp=url)
                 fila = self._registrar(canal, zona, perfil=sintetico, id_equipo_padre=equipo["IdCamara"], canal=n)
-                self._on_camara_agregada(fila)
+                self._agregar_camara(fila)
             else:
                 self._registrar(canal, zona, id_equipo_padre=equipo["IdCamara"], canal=n)
-                self._on_aviso(f"Registré el canal {n} de {perfil.modelo} en {zona}, pero no pude deducir su URL de video; "
+                self._avisar(f"Registré el canal {n} de {perfil.modelo} en {zona}, pero no pude deducir su URL de video; "
                                "se completa a mano en Cámaras.")
         except Exception as error:
             traceback.print_exc()
             self.view.set_estado(f"No se pudo registrar el canal ({type(error).__name__}).")
             return
-        self._al_cambiar()
+        self._notificar_cambio()
 
     # ---------------- credenciales ----------------
     def _puerto_onvif(self, d) -> int:
@@ -288,8 +326,8 @@ class RadarController:
             self.view.set_estado(f"No se pudo guardar el perfil ({type(error).__name__}).")
             return
         self._registradas[ip], self._perfiles[ip] = nueva, perfil
-        self._on_camara_agregada(nueva)
-        self._al_cambiar()
+        self._agregar_camara(nueva)
+        self._notificar_cambio()
         actualizado = {**d, "modelo": nueva.get("Modelo") or d.get("modelo"), "categoria": nueva.get("Categoria") or d["categoria"],
                        "acceso": "completo", "confianza": "alta", "motivos": {}}
         self._dispositivos[ip] = actualizado
