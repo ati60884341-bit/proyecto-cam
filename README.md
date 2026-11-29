@@ -31,7 +31,8 @@ sqlcmd -S localhost -E -C -i db/03_seed.sql
 ```
 
 Si ya tenia la base creada con una version anterior, ejecute tambien las migraciones
-incrementales (son seguras de re-ejecutar): `db/14_alter_amenaza.sql` y
+incrementales (son seguras de re-ejecutar), **en este orden y despues de las 05-13 de abajo**: `db/14_alter_amenaza.sql` (tambien deja
+en el CHECK de `Tipo` el valor `Simulacro`) y
 `db/15_auditoria_comandos.sql` (agrega a `ComandosVoz` el origen de cada orden de Jarvis
 y como se confirmo; la aplicacion funciona aunque no la corra, solo no guarda esos datos).
 
@@ -260,6 +261,24 @@ del driver de audio + hilos de camara activos); mientras tanto se muestra
 | Vista general | "vista general" (no necesita zona) |
 | Deteccion de amenazas | "activa la detección de amenazas" / "apaga la detección de amenazas" (esta pide confirmacion) |
 
+**Funciones de cada cámara** (si la cámara las tiene; Imou por la nube necesita `CAM_IMOU_APP_ID` y `CAM_IMOU_APP_SECRET`):
+
+| Quiero... | Digo... |
+|---|---|
+| Ir a una posición guardada (preset 1-9) | "ve al preset 2 del patio" / "lleva la cámara del patio al preset 2" |
+| Guardar la posición actual | "guarda el preset 2 del patio" (la posición de inicio es el preset 8: "guarda la posición de inicio del patio") |
+| Volver al inicio / al centro real | "vuelve al inicio del patio" / "centra la cámara del patio" |
+| Seguimiento automático | "sigue a la persona en el patio" / "deja de seguir en el patio" |
+| Patrulla de la propia cámara | "patrulla el patio" / "deja de patrullar el patio" (**«ronda» a secas es la vuelta de Jarvis por las zonas**) |
+| Luz, luz indicadora, micrófono | "enciende la luz del patio" / "apaga la luz indicadora del patio" / "apaga el micrófono de la cámara del patio" |
+| Visión nocturna, contraluz, imagen | "pon la visión a color en el patio" / "apaga la visión nocturna del patio" / "activa el contraluz del patio" / "voltea la imagen del patio" |
+| Recuadro sobre personas | "marca a las personas en el patio" |
+| **Sirena** y **privacidad** (tapa el lente) | "enciende la sirena del patio" / "activa la privacidad en el patio": **piden confirmación**; apagarlas es directo |
+
+**Por número de cámara:** el número del circulo de cada recuadro vale como nombre: *"acerca la camara 3"*, *"camara 2 preset 1 guardar"*,
+*"canal 5 ampliar"*. Guardar una posición solo se hace con una orden explícita y una cámara que gire; una fija responde que no se mueve.
+Con el boton redondo del microfono (mantener apretado) no hace falta decir «jarvis»; en manos libres sí.
+
 Ejemplos por voz: *"jarvis, acerca el patio"*, *"jarvis, toma una foto del ingreso"*,
 *"jarvis, mueve la cámara del pasillo a la derecha"*.
 
@@ -454,33 +473,34 @@ El LLM local solo redacta las respuestas de datos (seccion 5b).
 
 ## 5d. Radar de cámaras
 
-El administrador encuentra las cámaras de su red sin escribir nada a mano: **Cámaras > Buscar cámaras (Radar)**. El radar
-muestra, con un icono por categoría (cámara fija, PTZ, cámara de tipo por confirmar, NVR, DVR, canal de DVR y desconocido), la
+El administrador encuentra las cámaras de su red sin escribir nada a mano: pestaña **Radar de cámaras** (el radar animado). Cada
+hallazgo es una tarjeta que muestra, con un icono por categoría (cámara fija, PTZ, cámara de tipo por confirmar, NVR, DVR, canal de DVR y desconocido), la
 **IP, la marca, el modelo, el tipo y el acceso** de cada equipo, y la razón de lo que no se pudo saber.
 
 - **Cómo identifica (por capas):** WS-Discovery de ONVIF, prefijo de la MAC (registro público del IEEE), puertos propios de cada
   marca, banners HTTP/RTSP **sin enviar nunca credenciales**, y las reglas del catálogo (`app/deteccion/datos/catalogo_huellas.json`,
   generado con `scripts/generar_catalogo.py`; cada dato cita su fuente y lo que no se pudo verificar no se incluye). Si las pistas se
   contradicen o no alcanzan, la marca es «Desconocida» con su motivo: nunca se elige una al azar.
-- **Credenciales:** un equipo que pide usuario y clave se registra en una zona como «detectado, sin acceso» (sin video) y la bitácora
-  avisa; al darle el usuario y la clave que escribe el administrador se lee su perfil ONVIF (modelo, firmware, si gira y hace zoom,
-  cuántos canales) y arranca su video. **Nunca se prueban claves por defecto.** La clave solo vive en la URL de la cámara (como
-  antes); en pantalla y en la bitácora se ve enmascarada (`rtsp://***:***@…`).
-- **DVR y NVR:** las cámaras **analógicas** solo se ven como **canales de su DVR** (solas no existen en la red). Tras dar credenciales
-  al grabador aparecen sus canales y cada uno se registra en una zona (la URL del canal se deduce solo en Hikvision y Dahua).
+- **Credenciales:** un equipo que pide usuario y clave queda como «pide usuario y clave» con su motivo; el botón **«Probar con
+  usuario/clave»** de su tarjeta (o escribirlos en «Opciones» antes de buscar) lee su perfil ONVIF (marca, modelo, firmware, si
+  gira, cuántos canales). **Nunca se prueban claves por defecto.** La clave no se guarda en la ficha ni se muestra. «Agregar como
+  cámara / DVR-NVR» lleva el hallazgo ya precargado a su pestaña, donde se confirman el nombre y la clave.
+- **DVR y NVR:** las cámaras **analógicas** solo existen como **canales de su DVR** (solas no están en la red). El radar marca el
+  equipo como NVR o DVR y, con credenciales, dice cuántos canales tiene; los canales se dan de alta en la pestaña «NVR / DVR».
 - **Jarvis se adapta a cada cámara:** «mueve la cámara del patio» solo funciona con una PTZ; una fija responde que no se mueve. Las
   cámaras anteriores al radar se comportan como siempre. **Buscar, escanear o agregar cámaras por voz es siempre «eso se hace a mano».**
-- **Seguridad:** solo el **Administrador**; solo redes privadas y como máximo una /22; uno solo a la vez y cancelable; los datos que
+- **Seguridad:** solo el **Administrador** escanea; solo redes privadas y como máximo una /22; uno solo a la vez y cancelable; los datos que
   llegan de la red son hostiles (se recortan, se limpian y se muestran como texto plano). Esta fase **no hace ninguna petición a
   internet**; la actualización del catálogo y el cuidado de la instalación (cambio de IP, hora, firmware, auditoría pasiva) son la
   Fase 2.
-- **Modo demostración (para probar sin equipos reales):** en el radar, marca **«Modo demostración (equipos de prueba)»** (solo el
-  Administrador). Aparecen 15 equipos simulados de 10 marcas (Hikvision, Dahua, Tapo, Imou, EZVIZ, Reolink, Axis, Uniview, Hanwha,
+- **Modo demostración (para probar sin equipos reales):** en el radar, abre «Opciones» y marca **«Modo demostración (equipos de
+  prueba simulados)»** (solo el Administrador). Aparecen 15 equipos simulados de 10 marcas (Hikvision, Dahua, Tapo, Imou, EZVIZ, Reolink, Axis, Uniview, Hanwha,
   Amcrest): cámaras fijas, PTZ, de tipo por confirmar, un **NVR de 16 canales**, un **DVR de 8 canales** y un equipo desconocido.
   Para darles credenciales usa usuario `admin` y clave `demo1234` (solo valen en la demostración). **No toca la red ni la base de
-  datos, no arranca video y no guarda nada**; al desmarcarla vuelve al escáner real. Sirve para ver los iconos, los motivos, el
+  datos y no arranca video**; al desmarcarla vuelve al escáner real. («Agregar como cámara» sí precarga el formulario: si pulsas
+  «Agregar camara» ahí, se crea de verdad.) Sirve para ver los iconos, los motivos, el
   flujo de credenciales y los canales del grabador; no mide la precisión real.
-- **Base de datos:** `db/17_camaras_perfil.sql` (la app funciona sin correrlo, solo que no guarda ni usa el perfil).
+- **Base de datos:** `db/17_camaras_perfil.sql` (la app funciona sin correrlo).
 - **Medición (honesta):** `docs/resultados/evaluacion_deteccion.md` evalúa 33 dispositivos **simulados** (10 marcas, tres escenarios).
   Con prefijos MAC reales pero modelos, scopes y banners escritos por el implementador: sin clave la marca sale bien pero el
   modelo y el tipo exacto casi nunca se conocen («por confirmar», lo honesto); con clave marca y modelo salen exactos; hay **0 marcas
@@ -591,49 +611,12 @@ reinstalar en cada laptop; los cambios de esquema de base de datos (carpeta
 `db/`) se corren aparte, una sola vez contra el SQL Server central, sin
 tocar el `.exe`.
 
-## 8. Radar de camaras (deteccion automatica en la red)
+## 8. Radar de cámaras
 
-La pestana **"Radar de camaras"** busca equipos encendidos en la misma red
-sin que haga falta saber su IP de antemano — el mismo mecanismo que usan
-las herramientas propias de cada fabricante (SADP de Hikvision, ConfigTool
-de Dahua): no agrega ninguna dependencia nueva, usa `onvif-zeep` (ya
-incluido) mas la libreria estandar de Python.
-
-**Como funciona:**
-1. **WS-Discovery** (el estandar ONVIF de "busqueda" en la red): manda una
-   sonda por multicast UDP y escucha durante unos segundos. Cualquier
-   camara/grabador con ONVIF habilitado responde con su IP.
-2. Por cada IP que respondio, se consulta ONVIF directo al equipo
-   (`GetDeviceInformation`): la **marca y el modelo son reales** — el
-   propio dispositivo se identifica, no es una adivinanza.
-3. Se cuentan las fuentes de video del equipo (`GetVideoSources`): 1 sola
-   → se estima "camara individual"; mas de 1 → se estima "grabador
-   DVR/NVR" con esa cantidad de canales.
-4. Con la casilla **"Escaneo completo"** marcada, ademas se revisan las 254
-   direcciones de la red por el puerto 554 (RTSP) — mas lento (hasta un
-   minuto) pero encuentra equipos con ONVIF apagado; estos quedan con
-   marca/modelo "Desconocidos" salvo que un reintento de ONVIF directo si
-   funcione.
-
-**Algunas marcas piden usuario/clave hasta para identificarse**: a
-diferencia de Hikvision/Dahua (que suelen responder `GetDeviceInformation`
-sin credenciales), las camaras Tapo exigen autenticacion ONVIF incluso para
-esa consulta de solo lectura — sin eso, el radar las encuentra (responden
-en el puerto 554 o 2020) pero quedan como "Desconocida". Por eso la
-pestana tiene campos opcionales de **usuario/clave** (use la "Cuenta de
-camara" de esa marca, no la de la app del celular) que se usan en todo el
-escaneo, y un boton **"Reintentar con estas credenciales"** por fila: vuelve
-a consultar solo ese equipo con lo que haya en esos campos, sin repetir
-todo el escaneo — util cuando un hallazgo quedo "Desconocida" por pedir
-autenticacion.
-
-**Importante — esto es deteccion "de buena fe", no infalible**: la marca y
-el modelo vienen del propio equipo (confiables), pero "camara suelta" vs
-"grabador" es una ESTIMACION por cantidad de canales, no una garantia en
-todas las marcas/firmwares. Al seleccionar un hallazgo y pulsar **"Usar en
-Camaras"** o **"Usar en NVR / DVR"**, el programa cambia de pestana con la
-IP y la marca ya precargadas — pero el usuario/clave y el nombre los
-confirma el usuario; el radar nunca inventa ni guarda credenciales.
+Es la pestaña **Radar de cámaras** (el radar animado): ver la sección **5d**. Lo que cambió al unir las dos líneas del programa:
+el escaneo ya no consulta solo ONVIF, usa el motor de detección por capas (WS-Discovery, MAC, puertos, banners y catálogo de
+huellas), y cada tarjeta dice marca, modelo, tipo con su icono, el acceso y el motivo de lo que no se pudo saber. El botón
+«Usar en Cámaras / NVR-DVR» y los campos opcionales de usuario y clave siguen igual.
 
 ## 9. Notas
 

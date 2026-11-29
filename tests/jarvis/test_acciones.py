@@ -17,6 +17,8 @@ def test_cada_accion_declara_su_nivel_de_riesgo():
         "telegram_prueba": Riesgo.EXTERNO, "telegram_evidencia": Riesgo.EXTERNO,
         "generar_reporte": Riesgo.ESCRIBIR_BAJO,
         "ronda_iniciar": Riesgo.MOSTRAR, "ronda_detener": Riesgo.MOSTRAR,
+        "camara_funcion": Riesgo.CAMARA, "camara_funcion_alta": Riesgo.ESCRIBIR_ALTO,
+        "preset_ir": Riesgo.CAMARA, "preset_guardar": Riesgo.ESCRIBIR_BAJO,
     }
 
 

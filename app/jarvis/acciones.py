@@ -60,6 +60,8 @@ class Entorno(Protocol):
     def generar_reporte(self, minutos: Optional[int]) -> str: ...   # PDF de incidencias (None = hoy); devuelve el archivo
     def iniciar_ronda(self) -> str: ...             # una vuelta por las zonas con camara, 10 s por zona
     def detener_ronda(self) -> str: ...
+    def funcion_camara(self, zona: str, funcion: str) -> str: ...    # sirena, luz, privacidad, seguimiento... (nube Imou)
+    def preset(self, zona: str, numero: int, modo: str) -> str: ...  # modo: guardar | ir (posicion guardada de la camara)
 
 
 @dataclass(frozen=True)
@@ -196,6 +198,18 @@ def _preparar_telegram_evidencia(entorno, ranuras):
                             f"{str(evidencia.get('fecha', ''))[:16]}{tipo})")}
 
 
+_NOMBRE_FUNCION = {
+    "sirena_on": "Encender la sirena de", "sirena_off": "Apagar la sirena de", "luz_on": "Encender la luz de",
+    "luz_off": "Apagar la luz de", "privacidad_on": "Activar la privacidad en", "privacidad_off": "Quitar la privacidad en",
+    "seguir_on": "Activar el seguimiento en", "seguir_off": "Quitar el seguimiento en", "centrar": "Centrar",
+    "ronda_on": "Activar la patrulla de", "ronda_off": "Detener la patrulla de", "vision_auto": "Visión nocturna inteligente en",
+    "vision_color": "Visión nocturna a color en", "vision_ir": "Visión nocturna infrarroja en", "vision_off": "Apagar la visión nocturna en",
+    "wdr_on": "Activar el contraluz en", "wdr_off": "Quitar el contraluz en", "voltear_on": "Voltear la imagen de",
+    "voltear_off": "Quitar el volteo de la imagen de", "marcar_on": "Marcar a las personas en", "marcar_off": "Quitar el recuadro de personas en",
+    "mic_on": "Encender el micrófono de", "mic_off": "Apagar el micrófono de", "indicador_on": "Encender la luz indicadora de",
+    "indicador_off": "Apagar la luz indicadora de",
+}
+
 REGISTRO = {
     "zoom_in": _zoom("zoom_in", "Acercar"),
     "zoom_out": _zoom("zoom_out", "Alejar"),
@@ -204,6 +218,28 @@ REGISTRO = {
         nombre="mover", riesgo=Riesgo.CAMARA, ranuras_obligatorias=("zona", "direccion"),
         ejecutar=lambda e, r: e.mover(r["zona"], r["direccion"]),
         describir=lambda r: f"Mover la camara de {r.get('zona', '')} hacia {r.get('direccion', '')}".strip(),
+    ),
+    # funciones propias de la camara: la sirena y la privacidad piden confirmacion (hacen ruido o tapan el lente); guardar una
+    # posicion pisa la anterior (solo con una orden explicita); ir a una posicion guardada o el resto se hace al momento
+    "camara_funcion": Accion(
+        nombre="camara_funcion", riesgo=Riesgo.CAMARA, ranuras_obligatorias=("zona", "funcion"),
+        ejecutar=lambda e, r: e.funcion_camara(r["zona"], r["funcion"]),
+        describir=lambda r: f"{_NOMBRE_FUNCION.get(r.get('funcion'), 'Cambiar una función de')} la cámara de {r.get('zona', '')}".strip(),
+    ),
+    "camara_funcion_alta": Accion(
+        nombre="camara_funcion_alta", riesgo=Riesgo.ESCRIBIR_ALTO, ranuras_obligatorias=("zona", "funcion"),
+        ejecutar=lambda e, r: e.funcion_camara(r["zona"], r["funcion"]),
+        describir=lambda r: f"{_NOMBRE_FUNCION.get(r.get('funcion'), 'Cambiar una función de')} la cámara de {r.get('zona', '')}".strip(),
+    ),
+    "preset_ir": Accion(
+        nombre="preset_ir", riesgo=Riesgo.CAMARA, ranuras_obligatorias=("zona", "numero"),
+        ejecutar=lambda e, r: e.preset(r["zona"], r["numero"], "ir"),
+        describir=lambda r: f"Llevar la cámara de {r.get('zona', '')} a la posición {r.get('numero', '')}".strip(),
+    ),
+    "preset_guardar": Accion(
+        nombre="preset_guardar", riesgo=Riesgo.ESCRIBIR_BAJO, ranuras_obligatorias=("zona", "numero"),
+        ejecutar=lambda e, r: e.preset(r["zona"], r["numero"], "guardar"),
+        describir=lambda r: f"Guardar la posición actual de la cámara de {r.get('zona', '')} como {r.get('numero', '')}".strip(),
     ),
     "ampliar": Accion(
         nombre="ampliar", riesgo=Riesgo.MOSTRAR, ranuras_obligatorias=("zona",),

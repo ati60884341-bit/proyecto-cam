@@ -160,6 +160,20 @@ y solo una <b>PTZ</b> gira; lo sabe porque el radar leyó sus capacidades. <b>bu
 mano en Cámaras &gt; Radar (por voz no: "eso se hace a mano").</li>
 </ul>
 
+<h3>Funciones de cada cámara</h3>
+<ul>
+<li><i>"ve al preset 2 del patio"</i> / <i>"guarda el preset 2 del patio"</i> (la posición de inicio es el preset 8: <i>"vuelve al
+inicio del patio"</i>). Solo cámaras que giran; una fija responde que no se mueve.</li>
+<li>Cámaras Imou (por la nube): <i>"enciende la luz del patio"</i>, <i>"sigue a la persona en el patio"</i>, <i>"centra la cámara del
+patio"</i>, <i>"pon la visión a color en el patio"</i>, <i>"activa el contraluz del patio"</i>, <i>"voltea la imagen del patio"</i>,
+<i>"marca a las personas en el patio"</i>, <i>"apaga el micrófono de la cámara del patio"</i>, <i>"patrulla el patio"</i>
+(«ronda» a secas es la vuelta de Jarvis por las zonas).</li>
+<li><b>La sirena y la privacidad piden confirmación</b>: <i>"enciende la sirena del patio"</i>, <i>"activa la privacidad en el patio"</i>.
+Apagarlas es directo.</li>
+<li><b>Por número:</b> el número del círculo de cada recuadro vale como nombre: <i>"acerca la camara 3"</i>, <i>"canal 5 ampliar"</i>.
+Con el botón redondo (mantener apretado) no hace falta decir «jarvis».</li>
+</ul>
+
 <h3>Modo pánico silencioso</h3>
 <p>No es un comando de voz (para no delatar al operador): activa primero la casilla "Activar deteccion de gesto"
 y levanta una mano (o ambas) frente a la cámara de <b>Ingreso</b> durante 3 segundos, o usa el botón "Simular

@@ -49,6 +49,15 @@ class EntornoMonitoreo:
             return f"La cámara de {zona} no se mueve (es fija)."
         return self._c._mover_camara(zona, direccion)
 
+    def funcion_camara(self, zona, funcion):
+        """Sirena, luz, privacidad, seguimiento, vision nocturna...: van por la nube Imou (ver imou_cloud.py)."""
+        return self._c._accion_nube_imou(zona, funcion)
+
+    def preset(self, zona, numero, modo):
+        if self._puede_moverse(zona) is False:
+            return f"La cámara de {zona} no se mueve (es fija): no tiene posiciones guardadas."
+        return self._c._usar_preset_camara(zona, int(numero), modo)
+
     def ampliar(self, zona):
         self._c.detener_ronda()                     # lo que el usuario pide manda sobre la ronda
         self._c.ampliar_zona(zona)
