@@ -484,3 +484,33 @@ def test_lo_que_no_es_pedir_el_reporte_de_incidencias_de_hoy_o_de_unas_horas_va_
 
 def test_abrir_reportes_sigue_siendo_una_pantalla():
     assert interpretar("abre reportes", ZONAS, ahora=AHORA).accion == "abrir_pantalla"
+
+
+# ---------------- Tanda 2, Tarea 6: modo ronda ----------------
+
+@pytest.mark.parametrize("texto", [
+    "inicia la ronda", "empieza una ronda de vigilancia", "haz una ronda por las cámaras", "da una ronda",
+    "jarvis, inicia una ronda por favor", "comienza la ronda", "arranca la ronda",
+])
+def test_iniciar_la_ronda(texto):
+    assert (interpretar(texto, ZONAS).tipo, interpretar(texto, ZONAS).accion) == ("comando", "ronda_iniciar")
+
+
+@pytest.mark.parametrize("texto", [
+    "detén la ronda", "para la ronda", "termina la ronda", "cancela la ronda", "detener la ronda ya",
+    "finaliza la ronda por favor",
+])
+def test_detener_la_ronda(texto):
+    assert (interpretar(texto, ZONAS).tipo, interpretar(texto, ZONAS).accion) == ("comando", "ronda_detener")
+
+
+@pytest.mark.parametrize("texto", [
+    "hubo una ronda del guardia en el patio", "¿a qué hora fue la última ronda?", "inicia la ronda del patio",
+    "para la ronda de ayer dime qué pasó", "la ronda terminó bien", "da una ronda de aplausos",
+])
+def test_hablar_de_una_ronda_no_es_ordenarla(texto):
+    assert interpretar(texto, ZONAS).accion not in ("ronda_iniciar", "ronda_detener")
+
+
+def test_cancelar_el_panico_sigue_prohibido():
+    assert interpretar("cancela el pánico", ZONAS).tipo == "prohibida"

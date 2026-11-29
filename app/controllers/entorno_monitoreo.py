@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 
 from app.jarvis.acciones import LIMITE_ATENDER, MENSAJE_NADA_QUE_ATENDER
 from app.config import BASE_DIR
+from app.jarvis.ronda import SEGUNDOS_POR_RONDA
 from app.models import evidencia_model, incidencia_model
 from app.services import hash_service, reporte_service, telegram_service
 from app.services.asistente_herramientas import sin_tildes
@@ -33,11 +34,13 @@ class EntornoMonitoreo:
         return self._c._mover_camara(zona, direccion)
 
     def ampliar(self, zona):
+        self._c.detener_ronda()                     # lo que el usuario pide manda sobre la ronda
         self._c.ampliar_zona(zona)
         return f"Ampliando {zona}"
 
     def vista_general(self):
         """Volver al dashboard y cerrar las ventanas ampliadas; no toca el zoom de las camaras."""
+        self._c.detener_ronda()
         self._c.cerrar_ventanas_ampliadas()
         self._ir_a_dashboard()
         return "Mostrando la vista general"
@@ -275,3 +278,18 @@ class EntornoMonitoreo:
         except Exception as error:
             return f"No pude guardar el reporte: {error}"
         return f"Reporte guardado: reportes{os.sep}{os.path.basename(ruta)}"
+
+    # ---------------- ronda ----------------
+    def iniciar_ronda(self):
+        """Una vuelta por las zonas con camara activa. La voz no dice tipos ni estados: solo las zonas."""
+        zonas = list(self._c.hilos_camara)
+        if not zonas:
+            return "No hay cámaras activas."
+        if self._c.ronda_activa:
+            return "Ya hay una ronda en curso."
+        if not self._c.iniciar_ronda(zonas, SEGUNDOS_POR_RONDA):
+            return "No pude iniciar la ronda."
+        return f"Ronda iniciada: {', '.join(zonas)}. {SEGUNDOS_POR_RONDA} s por zona."
+
+    def detener_ronda(self):
+        return "Ronda detenida." if self._c.detener_ronda() else "No hay una ronda en curso."

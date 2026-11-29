@@ -125,3 +125,11 @@ class EntornoFalso:
     def generar_reporte(self, minutos):
         self._registrar("generar_reporte", minutos)
         return "Reporte guardado: reportes\\reporte_20261128_120000.pdf"
+
+    def iniciar_ronda(self):
+        self._registrar("iniciar_ronda")
+        return "Ronda iniciada."
+
+    def detener_ronda(self):
+        self._registrar("detener_ronda")
+        return "Ronda detenida."

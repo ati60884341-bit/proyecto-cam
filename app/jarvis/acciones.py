@@ -53,6 +53,8 @@ class Entorno(Protocol):
     def enviar_prueba_telegram(self) -> str: ...    # asincrono: devuelve "Enviando...", el resultado llega a la bitacora
     def enviar_evidencia_telegram(self, id_evidencia: int) -> str: ...   # idem; relee la fila y la verifica otra vez
     def generar_reporte(self, minutos: Optional[int]) -> str: ...   # PDF de incidencias (None = hoy); devuelve el archivo
+    def iniciar_ronda(self) -> str: ...             # una vuelta por las zonas con camara, 10 s por zona
+    def detener_ronda(self) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -291,6 +293,17 @@ REGISTRO = {
         nombre="generar_reporte", riesgo=Riesgo.ESCRIBIR_BAJO, ranuras_obligatorias=(),
         ejecutar=lambda e, r: e.generar_reporte(r.get("minutos")),
         describir=lambda r: "Generar el reporte de incidencias",
+    ),
+    # MOSTRAR: solo cambia lo que se ve (ventanas ampliadas) y se detiene sola; no escribe nada
+    "ronda_iniciar": Accion(
+        nombre="ronda_iniciar", riesgo=Riesgo.MOSTRAR, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.iniciar_ronda(),
+        describir=lambda r: "Iniciar la ronda por las cámaras",
+    ),
+    "ronda_detener": Accion(
+        nombre="ronda_detener", riesgo=Riesgo.MOSTRAR, ranuras_obligatorias=(),
+        ejecutar=lambda e, r: e.detener_ronda(),
+        describir=lambda r: "Detener la ronda",
     ),
     "ayuda": Accion(
         nombre="ayuda", riesgo=Riesgo.LEER, ranuras_obligatorias=(),

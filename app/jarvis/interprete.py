@@ -289,6 +289,24 @@ def _reporte(norma, tokens, ahora):
     return Intencion("comando", accion="generar_reporte", orden_explicita=True, ranuras={"minutos": minutos})
 
 
+# ---- Tanda 2: modo ronda (frase COMPLETA: 'la ronda del guardia' o 'a que hora fue la ultima ronda' son preguntas) ----
+_INICIAR_RONDA = {"iniciar", "inicia", "empezar", "empieza", "comenzar", "comienza", "arrancar", "arranca", "hacer",
+                  "dar", "lanzar", "lanza"}
+_DETENER_RONDA = {"detener", "deten", "parar", "para", "terminar", "termina", "cancelar", "finalizar", "finaliza",
+                  "acabar", "acaba"}
+_RELLENO_RONDA = {"el", "la", "una", "un", "de", "vigilancia", "por", "las", "camaras", "favor", "ya", "ahora", "ronda"}
+
+
+def _ronda(tokens):
+    if "ronda" not in tokens or any(t not in _RELLENO_RONDA for t in tokens[1:]):
+        return None
+    if tokens[0] in _INICIAR_RONDA:
+        return Intencion("comando", accion="ronda_iniciar")
+    if tokens[0] in _DETENER_RONDA:
+        return Intencion("comando", accion="ronda_detener")
+    return None
+
+
 def _comando(accion, zona, direccion=None, orden_explicita=False, zona_ambigua=False):
     faltantes = []
     if accion in _NECESITAN_ZONA and (zona is None or zona_ambigua):
@@ -354,6 +372,9 @@ def interpretar(texto: str, zonas: Sequence[str], ahora=None) -> Intencion:
     reporte = _reporte(norma, tokens, ahora)
     if reporte is not None:
         return reporte
+    ronda = _ronda(tokens)
+    if ronda is not None:
+        return ronda
 
     if "turno" in tokens and tokens[1:] and all(t in _RELLENO_TURNO for t in tokens[1:]):
         if cabeza in _ABRIR_TURNO:

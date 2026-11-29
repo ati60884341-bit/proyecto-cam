@@ -16,6 +16,7 @@ def test_cada_accion_declara_su_nivel_de_riesgo():
         "silencio_on": Riesgo.CAMARA, "silencio_off": Riesgo.CAMARA, "ayuda": Riesgo.LEER, "saludo": Riesgo.LEER,
         "telegram_prueba": Riesgo.EXTERNO, "telegram_evidencia": Riesgo.EXTERNO,
         "generar_reporte": Riesgo.ESCRIBIR_BAJO,
+        "ronda_iniciar": Riesgo.MOSTRAR, "ronda_detener": Riesgo.MOSTRAR,
     }
 
 
@@ -412,3 +413,16 @@ def test_el_reporte_es_escribir_bajo_sin_ranuras_obligatorias_y_delega_con_los_m
 
     assert REGISTRO["generar_reporte"].riesgo is Riesgo.ESCRIBIR_BAJO and REGISTRO["generar_reporte"].ranuras_obligatorias == ()
     assert entorno.llamadas == [("generar_reporte", 60), ("generar_reporte", None)] and "Reporte guardado" in texto
+
+
+# ---------------- Tanda 2, Tarea 6: ronda ----------------
+
+def test_las_acciones_de_ronda_delegan_en_el_entorno_sin_pedir_ranuras():
+    entorno = EntornoFalso()
+
+    REGISTRO["ronda_iniciar"].ejecutar(entorno, {})
+    REGISTRO["ronda_detener"].ejecutar(entorno, {})
+
+    assert entorno.llamadas == [("iniciar_ronda",), ("detener_ronda",)]
+    assert all(REGISTRO[n].ranuras_obligatorias == () and REGISTRO[n].riesgo is Riesgo.MOSTRAR
+               for n in ("ronda_iniciar", "ronda_detener"))

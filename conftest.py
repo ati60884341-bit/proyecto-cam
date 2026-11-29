@@ -319,6 +319,7 @@ def construir_controlador(monkeypatch, tmp_path):
     for controlador in controladores:
         controlador.fatiga.detener()
         controlador._timer_confirmacion.stop()
+        controlador._timer_ronda.stop()
 
 
 @pytest.fixture(autouse=True)
