@@ -1,0 +1,158 @@
+<title>PCB propio vs placa lista</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* layout: dos columnas de pasos con una linea de tiempo vertical, tabla comparativa al final */
+:root{
+  --bg:#f5f3ee; --surface:#ffffff; --ink:#201d16; --ink-2:#5c574a; --line:#ddd8cb;
+  --a:#b5542c; --a-ink:#fbe9e0; --b:#2f6b5e; --b-ink:#e3f0ea; --warn:#8a6a1f;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#17160f; --surface:#211f16; --ink:#efe9da; --ink-2:#b4ad9b; --line:#3a362a;
+    --a:#e08559; --a-ink:#2a1a10; --b:#6fbfa8; --b-ink:#0f241e; --warn:#e3c576;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#17160f; --surface:#211f16; --ink:#efe9da; --ink-2:#b4ad9b; --line:#3a362a;
+  --a:#e08559; --a-ink:#2a1a10; --b:#6fbfa8; --b-ink:#0f241e; --warn:#e3c576;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Inter",system-ui,sans-serif;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:920px;margin:0 auto;padding-block:40px 60px}
+h1{font-family:"Space Grotesk",system-ui,sans-serif;font-size:26px;font-weight:600;margin:0 0 6px;text-wrap:balance}
+.sub{color:var(--ink-2);margin:0 0 36px;max-width:640px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+@media (max-width:680px){.cols{grid-template-columns:1fr}}
+.col h2{font-family:"Space Grotesk",system-ui,sans-serif;font-size:17px;font-weight:600;margin:0 0 4px}
+.col .tag{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;margin-bottom:16px;letter-spacing:.02em}
+.col.a .tag{background:var(--a-ink);color:var(--a)}
+.col.b .tag{background:var(--b-ink);color:var(--b)}
+.steps{position:relative;padding-left:26px;border-left:2px solid var(--line);margin-left:6px}
+.step{position:relative;padding-bottom:22px}
+.step:last-child{padding-bottom:0}
+.step::before{content:"";position:absolute;left:-32px;top:3px;width:11px;height:11px;border-radius:50%;background:var(--surface);border:2px solid var(--line)}
+.col.a .step::before{border-color:var(--a)}
+.col.b .step::before{border-color:var(--b)}
+.step img{width:100%;max-width:280px;aspect-ratio:4/3;object-fit:cover;border-radius:10px;display:block;margin-bottom:8px;border:1px solid var(--line)}
+.step .t{font-weight:600;font-size:14px}
+.step .d{color:var(--ink-2);font-size:13px;margin-top:2px}
+.step .time{display:inline-block;font-size:11px;color:var(--ink-2);margin-top:4px;font-variant-numeric:tabular-nums}
+.total{margin-top:16px;padding:12px 14px;border-radius:10px;font-size:13px;font-weight:600}
+.col.a .total{background:var(--a-ink);color:var(--a)}
+.col.b .total{background:var(--b-ink);color:var(--b)}
+.table-wrap{margin-top:44px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px;min-width:560px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--ink-2);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.03em}
+td.a-cell{color:var(--a)}
+td.b-cell{color:var(--b)}
+.note{margin-top:28px;padding:16px 18px;border-radius:10px;background:var(--surface);border:1px solid var(--line);font-size:13px;color:var(--ink-2)}
+.note b{color:var(--ink);font-weight:600}
+</style>
+<div class="wrap">
+  <h1>Dos caminos para que CAM sea su propio NVR</h1>
+  <p class="sub">Mismo destino — un dispositivo dedicado con disco propio — por dos rutas muy distintas en tiempo, riesgo y oficio necesario.</p>
+
+  <div class="cols">
+    <div class="col a">
+      <span class="tag">Ruta A</span>
+      <h2>Disenar tu propia placa (PCB)</h2>
+      <div class="steps">
+        <div class="step">
+          <img src="img_pasos/a1.png" alt="Ingeniero disenando el esquematico del circuito en pantalla">
+          <div class="t">Diseno electronico (esquematico)</div>
+          <div class="d">Elegir SoC/microcontrolador, memoria, controlador de almacenamiento, interfaces de camara, reguladores de voltaje.</div>
+          <div class="time">2 - 6 semanas</div>
+        </div>
+        <div class="step">
+          <img src="img_pasos/a2.png" alt="Pantalla de software de enrutado mostrando pistas de cobre">
+          <div class="t">Enrutado de PCB (layout)</div>
+          <div class="d">En KiCad o Altium: ubicar componentes, trazar pistas, revisar impedancias y capas.</div>
+          <div class="time">2 - 4 semanas</div>
+        </div>
+        <div class="step">
+          <img src="img_pasos/a3.png" alt="Placa PCB desnuda recien fabricada, sin componentes">
+          <div class="t">Fabricacion</div>
+          <div class="d">Pedido a un proveedor (JLCPCB, PCBWay): produccion de la placa desnuda y envio.</div>
+          <div class="time">2 - 4 semanas</div>
+        </div>
+        <div class="step">
+          <img src="img_pasos/a4.png" alt="Soldadura de componentes pequenos sobre la placa">
+          <div class="t">Ensamblado (SMT)</div>
+          <div class="d">Soldar los componentes: manual para los grandes, o por el mismo proveedor para los diminutos.</div>
+          <div class="time">1 - 2 semanas</div>
+        </div>
+        <div class="step">
+          <img src="img_pasos/a5.png" alt="Tecnico probando la placa con un multimetro">
+          <div class="t">Bring-up y depuracion de hardware</div>
+          <div class="d">Probar que enciende, medir voltajes, flashear el bootloader. Un error de diseno obliga a repetir desde el esquematico.</div>
+          <div class="time">3 - 8 semanas, iterativo</div>
+        </div>
+        <div class="step">
+          <div class="t">Portar el sistema y CAM</div>
+          <div class="d">Linux embebido (Yocto/Buildroot), drivers de camara, CAM sin SQL Server ni escritorio PyQt6 igual que hoy.</div>
+          <div class="time">4 - 8 semanas</div>
+        </div>
+        <div class="step">
+          <div class="t">Validacion final</div>
+          <div class="d">Pruebas de carga y termicas; certificacion EMI solo si se piensa vender.</div>
+          <div class="time">2+ semanas</div>
+        </div>
+      </div>
+      <div class="total">Total realista: 6 a 12+ meses, con experiencia previa en hardware</div>
+    </div>
+
+    <div class="col b">
+      <span class="tag">Ruta B</span>
+      <h2>Portar CAM a una placa ya hecha</h2>
+      <div class="steps">
+        <div class="step">
+          <img src="img_pasos/b1.png" alt="Placa de computador de una sola tarjeta junto a un disco externo">
+          <div class="t">Elegir la placa</div>
+          <div class="d">Raspberry Pi 5, mini-PC x86 o Jetson, mas un disco por USB3 o un HAT SATA. Se compra, no se disena.</div>
+          <div class="time">1 - 3 dias</div>
+        </div>
+        <div class="step">
+          <img src="img_pasos/b2.png" alt="Placa montada en una caja, con disco y camara conectados">
+          <div class="t">Armar el equipo</div>
+          <div class="d">Case, fuente de poder, disco, camaras conectadas.</div>
+          <div class="time">1 dia</div>
+        </div>
+        <div class="step">
+          <div class="t">Migrar la base de datos</div>
+          <div class="d">De SQL Server a PostgreSQL o SQLite; los 5 triggers se reescriben en el nuevo motor.</div>
+          <div class="time">1 - 2 semanas</div>
+        </div>
+        <div class="step">
+          <div class="t">Adaptar la interfaz</div>
+          <div class="d">Mantener PyQt6 si hay salida de video (HDMI), o exponer un panel web si va a ser headless.</div>
+          <div class="time">1 - 2 semanas</div>
+        </div>
+        <div class="step">
+          <img src="img_pasos/b3.png" alt="Monitor mostrando el panel de CAM corriendo sobre la placa">
+          <div class="t">Instalar y probar</div>
+          <div class="d">Correr el pipeline completo (camaras, deteccion de amenazas, evidencias) con el disco real, prueba de carga.</div>
+          <div class="time">1 semana</div>
+        </div>
+      </div>
+      <div class="total">Total realista: 3 a 6 semanas</div>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <tr><th>Comparacion</th><th>PCB propio</th><th>Placa ya hecha</th></tr>
+      <tr><td>Tiempo</td><td class="a-cell">6 a 12+ meses</td><td class="b-cell">3 a 6 semanas</td></tr>
+      <tr><td>Oficio necesario</td><td class="a-cell">Ingenieria electronica (esquematico, layout, EMI)</td><td class="b-cell">El mismo que ya tienes: Python, SQL, Linux</td></tr>
+      <tr><td>Proveedores</td><td class="a-cell">Fabrica de PCB + ensamblado SMT + componentes con tiempos de entrega propios</td><td class="b-cell">Una tienda de electronica (placa, disco, case)</td></tr>
+      <tr><td>Riesgo</td><td class="a-cell">Alto: un error de diseno obliga a fabricar de nuevo</td><td class="b-cell">Bajo: si algo falla, se cambia una pieza ya hecha</td></tr>
+      <tr><td>Resultado</td><td class="a-cell">Hardware propio, a medida</td><td class="b-cell">Equipo dedicado, mismo efecto de "NVR propio"</td></tr>
+    </table>
+  </div>
+
+  <div class="note"><b>Para esta tesis:</b> la Ruta B te da el mismo argumento de tesis ("CAM como electrodomestico dedicado, no un programa en una PC cualquiera") sin salir del terreno de software. La Ruta A solo tiene sentido si la tesis fuera de electronica, o como una linea de "trabajo futuro" que se menciona sin construir.</div>
+</div>

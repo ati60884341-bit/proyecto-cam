@@ -1,0 +1,79 @@
+<title>Diseño del NVR CAM</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{
+  --bg:#0e1013; --surface:#171a1f; --ink:#eef0f3; --ink-2:#9aa1ab; --line:#2a2e35;
+  --acc:#4fa8ff; --acc-ink:#0c2740;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light){
+  :root:not([data-theme="dark"]){
+    --bg:#f2f3f5; --surface:#ffffff; --ink:#15181d; --ink-2:#5a6068; --line:#dde0e4;
+    --acc:#0b6fd1; --acc-ink:#e3f0fd;
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"]{
+  --bg:#f2f3f5; --surface:#ffffff; --ink:#15181d; --ink-2:#5a6068; --line:#dde0e4;
+  --acc:#0b6fd1; --acc-ink:#e3f0fd;
+  color-scheme: light;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Inter",system-ui,sans-serif;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:880px;margin:0 auto;padding-block:40px 60px}
+h1{font-family:"Space Grotesk",system-ui,sans-serif;font-size:25px;font-weight:600;margin:0 0 6px;text-wrap:balance}
+.sub{color:var(--ink-2);margin:0 0 32px;max-width:620px}
+.hero{border-radius:16px;overflow:hidden;border:1px solid var(--line);margin-bottom:10px}
+.hero img{width:100%;display:block}
+.cap{font-size:13px;color:var(--ink-2);margin:0 0 36px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:36px}
+@media (max-width:620px){.pair{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.card img{width:100%;display:block;aspect-ratio:4/3;object-fit:cover}
+.card .body{padding:14px 16px}
+.card h3{margin:0 0 6px;font-size:14px;font-weight:600}
+.card p{margin:0;font-size:13px;color:var(--ink-2)}
+.spec{margin-top:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px 22px}
+h2{font-family:"Space Grotesk",system-ui,sans-serif;font-size:17px;font-weight:600;margin:0 0 14px}
+.spec ul{margin:0;padding-left:18px;color:var(--ink-2);font-size:13.5px;display:flex;flex-direction:column;gap:8px}
+.spec li b{color:var(--ink);font-weight:600}
+.note{margin-top:24px;padding:16px 18px;border-radius:10px;background:var(--acc-ink);color:var(--acc);font-size:13px}
+</style>
+<div class="wrap">
+  <h1>Diseño del NVR CAM</h1>
+  <p class="sub">Chasis de aluminio sin ventilador, pensado para fabricarse con proveedores que ya existen — no es un render de ciencia ficción.</p>
+
+  <div class="hero"><img src="img_nvr/hero.png" alt="Vista frontal del chasis del NVR CAM, aluminio con linea LED azul"></div>
+  <p class="cap">Chasis cuña, aluminio cepillado, aletas de disipacion pasiva en los costados — sin ventilador, silencioso, menos piezas que puedan fallar.</p>
+
+  <div class="pair">
+    <div class="card">
+      <img src="img_nvr/lifestyle.png" alt="El NVR CAM sobre un escritorio, conectado a un monitor mostrando el panel de camaras">
+      <div class="body">
+        <h3>Funcionando en un monitor</h3>
+        <p>Salida de video directa al monitor del puesto de vigilancia — el panel de CAM corre igual que hoy, sin cambios de interfaz.</p>
+      </div>
+    </div>
+    <div class="card">
+      <img src="img_nvr/ports.png" alt="Puertos traseros: dos HDMI, ethernet, dos USB y entrada de poder USB-C">
+      <div class="body">
+        <h3>Panel trasero real</h3>
+        <p>Dos HDMI (monitor + TV), Ethernet, dos USB para camaras USB directas, entrada de poder — todo con conectores que ya existen, nada inventado.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="spec">
+    <h2>Por que es construible, no solo bonito</h2>
+    <ul>
+      <li><b>Chasis:</b> una caja de aluminio extruido con aletas (igual que un mini-PC fanless comercial) ya se compra hecha o se manda a maquinar en lotes chicos — no hace falta diseñar el metal desde cero.</li>
+      <li><b>Linea LED azul:</b> una tira LED direccionable barata, controlada por GPIO de la placa — muestra estado (verde = todo bien, ambar = alerta, rojo = amenaza activa).</li>
+      <li><b>Pantalla de estado:</b> un modulo OLED chico (I2C, unos soles) en vez de inventar una pantalla propia.</li>
+      <li><b>Doble HDMI:</b> ya viene de fabrica en la Raspberry Pi 5 — monitor de administracion + TV de vista general, sin hardware extra.</li>
+      <li><b>Interior:</b> la placa + el disco por USB3/SATA que ya definimos, montados dentro del chasis con un soporte impreso en 3D o de lamina doblada.</li>
+    </ul>
+  </div>
+
+  <div class="note">El "futurismo" esta en la forma (cuña, sin ventilador, linea de luz) y en el software (CAM) — no en inventar tecnologia que no existe. Eso es lo que lo hace realista de construir en una primera tanda chica.</div>
+</div>

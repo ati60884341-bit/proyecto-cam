@@ -1,0 +1,95 @@
+<title>Actualizaciones OTA para tu flota de NVR</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{
+  --bg:#f4f3f8; --surface:#ffffff; --ink:#1d1b29; --ink-2:#5c5870; --line:#dedae8;
+  --acc:#4f3c9e; --acc-ink:#ece8f9; --ok:#1d7a5e; --bad:#b23a3a;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#15131d; --surface:#1e1b2a; --ink:#ebe8f4; --ink-2:#aaa5c2; --line:#342f45;
+    --acc:#a996e8; --acc-ink:#261f42; --ok:#5fcda3; --bad:#e58a8a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#15131d; --surface:#1e1b2a; --ink:#ebe8f4; --ink-2:#aaa5c2; --line:#342f45;
+  --acc:#a996e8; --acc-ink:#261f42; --ok:#5fcda3; --bad:#e58a8a;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Inter",system-ui,sans-serif;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:860px;margin:0 auto;padding-block:40px 60px}
+h1{font-family:"Space Grotesk",system-ui,sans-serif;font-size:25px;font-weight:600;margin:0 0 6px;text-wrap:balance}
+.sub{color:var(--ink-2);margin:0 0 36px;max-width:620px}
+.flow{display:flex;flex-direction:column;gap:28px}
+.row{display:grid;grid-template-columns:220px 1fr;gap:20px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
+@media (max-width:560px){.row{grid-template-columns:1fr}}
+.row img{width:100%;border-radius:10px;display:block;aspect-ratio:4/3;object-fit:cover}
+.row .step-n{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--acc-ink);color:var(--acc);font-size:12px;font-weight:600;margin-bottom:8px}
+.row h3{margin:0 0 6px;font-size:15px;font-weight:600}
+.row p{margin:0;color:var(--ink-2);font-size:13.5px}
+.table-wrap{margin-top:44px;overflow-x:auto}
+h2{font-family:"Space Grotesk",system-ui,sans-serif;font-size:18px;font-weight:600;margin:0 0 14px}
+table{width:100%;border-collapse:collapse;font-size:13px;min-width:600px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--ink-2);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.03em}
+.note{margin-top:28px;padding:16px 18px;border-radius:10px;background:var(--surface);border:1px solid var(--line);font-size:13px;color:var(--ink-2)}
+.note b{color:var(--ink);font-weight:600}
+</style>
+<div class="wrap">
+  <h1>Como se actualizan 1000 NVR a la vez, sin romper ninguno</h1>
+  <p class="sub">El mismo esquema que usan un router o una smart TV: el equipo nunca aplica la actualizacion directamente, siempre deja una salida de emergencia.</p>
+
+  <div class="flow">
+    <div class="row">
+      <img src="img_ota/ota1.png" alt="Servidor en la nube enviando una actualizacion a varios NVR">
+      <div>
+        <span class="step-n">1</span>
+        <h3>Subes la nueva version a tu servidor de actualizaciones</h3>
+        <p>Compilas la nueva version de CAM y la subes a un servidor central (propio o de una plataforma como Mender/balena). Los 1000 NVR, repartidos en casas y negocios de tus clientes, se conectan periodicamente a preguntar "¿hay algo nuevo para mi?".</p>
+      </div>
+    </div>
+
+    <div class="row">
+      <img src="img_ota/ota2.png" alt="Grilla de dispositivos con solo unos pocos resaltados, el resto esperando">
+      <div>
+        <span class="step-n">2</span>
+        <h3>Se libera por etapas (rollout canario)</h3>
+        <p>En vez de mandarsela a los 1000 de una vez, se libera primero a un grupo chico (5%, los "canarios"). Si no pasa nada raro en un par de dias, se libera al resto. Esto es lo que limita el dano si la actualizacion tiene un bug.</p>
+      </div>
+    </div>
+
+    <div class="row">
+      <img src="img_ota/ota3.png" alt="Dispositivo con dos particiones, una activa y otra recibiendo la actualizacion">
+      <div>
+        <span class="step-n">3</span>
+        <h3>Cada equipo la instala en una particion en espera</h3>
+        <p>Cada NVR tiene dos copias del sistema (A y B). Mientras la version actual (A) sigue corriendo normal, la nueva version se instala completa en la otra (B). Recien cuando B esta lista y verificada, el equipo reinicia y pasa a usarla.</p>
+      </div>
+    </div>
+
+    <div class="row">
+      <img src="img_ota/ota4.png" alt="Particion marcada con una X y una flecha volviendo a la particion anterior">
+      <div>
+        <span class="step-n">4</span>
+        <h3>Si algo falla, vuelve solo a la version anterior</h3>
+        <p>Si la nueva version no arranca bien, el equipo detecta la falla y vuelve solo a la particion anterior (A), que nunca se toco. El cliente nunca se queda con un NVR inservible por una actualizacion fallida.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <h2>Herramientas que ya hacen esto</h2>
+    <table>
+      <tr><th>Herramienta</th><th>Como funciona</th><th>Costo / donde vive</th></tr>
+      <tr><td><b>Mender</b></td><td>Servidor de actualizaciones (propio o de pago) + agente en cada NVR. Rollout por etapas, particion A/B, rollback automatico incluido.</td><td>Version open source gratis (auto-hospedada); version en la nube de Mender, de pago por cantidad de equipos.</td></tr>
+      <tr><td><b>balena</b></td><td>Parecido a Mender, pero pensado para contenedores Docker: cada funcion de CAM podria vivir en su propio contenedor y actualizarse por separado.</td><td>balenaCloud (de pago por equipo conectado) o balenaOS auto-hospedado.</td></tr>
+      <tr><td><b>RAUC / SWUpdate</b></td><td>Mas basico: solo el mecanismo de particion A/B y verificacion, sin servidor ni panel incluido — ese lo armas tu.</td><td>Gratis y open source, pero mas trabajo propio de implementacion.</td></tr>
+    </table>
+  </div>
+
+  <div class="note"><b>Para arrancar:</b> con Mender auto-hospedado alcanza y sobra para 1000 unidades — trae el servidor, el rollout por etapas y el rollback ya armados, y no dependes de pagar por equipo conectado. balena conviene mas si de entrada separas CAM en varios servicios independientes (deteccion, base de datos, interfaz) en vez de un solo programa.</div>
+</div>
