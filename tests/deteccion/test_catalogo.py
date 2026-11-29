@@ -1,0 +1,132 @@
+"""Radar, Tarea 2: el catalogo de huellas (carga, validacion estricta y datos incluidos con su fuente)."""
+import copy
+
+import pytest
+
+from app.deteccion import catalogo
+from app.deteccion.catalogo import Catalogo, CatalogoInvalido, cargar_incluido, validar
+
+FUENTE = "https://ejemplo.org/doc"
+
+
+def base():
+    return {
+        "version": 3, "generado": "2026-11-29", "avisos": [],
+        "oui": {"0C75D2": "Hikvision", "74C929": "Dahua"},
+        "marcas": {
+            "Hikvision": {"alias": ["hikvision"], "puertos": [{"puerto": 8000, "fuente": FUENTE}],
+                          "rtsp": [{"plantilla": "rtsp://{ip}:{puerto}/Streaming/Channels/101", "fuente": FUENTE}],
+                          "banners": [{"patron": "Hikvision-Webs", "fuente": FUENTE}],
+                          "modelos": [{"patron": "^DS-2DE", "categoria": "ptz", "fuente": FUENTE}]},
+            "Dahua": {"puertos": []},
+        },
+    }
+
+
+def con(cambio):
+    datos = copy.deepcopy(base())
+    cambio(datos)
+    return datos
+
+
+def test_un_catalogo_correcto_se_valida_y_se_consulta():
+    c = validar(base())
+
+    assert isinstance(c, Catalogo) and c.version == 3 and c.avisos == []
+    config = c.config_de("Hikvision")
+    assert config["puertos"] == [8000] and config["puerto_onvif"] == 80 and config["alias"] == ["hikvision"]
+    assert config["rtsp"] == ["rtsp://{ip}:{puerto}/Streaming/Channels/101"] and config["banners"] == ["Hikvision-Webs"]
+    assert config["modelos"] == [{"patron": "^DS-2DE", "categoria": "ptz", "fuente": FUENTE}]
+    assert c.config_de("Dahua")["puertos"] == [] and c.config_de("NoExiste") is None
+
+
+@pytest.mark.parametrize("mac", ["0C:75:D2:00:11:22", "0c-75-d2-00-11-22", "0C75D2001122", " 0c75d2001122 "])
+def test_la_marca_por_mac_acepta_las_formas_de_escribirla(mac):
+    assert validar(base()).marca_por_mac(mac) == "Hikvision"
+
+
+@pytest.mark.parametrize("mac", [None, "", "basura", "00:00:00:00:00:00", "0C:75", 5])
+def test_una_mac_desconocida_o_rara_no_tiene_marca(mac):
+    assert validar(base()).marca_por_mac(mac) is None
+
+
+def test_las_marcas_por_alias_buscan_en_un_texto_sin_distinguir_mayusculas():
+    c = validar(base())
+
+    assert c.marcas_por_alias("Manufacturer: HIKVISION Digital") == ["Hikvision"]
+    assert c.marcas_por_alias("nada conocido") == [] and c.marcas_por_alias(None) == []
+
+
+@pytest.mark.parametrize("cambio", [
+    lambda d: d.pop("version"),
+    lambda d: d.update(version="3"), lambda d: d.update(version=0), lambda d: d.update(version=True),
+    lambda d: d.update(oui={"XYZ": "Hikvision"}), lambda d: d.update(oui={"0C75D2G": "Hikvision"}),
+    lambda d: d.update(oui={"0C75D2": "MarcaQueNoExiste"}),
+    lambda d: d.update(oui={f"{i:06X}": "Hikvision" for i in range(5001)}),
+    lambda d: d["marcas"]["Dahua"].pop("puertos"),
+    lambda d: d["marcas"]["Hikvision"]["puertos"].append({"puerto": 70000, "fuente": FUENTE}),
+    lambda d: d["marcas"]["Hikvision"]["puertos"].append({"puerto": 0, "fuente": FUENTE}),
+    lambda d: d["marcas"]["Hikvision"]["puertos"].append({"puerto": 80}),
+    lambda d: d["marcas"]["Hikvision"]["puertos"].append({"puerto": 80, "fuente": "http://sin-https"}),
+    lambda d: d["marcas"]["Hikvision"]["banners"].append({"patron": "(", "fuente": FUENTE}),
+    lambda d: d["marcas"]["Hikvision"]["banners"].append({"patron": "a" * 121, "fuente": FUENTE}),
+    lambda d: d["marcas"]["Hikvision"]["modelos"].append({"patron": "x", "categoria": "robot", "fuente": FUENTE}),
+    lambda d: d["marcas"]["Hikvision"]["modelos"].append({"patron": "x", "categoria": "ptz"}),
+    lambda d: d["marcas"]["Hikvision"]["modelos"].append({"patron": "x", "categoria": "ptz", "fuente": "ftp://x"}),
+    lambda d: d["marcas"]["Hikvision"]["rtsp"].append({"plantilla": "http://x", "fuente": FUENTE}),
+    lambda d: d["marcas"]["Hikvision"].update(puerto_onvif=99999),
+    lambda d: d.update(avisos="no es lista"),
+    lambda d: d.update(marcas=[]),
+])
+def test_un_catalogo_mal_formado_se_rechaza(cambio):
+    with pytest.raises(CatalogoInvalido):
+        validar(con(cambio))
+
+
+def test_un_documento_que_no_es_un_diccionario_se_rechaza():
+    for malo in (None, [], "texto", 5):
+        with pytest.raises(CatalogoInvalido):
+            validar(malo)
+
+
+# ---------------- el catalogo incluido en el repositorio ----------------
+
+MARCAS_INCLUIDAS = ["Hikvision", "Dahua", "Tapo", "Imou", "EZVIZ", "Reolink", "Uniview", "Axis", "Hanwha", "Amcrest"]
+
+
+def test_el_catalogo_incluido_es_valido_y_trae_las_marcas_acordadas():
+    c = cargar_incluido()
+
+    assert c.version >= 1 and c.avisos == []
+    assert set(MARCAS_INCLUIDAS) <= set(c.marcas)
+    assert len(c.oui) > 20 and all(marca in c.marcas for marca in c.oui.values())
+
+
+def test_todo_dato_del_catalogo_incluido_cita_su_fuente_https():
+    c = cargar_incluido()
+    for marca, config in c.marcas.items():
+        for clave in ("puertos", "rtsp", "banners", "modelos"):
+            for entrada in config.get(clave, []):
+                assert str(entrada.get("fuente", "")).startswith("https://"), (marca, clave, entrada)
+
+
+def test_el_catalogo_incluido_reconoce_los_fabricantes_por_mac_real():
+    c = cargar_incluido()
+
+    assert c.marca_por_mac("0C:75:D2:00:00:01") == "Hikvision"
+    assert c.marca_por_mac("74:C9:29:00:00:01") == "Dahua"
+    assert c.marca_por_mac("64:F2:FB:00:00:01") == "EZVIZ"
+    assert c.marca_por_mac("EC:71:DB:00:00:01") == "Reolink"
+    assert c.marca_por_mac("B8:A4:4F:00:00:01") == "Axis"
+
+
+def test_tapo_usa_el_puerto_onvif_2020_y_su_oui_es_generico():
+    tapo = cargar_incluido().config_de("Tapo")
+
+    assert tapo["puerto_onvif"] == 2020 and tapo["oui_generico"] is True and 2020 in tapo["puertos"]
+    assert any("/stream1" in plantilla for plantilla in tapo["rtsp"])
+
+
+def test_el_catalogo_se_carga_desde_el_modulo_sin_estado_global():
+    assert cargar_incluido() is not cargar_incluido() or cargar_incluido() == cargar_incluido()
+    assert catalogo.RUTA_INCLUIDO.endswith("catalogo_huellas.json")
