@@ -9,7 +9,13 @@ from datetime import datetime
 from typing import Optional
 from urllib.parse import quote, urlparse
 
+import requests
+
 from app.deteccion.modelos import Capacidades, limpiar_texto
+
+
+TIEMPO_LIMITE_SEG = 8          # sin limite, un equipo que acepta la conexion y no contesta congelaria la app
+MAXIMO_BD = 60                 # tamano de Marca y Firmware en cam.Camaras
 
 
 class ErrorAutenticacion(Exception):
@@ -39,10 +45,10 @@ class PerfilOnvif:
 
 def enmascarar_url(url: str) -> str:
     """La URL sin usuario ni clave (`rtsp://***:***@host/...`) para mostrarla o registrarla."""
-    partes = urlparse(url or "")
-    if "@" not in partes.netloc:
+    if not url or "@" not in url:
         return url or ""
-    return url.replace(partes.netloc, "***:***@" + partes.netloc.rsplit("@", 1)[1], 1)
+    esquema = url.split("://", 1)[0] + "://" if "://" in url else ""
+    return f"{esquema}***:***@{url.rsplit('@', 1)[1]}"           # tambien oculta claves con # o / sin citar
 
 
 def url_con_credenciales(url: str, usuario: str, clave: str, ip: Optional[str] = None) -> str:
@@ -71,6 +77,24 @@ def url_de_canal(url: str, canal: int) -> Optional[str]:
     return None
 
 
+def _con_host(url: str, ip: str) -> str:
+    """La misma URL pero apuntando a `ip` (conserva el puerto)."""
+    try:
+        partes = urlparse(url)
+        netloc = ip + (f":{partes.port}" if partes.port else "")
+    except ValueError:
+        return url
+    return partes._replace(netloc=netloc).geturl()
+
+
+def _transporte():
+    """Transporte de zeep sin el proxy del sistema y con tiempo limite."""
+    from zeep.transports import Transport
+    sesion = requests.Session()
+    sesion.trust_env = False
+    return Transport(session=sesion, timeout=TIEMPO_LIMITE_SEG, operation_timeout=TIEMPO_LIMITE_SEG)
+
+
 def _sin_clave(texto: str, clave: str) -> str:
     return texto.replace(clave, "***") if clave else texto
 
@@ -95,8 +119,18 @@ class ClienteOnvifReal:
             camara = _camara_onvif()
         except ImportError:
             raise ErrorPerfil("onvif-zeep no esta instalado") from None
-        self._cam = camara(ip, puerto, usuario, clave)
+        # el constructor de onvif-zeep YA autentica (GetCapabilities): sus fallos tambien se traducen
+        self._cam = self._llamar(lambda: camara(ip, puerto, usuario, clave, transport=_transporte()))
+        self._forzar_xaddrs(ip)
         self._media = None
+
+    def _forzar_xaddrs(self, ip):
+        """Las direcciones de servicio las dicta el EQUIPO: se fuerzan a su propia IP para que ni el usuario ni el digest de
+        la clave viajen a otro host."""
+        xaddrs = getattr(self._cam, "xaddrs", None)
+        if isinstance(xaddrs, dict):
+            for servicio, url in list(xaddrs.items()):
+                xaddrs[servicio] = _con_host(str(url), ip)
 
     def _traducir(self, error: Exception):
         texto = str(error).lower()
@@ -176,6 +210,10 @@ def perfilar(ip: str, puerto: int, usuario: str, clave: str, cliente_fabrica=Non
             raise ErrorPerfil("El equipo no informa ningun perfil de video.")
         canales = max(1, int(cliente.fuentes_video()))
         uri = cliente.stream_uri(perfiles[0]["token"])
+        partes = urlparse(uri or "")
+        if partes.scheme != "rtsp" or not partes.hostname or (partes.port or 0) < 0:      # .port lanza ValueError si es invalido
+            raise ErrorPerfil("El equipo devolvio una direccion de video no valida.")
+        url_video = url_con_credenciales(uri, usuario, clave, ip=ip)
         try:
             hora = cliente.fecha_hora()
         except Exception:
@@ -188,11 +226,10 @@ def perfilar(ip: str, puerto: int, usuario: str, clave: str, cliente_fabrica=Non
         raise ErrorPerfil(_sin_clave(f"No se pudo leer el perfil ONVIF ({type(error).__name__}).", clave)) from None
     ptz = bool(nodos) and any(n.get("pan_tilt") for n in nodos)
     ptz_zoom = ptz and any(n.get("zoom") for n in nodos)
-    firmware = limpiar_texto(info.get("FirmwareVersion")) or None
+    firmware = limpiar_texto(info.get("FirmwareVersion"), MAXIMO_BD) or None
     capacidades = Capacidades(
         ptz=ptz, ptz_zoom=ptz_zoom, canales=canales, firmware=firmware, hora_camara_utc=hora,
         perfiles=[{"nombre": limpiar_texto(p.get("nombre")), "ancho": p.get("ancho"), "alto": p.get("alto")}
                   for p in perfiles[:8]])
-    return PerfilOnvif(marca=limpiar_texto(info.get("Manufacturer")), modelo=limpiar_texto(info.get("Model")),
-                       firmware=firmware, capacidades=capacidades,
-                       url_rtsp=url_con_credenciales(uri, usuario, clave, ip=ip))
+    return PerfilOnvif(marca=limpiar_texto(info.get("Manufacturer"), MAXIMO_BD), modelo=limpiar_texto(info.get("Model")),
+                       firmware=firmware, capacidades=capacidades, url_rtsp=url_video)

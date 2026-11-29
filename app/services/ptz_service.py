@@ -1,5 +1,5 @@
 import time
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
@@ -23,7 +23,9 @@ DIRECCIONES = {
 def _datos_conexion(url_rtsp, marca):
     partes = urlparse(url_rtsp)
     puerto = PUERTOS_ONVIF_POR_MARCA.get(marca, PUERTO_ONVIF_POR_DEFECTO)
-    return partes.hostname, puerto, partes.username, partes.password
+    # el radar cita usuario y clave en la URL (p@ss -> p%40ss): se decodifican para el servicio ONVIF
+    return (partes.hostname, puerto, unquote(partes.username) if partes.username else partes.username,
+            unquote(partes.password) if partes.password else partes.password)
 
 
 class MovimientoPTZThread(QThread):

@@ -170,7 +170,7 @@ class _Servicio:
 class _CamaraFalsa:
     creada = []
 
-    def __init__(self, ip, puerto, usuario, clave, error=None):
+    def __init__(self, ip, puerto, usuario, clave, error=None, **k):
         _CamaraFalsa.creada.append((ip, puerto, usuario, clave))
         self.devicemgmt = _Servicio(error)
 
@@ -186,7 +186,7 @@ def test_el_cliente_real_se_construye_con_onvifcamera_y_lee_la_informacion(monke
 
 @pytest.mark.parametrize("mensaje", ["Sender not Authorized", "NotAuthorized", "401 Unauthorized"])
 def test_el_cliente_real_traduce_un_fallo_de_autenticacion(monkeypatch, mensaje):
-    monkeypatch.setattr(po, "_camara_onvif", lambda: (lambda *a: _CamaraFalsa(*a, error=Exception(mensaje))))
+    monkeypatch.setattr(po, "_camara_onvif", lambda: (lambda *a, **k: _CamaraFalsa(*a, error=Exception(mensaje))))
     cliente = po.ClienteOnvifReal("192.168.1.30", 80, "admin", CLAVE)
 
     with pytest.raises(ErrorAutenticacion):
@@ -194,7 +194,7 @@ def test_el_cliente_real_traduce_un_fallo_de_autenticacion(monkeypatch, mensaje)
 
 
 def test_el_cliente_real_traduce_una_conexion_rechazada_a_sin_onvif(monkeypatch):
-    monkeypatch.setattr(po, "_camara_onvif", lambda: (lambda *a: _CamaraFalsa(*a, error=ConnectionRefusedError("x"))))
+    monkeypatch.setattr(po, "_camara_onvif", lambda: (lambda *a, **k: _CamaraFalsa(*a, error=ConnectionRefusedError("x"))))
     cliente = po.ClienteOnvifReal("192.168.1.30", 80, "admin", CLAVE)
 
     with pytest.raises(ErrorSinOnvif):

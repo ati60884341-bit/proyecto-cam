@@ -1,6 +1,7 @@
 import math
 
 from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtGui import QTextCursor
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QGroupBox, QPushButton,
     QLabel, QLineEdit, QTextEdit, QCheckBox, QDialog, QScrollArea, QComboBox,
@@ -375,7 +376,14 @@ class DashboardView(QWidget):
         dialogo.exec()
 
     def registrar_evento(self, texto):
-        self.texto_log.append(texto)
+        # el texto puede traer datos de la red (modelo, nombre...): se inserta como TEXTO PLANO, nunca se interpreta como HTML
+        # (append() lo interpretaria; escapar tampoco sirve: mostraria '&amp;' literal)
+        cursor = self.texto_log.textCursor()
+        cursor.movePosition(QTextCursor.MoveOperation.End)
+        if not self.texto_log.document().isEmpty():
+            cursor.insertBlock()
+        cursor.insertText(str(texto))
+        self.texto_log.verticalScrollBar().setValue(self.texto_log.verticalScrollBar().maximum())
 
     def zona_widget(self, nombre_zona):
         return self.zona_frames.get(nombre_zona)

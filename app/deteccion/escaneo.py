@@ -2,6 +2,7 @@
 
 NO usa credenciales (no tiene parametros para ellas): lo unico que pide a un equipo es lo que responde sin autenticarse. Una
 fuente que falla no tumba a las demas: queda como motivo en cada dispositivo."""
+import inspect
 import ipaddress
 import threading
 from typing import Optional
@@ -33,14 +34,41 @@ def _local(etiqueta: str) -> str:
     return etiqueta.rsplit("}", 1)[-1]
 
 
+def _leer_acotado(respuesta) -> Optional[bytes]:
+    """El cuerpo de la respuesta SIN pasarse del tope (un equipo hostil puede mandar sin fin); None si lo excede."""
+    if not hasattr(respuesta, "iter_content"):
+        cuerpo = respuesta.content
+        return cuerpo if cuerpo is not None and len(cuerpo) <= MAXIMO_RESPUESTA_ONVIF else None
+    recibido = b""
+    for trozo in respuesta.iter_content(4096):
+        recibido += trozo
+        if len(recibido) > MAXIMO_RESPUESTA_ONVIF:
+            return None
+    return recibido
+
+
+class _Cuerpo:
+    def __init__(self, estado, contenido):
+        self.status_code, self.content = estado, contenido
+
+
+def _post_seguro(url, **kwargs):
+    """POST que NO sigue redirecciones (una camara no puede mandarnos a otro host), ignora el proxy del sistema y lee un
+    maximo de bytes."""
+    with requests.Session() as sesion:
+        sesion.trust_env = False
+        respuesta = sesion.post(url, allow_redirects=False, stream=True, **kwargs)
+        return _Cuerpo(respuesta.status_code, _leer_acotado(respuesta))
+
+
 class RedReal:
     """La red de verdad: cada metodo delega en las sondas. Se sustituye entera por una falsa en los tests."""
 
-    def __init__(self, enviar_http=requests.post):
+    def __init__(self, enviar_http=_post_seguro):
         self._enviar_http = enviar_http
 
-    def descubrir_onvif(self):
-        return ws_discovery.descubrir_onvif()
+    def descubrir_onvif(self, cancelar=lambda: False):
+        return ws_discovery.descubrir_onvif(cancelar=cancelar)
 
     def tabla_arp(self):
         return sondas.leer_tabla_arp()
@@ -63,8 +91,8 @@ class RedReal:
                 return None
             r = self._enviar_http(xaddr, data=_SOLICITUD_INFO.encode("utf-8"), timeout=3,
                                   headers={"Content-Type": "application/soap+xml; charset=utf-8"})
-            contenido = r.content
-            if r.status_code != 200 or len(contenido) > MAXIMO_RESPUESTA_ONVIF or b"<!" in contenido.replace(b"<!--", b""):
+            contenido = _leer_acotado(r)
+            if r.status_code != 200 or contenido is None or not ws_discovery.es_texto_seguro(contenido):
                 return None
             campos = {_local(e.tag): (e.text or "") for e in ElementTree.fromstring(contenido).iter()}
             info = {k: campos[k] for k in ("Manufacturer", "Model", "FirmwareVersion") if campos.get(k)}
@@ -91,9 +119,11 @@ def escanear(rango: str, catalogo: Catalogo, red=None, progreso=None, cancelar=l
 
     resultado_ws: list = []
 
+    acepta_cancelar = bool(inspect.signature(red.descubrir_onvif).parameters)
+
     def _descubrir():
         try:
-            resultado_ws.extend(red.descubrir_onvif())
+            resultado_ws.extend(red.descubrir_onvif(cancelar) if acepta_cancelar else red.descubrir_onvif())
         except Exception as error:
             fallos["descubrimiento"] = f"no se pudo usar WS-Discovery ({type(error).__name__})"
 

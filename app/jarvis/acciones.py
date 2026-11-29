@@ -365,7 +365,7 @@ _REGLAS_PROHIBIDAS = (
     # buscar o agregar camaras abre el radar y toca la red: solo a mano, en pantalla (Radar, Tarea 10)
     ({"busca", "buscar", "escanea", "escanear", "detecta", "detectar", "descubre", "descubrir", "agrega", "agregar", "anade",
       "anadir", "registra", "registrar", "conecta", "conectar", "encuentra", "encontrar"},
-     {"camara", "camaras", "red", "radar", "nvr", "dvr"}),
+     {"camara", "camaras", "red", "radar", "nvr", "dvr"}, {"zoom"}),     # 'agrega zoom a la camara' no es agregar una camara
     # los alias de zona cambian como se interpreta una orden hablada: solo se crean y se quitan a mano (Tanda 2)
     ({"crea", "crear", "agrega", "agregar", "anade", "anadir", "registra", "configura", "configurar", "cambia",
       "cambiar", "modifica", "edita", "pon", "poner", "quita", "quitar", "borra", "borrar", "elimina", "eliminar"},

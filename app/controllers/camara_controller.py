@@ -4,7 +4,7 @@ from PyQt6.QtWidgets import QMessageBox
 
 from app.controllers.radar_controller import RadarController
 from app.models import camara_model, zona_alias_model, zona_model
-from app.services import alias_zona_service
+from app.services import alias_zona_service, registro_camaras_service
 from app.views.radar_view import RadarDialog
 
 
@@ -107,7 +107,8 @@ class CamaraController:
             QMessageBox.warning(self.view, "No se pudo quitar la camara", str(exc))
             return
         self.cargar()
-        self.on_camara_quitada(camara["Zona"])
+        if registro_camaras_service.requiere_video(camara):
+            self.on_camara_quitada(camara["Zona"])      # una detectada sin credenciales nunca tuvo hilo: no se para la de la zona
 
     # ---------------- radar de camaras (solo Administrador) ----------------
     def abrir_radar(self):

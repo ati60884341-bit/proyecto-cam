@@ -246,6 +246,9 @@ def test_registrar_un_equipo_que_no_se_escaneo_se_ignora(montar):
 
 def credenciales(e, ip="192.168.1.10", usuario="admin", clave=CLAVE):
     e.vista.credenciales_solicitadas.emit({"ip": ip, "usuario": usuario, "clave": clave})
+    if e.c._hilo_perfil is not None:                       # el perfil se lee en un hilo aparte
+        e.c._hilo_perfil.wait(5000)
+    QApplication.processEvents()
     QApplication.processEvents()
 
 

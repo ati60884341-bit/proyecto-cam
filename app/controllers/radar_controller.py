@@ -47,6 +47,38 @@ class HiloEscaneo(QThread):
             self.fallo.emit(f"El escaneo falló ({type(error).__name__}).")      # nunca el texto del error: podria traer datos
 
 
+class HiloPerfil(QThread):
+    """Lee el perfil ONVIF fuera del hilo de la interfaz (un equipo que no contesta no debe congelar la app). La clave solo
+    vive en este objeto mientras corre."""
+
+    listo = pyqtSignal(object)
+    fallo = pyqtSignal(str, str)                       # (tipo, mensaje): auth | sin_onvif | perfil | otro
+
+    def __init__(self, perfilar, ip, puerto, usuario, clave, parent=None):
+        super().__init__(parent)
+        self._perfilar, self._ip, self._puerto, self._usuario, self._clave = perfilar, ip, puerto, usuario, clave
+
+    def run(self):
+        try:
+            perfil = self._perfilar(self._ip, self._puerto, self._usuario, self._clave)
+        except ErrorAutenticacion:
+            self.fallo.emit("auth", "")
+        except ErrorSinOnvif:
+            self.fallo.emit("sin_onvif", "")
+        except ErrorPerfil as error:
+            self.fallo.emit("perfil", str(error))
+        except Exception as error:
+            traceback.print_exc()
+            self.fallo.emit("otro", type(error).__name__)
+        else:
+            self.listo.emit(perfil)
+        finally:
+            self._clave = ""                           # ya no hace falta
+
+
+ESPERA_AL_CERRAR_MS = 20000      # peor caso de un escaneo (WS-Discovery + banners) y de un perfil: hilos sin colgar
+
+
 class RadarController:
     def __init__(self, view, usuario, escanear=escaneo.escanear, perfilar=perfil_onvif.perfilar,
                  registrar=registro.registrar, dar_credenciales=registro.dar_credenciales,
@@ -59,6 +91,8 @@ class RadarController:
         self._zonas = zonas or (lambda: [z["Nombre"] for z in zona_model.listar()])
         self.catalogo = catalogo
         self._hilo: Optional[HiloEscaneo] = None
+        self._hilo_perfil: Optional[HiloPerfil] = None
+        self._ip_perfil: Optional[str] = None
         self._dispositivos: dict = {}      # ip -> dict del dispositivo escaneado
         self._registradas: dict = {}       # ip -> fila de camara
         self._perfiles: dict = {}          # ip -> PerfilOnvif (la URL lleva la clave: es la unica copia, nunca se muestra)
@@ -107,7 +141,7 @@ class RadarController:
             self.view.set_estado(str(error))
             return
         self.view.limpiar()
-        self._dispositivos.clear(), self._registradas.clear(), self._perfiles.clear(), self._canales.clear()
+        self._dispositivos.clear()                    # lo ya registrado se recuerda: volver a escanear no lo duplica
         self.view.set_escaneando(True)
         self.view.set_estado(f"Escaneando {rango}…")
         hilo = HiloEscaneo(rango, self.catalogo, self._escanear)
@@ -146,7 +180,9 @@ class RadarController:
         """Cancela un escaneo en curso y espera al hilo (al cerrar el radar o la sesion no queda ningun hilo vivo)."""
         if self._hilo is not None:
             self._hilo.cancelar()
-            self._hilo.wait(3000)
+            self._hilo.wait(ESPERA_AL_CERRAR_MS)
+        if self._hilo_perfil is not None:
+            self._hilo_perfil.wait(ESPERA_AL_CERRAR_MS)
 
     # ---------------- registro ----------------
     @staticmethod
@@ -164,11 +200,17 @@ class RadarController:
         d = self._dispositivos.get(ip)
         if d is None or not zona:
             return
+        if ip in self._registradas:
+            self.view.set_estado("Ese equipo ya está registrado.")
+            return
         try:
             fila = self._registrar(Dispositivo(**d), zona)
         except Exception as error:
             traceback.print_exc()
-            self.view.set_estado(f"No se pudo registrar la cámara ({type(error).__name__}).")
+            if "invalid column" in str(error).lower():
+                self.view.set_estado("Falta ejecutar db/08_camaras_perfil.sql en la base de datos para registrar cámaras.")
+            else:
+                self.view.set_estado(f"No se pudo registrar la cámara ({type(error).__name__}).")
             return
         self._registradas[ip] = fila
         self._on_aviso(f"Cámara {self._descripcion(d['marca'], d['modelo'], ip)} detectada y registrada en {zona}. "
@@ -213,20 +255,31 @@ class RadarController:
         if fila is None or d is None:
             self.view.set_estado("Registra primero la cámara en una zona y luego dale su usuario y clave.")
             return
-        try:
-            perfil = self._perfilar(ip, self._puerto_onvif(d), datos["usuario"], datos["clave"])
-        except ErrorAutenticacion:
+        if self._hilo_perfil is not None and self._hilo_perfil.isRunning():
+            self.view.set_estado("Ya hay una lectura de perfil en curso.")
+            return
+        self.view.set_estado("Leyendo el perfil de la cámara…")
+        self._ip_perfil = ip
+        hilo = HiloPerfil(self._perfilar, ip, self._puerto_onvif(d), datos["usuario"], datos["clave"])
+        hilo.listo.connect(self._on_perfil_listo)
+        hilo.fallo.connect(self._on_perfil_fallo)
+        self._hilo_perfil = hilo
+        hilo.start()
+
+    def _on_perfil_fallo(self, tipo, mensaje):
+        if tipo == "auth":
             self.view.set_estado("Usuario o clave incorrectos.")
-            return
-        except ErrorSinOnvif:
+        elif tipo == "sin_onvif":
             self.view.set_estado("El equipo no responde ONVIF en ese puerto (¿ONVIF apagado?).")
-            return
-        except ErrorPerfil as error:
-            self.view.set_estado(str(error))
-            return
-        except Exception as error:
-            traceback.print_exc()
-            self.view.set_estado(f"No se pudo leer el perfil ({type(error).__name__}).")
+        elif tipo == "perfil":
+            self.view.set_estado(mensaje)
+        else:
+            self.view.set_estado(f"No se pudo leer el perfil ({mensaje}).")
+
+    def _on_perfil_listo(self, perfil):
+        ip = self._ip_perfil
+        fila, d = self._registradas.get(ip), self._dispositivos.get(ip)
+        if fila is None or d is None:
             return
         try:
             nueva = self._dar_credenciales(fila, perfil)

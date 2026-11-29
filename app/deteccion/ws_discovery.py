@@ -34,13 +34,25 @@ def construir_probe(id_mensaje: str, tipo: str = "dn:NetworkVideoTransmitter") -
     return _PROBE.format(id=id_mensaje, tipo=tipo).encode("utf-8")
 
 
+def es_texto_seguro(datos) -> bool:
+    """Un datagrama/respuesta que se puede parsear sin riesgo: bytes de tamano acotado, UTF-8 puro (nada de UTF-16 ni
+    nulos, que esquivarian el filtro) y sin DOCTYPE/ENTITY (XML bombs)."""
+    if not isinstance(datos, (bytes, bytearray)) or not datos or len(datos) > MAXIMO_DATAGRAMA or b"\x00" in datos:
+        return False
+    try:
+        bytes(datos).decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return not _PELIGRO.search(datos)
+
+
 def _local(etiqueta: str) -> str:
     return etiqueta.rsplit("}", 1)[-1]
 
 
 def interpretar_respuesta(datos: bytes) -> Optional[dict]:
     """{"ip","xaddrs","scopes","tipos"} de una respuesta ProbeMatches, o None si no es una respuesta valida y segura."""
-    if not isinstance(datos, (bytes, bytearray)) or not datos or len(datos) > MAXIMO_DATAGRAMA or _PELIGRO.search(datos):
+    if not es_texto_seguro(datos):
         return None
     try:
         raiz = ElementTree.fromstring(bytes(datos))
@@ -82,7 +94,7 @@ def parsear_scopes(scopes) -> dict:
 
 
 def descubrir_onvif(abrir_socket=socket.socket, espera: float = 3.0, reloj=time.monotonic,
-                    nuevo_id=uuid.uuid4) -> list:
+                    nuevo_id=uuid.uuid4, cancelar=lambda: False) -> list:
     """Envia las sondas y reune, durante `espera` segundos, un resultado por IP (el primero que llega)."""
     s = None
     try:
@@ -94,7 +106,7 @@ def descubrir_onvif(abrir_socket=socket.socket, espera: float = 3.0, reloj=time.
             s.sendto(construir_probe(f"uuid:{nuevo_id()}", tipo), GRUPO)
         limite = reloj() + espera
         encontrados = {}
-        while reloj() < limite:
+        while reloj() < limite and not cancelar():
             try:
                 datos, origen = s.recvfrom(MAXIMO_DATAGRAMA + 1)
             except socket.timeout:
@@ -102,7 +114,8 @@ def descubrir_onvif(abrir_socket=socket.socket, espera: float = 3.0, reloj=time.
             if not es_privada(origen[0]):
                 continue
             r = interpretar_respuesta(datos)
-            if r is not None and r["ip"] not in encontrados:
+            # la IP es la del REMITENTE: un equipo no puede hablar por otro diciendo otra direccion en su XAddr
+            if r is not None and r["ip"] == origen[0] and r["ip"] not in encontrados:
                 encontrados[r["ip"]] = r
         return list(encontrados.values())
     except OSError:

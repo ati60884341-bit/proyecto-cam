@@ -7,7 +7,28 @@ import json
 from typing import Optional
 
 from app.deteccion.modelos import Capacidades, Dispositivo, limpiar_texto
+from app.deteccion.catalogo import cargar_incluido
 from app.models import camara_model, zona_model
+
+MAXIMO_CANALES = 64
+MAXIMO_MARCA = 60            # tamano de Marca en cam.Camaras
+_CATALOGO = []
+
+
+def _catalogo():
+    if not _CATALOGO:
+        try:
+            _CATALOGO.append(cargar_incluido())
+        except Exception:
+            return None
+    return _CATALOGO[0]
+
+
+def _marca_normalizada(cruda: str) -> str:
+    """'HIKVISION' o 'TP-Link' (lo que dice el equipo) -> la marca del catalogo ('Hikvision', 'Tapo'); si no se reconoce, el texto tal cual."""
+    catalogo = _catalogo()
+    coinciden = catalogo.marcas_por_alias(cruda) if catalogo else []
+    return coinciden[0] if coinciden else cruda
 
 
 def requiere_video(camara: dict) -> bool:
@@ -43,11 +64,9 @@ def _categoria(dispositivo: Dispositivo, caps: Optional[Capacidades]) -> str:
 
 def _datos(dispositivo: Dispositivo, perfil):
     caps = perfil.capacidades if perfil else None
-    marca = limpiar_texto(perfil.marca) if perfil and perfil.marca else dispositivo.marca
-    if dispositivo.marca != "Desconocida" and perfil and not perfil.marca:
-        marca = dispositivo.marca
+    marca = _marca_normalizada(limpiar_texto(perfil.marca, MAXIMO_MARCA)) if perfil and perfil.marca else dispositivo.marca
     modelo = (perfil.modelo if perfil and perfil.modelo else dispositivo.modelo) or None
-    return caps, marca or "Desconocida", modelo
+    return caps, limpiar_texto(marca, MAXIMO_MARCA) or "Desconocida", modelo
 
 
 def registrar(dispositivo: Dispositivo, zona: str, nombre: Optional[str] = None, perfil=None,
@@ -89,6 +108,7 @@ def canales_de(equipo: dict, perfil) -> list:
     n = perfil.capacidades.canales
     if n <= 1:
         return []
+    n = min(n, MAXIMO_CANALES)                  # un equipo hostil no puede llenar la tabla con miles de filas
     ip = equipo.get("Ip") or equipo.get("ip") or ""
     modelo = perfil.modelo or equipo.get("Modelo") or equipo.get("modelo") or ""
     marca = perfil.marca or equipo.get("Marca") or equipo.get("marca") or "Desconocida"
