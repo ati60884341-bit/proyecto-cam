@@ -1,11 +1,19 @@
+import pathlib
 import types
 from datetime import datetime, timedelta
 
 import pytest
-from PyQt6.QtCore import QObject, pyqtSignal
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtCore import QObject, Signal
+from PySide6.QtWidgets import QApplication
 
 _app = QApplication.instance() or QApplication([])
+
+# Los tests de la rama "main" son SCRIPTS ("Correr con: python tests/xxx.py"): al importarlos corren y hasta cierran el
+# proceso (os._exit). pytest no los importa; tests/test_scripts_de_main.py los ejecuta uno por uno en un proceso aparte.
+collect_ignore = [
+    str(p) for p in (pathlib.Path(__file__).parent / "tests").glob("test_*.py")
+    if "Correr con" in p.read_text(encoding="utf-8")[:200]
+]
 
 
 class CamaraFalsa(QObject):
@@ -15,16 +23,19 @@ class CamaraFalsa(QObject):
     conectado directo a un slot que esperaba dos argumentos) quede
     atrapado por un test en vez de pasar inadvertido."""
 
-    frame_listo = pyqtSignal(object)
-    estado_cambiado = pyqtSignal(str)
-    sabotaje_detectado = pyqtSignal(str, str, str)
+    frame_listo = Signal(object)
+    estado_cambiado = Signal(str)
+    sabotaje_detectado = Signal(str, str, str, bool)
 
     def __init__(self, exportar_evidencia=None):
         super().__init__()
         self._exportar_evidencia = exportar_evidencia or (lambda prefijo: (None, None))
 
-    def exportar_evidencia(self, prefijo):
+    def exportar_evidencia(self, prefijo, jpgs=None, es_simulacro=False):
         return self._exportar_evidencia(prefijo)
+
+    def confirmar_entrega(self):
+        pass
 
     def capturar_snapshot(self):
         return None
@@ -74,22 +85,30 @@ class EtiquetaFalsa:
 
 
 class VistaFalsa(QObject):
-    capturar_evidencia = pyqtSignal(str)
-    ampliar_zona = pyqtSignal(str)
-    reconectar_zona = pyqtSignal(str)
-    comando_manual_enviado = pyqtSignal(str)
-    asistente_voz_alternado = pyqtSignal(bool, object)
-    deteccion_gesto_alternada = pyqtSignal(bool)
-    deteccion_amenaza_alternada = pyqtSignal(bool)
-    resumen_solicitado = pyqtSignal()
-    panico_manual = pyqtSignal()
-    fatiga_confirmada = pyqtSignal()
-    voz_silenciada = pyqtSignal(bool)
-    calibracion_solicitada = pyqtSignal()
+    capturar_evidencia = Signal(str)
+    ampliar_zona = Signal(str)
+    reconectar_zona = Signal(str)
+    comando_manual_enviado = Signal(str)
+    asistente_voz_alternado = Signal(bool, object)
+    deteccion_gesto_alternada = Signal(bool)
+    deteccion_amenaza_alternada = Signal(bool)
+    resumen_solicitado = Signal()
+    panico_manual = Signal()
+    fatiga_confirmada = Signal()
+    voz_silenciada = Signal(bool)
+    calibracion_solicitada = Signal()
+    hablar_presionado = Signal()
+    hablar_soltado = Signal()
+    alarma_silenciada = Signal()
+    ocultar_zona = Signal(str)
+    mostrar_zona = Signal(str)
 
     def __init__(self):
         super().__init__()
         self.eventos = []
+        self.lbl_voz_parcial = EtiquetaFalsa()
+        self.lbl_estado_gesto = EtiquetaFalsa()
+        self.ptz_disponible = []
         self.lbl_estado_voz = EtiquetaFalsa()
         self.lbl_escucho = EtiquetaFalsa()
         self.lbl_calibracion = EtiquetaFalsa()
@@ -109,17 +128,35 @@ class VistaFalsa(QObject):
     def zona_widget(self, zona):
         return None
 
+    def set_zona_oculta(self, zona, oculta):
+        pass
+
+    def actualizar_disponibilidad_ptz(self, zonas):
+        self.ptz_disponible = list(zonas)
+
+    def camaras_para_voz(self):
+        return []
+
+    def microfono_seleccionado(self):
+        return None
+
+    def set_alarma_sonando(self, sonando, zonas=()):
+        pass
+
+    def set_boton_confirmar_urgente(self, urgente):
+        pass
+
 
 class AsistenteVozFalso(QObject):
     """Reemplaza AsistenteVozThread: mismas senales (misma aridad) y los parametros de conexion con el gestor de voz."""
 
-    hipotesis_reconocidas = pyqtSignal(object)
-    error_reconocimiento = pyqtSignal(str)
-    escuchando = pyqtSignal(bool)
-    no_entendido = pyqtSignal()
-    descartado_por_voz_propia = pyqtSignal()
-    started = pyqtSignal()
-    finished = pyqtSignal()
+    hipotesis_reconocidas = Signal(object)
+    error_reconocimiento = Signal(str)
+    escuchando = Signal(bool)
+    no_entendido = Signal()
+    descartado_por_voz_propia = Signal()
+    started = Signal()
+    finished = Signal()
     instancias = []
 
     def __init__(self, device_index=None, esta_hablando=None, hablo_desde=None, parent=None):
@@ -185,10 +222,10 @@ class AsistenteFalso(QObject):
     (started/finished sin argumentos). No ejecuta la tarea: el test la
     llama a mano para controlar cuando y con que resultado."""
 
-    respuesta_lista = pyqtSignal(str, bool)
-    no_disponible = pyqtSignal(str)
-    started = pyqtSignal()
-    finished = pyqtSignal()
+    respuesta_lista = Signal(str, bool)
+    no_disponible = Signal(str)
+    started = Signal()
+    finished = Signal()
     instancias = []
 
     def __init__(self, tarea, parent=None):
@@ -254,8 +291,8 @@ class GestorDeVozFalso:
 class TarjetaFalsa(QObject):
     """Mismas senales y metodos que TarjetaConfirmacion; guarda lo ultimo que se le mostro."""
 
-    aceptada = pyqtSignal()
-    cancelada = pyqtSignal()
+    aceptada = Signal()
+    cancelada = Signal()
 
     def __init__(self):
         super().__init__()
@@ -333,3 +370,24 @@ def _alias_de_zona_limpios(monkeypatch):
     configurar_alias({})
     yield
     configurar_alias({})
+
+
+@pytest.fixture(autouse=True)
+def _sin_api_para_la_app_movil(monkeypatch):
+    """AppController levanta la API de la app movil en el puerto 8765: ningun test debe abrir un servidor real ni chocar con
+    una app abierta (el servidor de verdad se prueba en tests/test_api_service.py, que es un script aparte)."""
+    monkeypatch.setattr("app.services.api_service.iniciar_api", lambda *args, **kwargs: None)
+
+
+class DialogoFalsoBase:
+    """Para los dialogos falsos de los tests de ampliar zona: el dialogo real trae senales (linea virtual, IA de personas,
+    zonas, calibracion); cualquier atributo que el falso no defina responde como un MagicMock (sus .connect no hacen nada)."""
+
+    def __getattr__(self, nombre):
+        from unittest.mock import MagicMock
+
+        if nombre.startswith("__"):
+            raise AttributeError(nombre)
+        valor = MagicMock()
+        setattr(self, nombre, valor)
+        return valor

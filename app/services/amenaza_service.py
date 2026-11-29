@@ -2,7 +2,7 @@ import os
 import queue
 import time
 
-from PyQt6.QtCore import QThread, pyqtSignal
+from PySide6.QtCore import QThread, Signal
 
 from app.config import (
     RUTA_MODELO_AMENAZAS, UMBRAL_CONFIANZA_AMENAZA, COOLDOWN_AMENAZA_SEG,
@@ -34,9 +34,9 @@ class DetectorAmenazaThread(QThread):
     zona para no inundar incidencias/evidencia/Telegram mientras el arma
     sigue en cuadro."""
 
-    amenaza_detectada = pyqtSignal(str, list)       # zona, detecciones (gated por cooldown)
-    detecciones_actualizadas = pyqtSignal(str, list)  # zona, detecciones (cada inferencia, para el recuadro en vivo)
-    no_disponible = pyqtSignal(str)
+    amenaza_detectada = Signal(str, list)       # zona, detecciones (gated por cooldown)
+    detecciones_actualizadas = Signal(str, list)  # zona, detecciones (cada inferencia, para el recuadro en vivo)
+    no_disponible = Signal(str)
 
     def __init__(self, parent=None, cargador_modelo=None):
         super().__init__(parent)

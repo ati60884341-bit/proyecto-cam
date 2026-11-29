@@ -8,7 +8,7 @@ volumen alto. Para los pasos de Telegram, el bot y el chat configurados en la pe
 
 ## 1. Alias de zona
 
-1. En SSMS ejecuta `db/07_alias_zonas.sql` (es seguro volver a correrlo). Comprueba que existe `cam.ZonaAlias`.
+1. En SSMS ejecuta `db/16_alias_zonas.sql` (es seguro volver a correrlo). Comprueba que existe `cam.ZonaAlias`.
 2. Abre **Cámaras** → grupo «Alias de zona». Elige **Patio**, escribe `depósito` y pulsa «Agregar alias». Debe aparecer
    en la tabla como `deposito`.
 3. Di **«jarvis, acerca el depósito»**: debe acercar la cámara del Patio.

@@ -1,11 +1,11 @@
 import numpy as np
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication
 
 from conftest import CamaraFalsa
 
 
 def test_camara_agregada_despues_del_detector_le_llega_el_frame_sin_excepcion(construir_controlador, capsys):
-    """Regresion de C1 (revision final): frame_listo es pyqtSignal(object)
+    """Regresion de C1 (revision final): frame_listo es Signal(object)
     (un solo argumento) pero el detector espera (zona, frame) -- conectar la
     señal directo al slot lanzaba TypeError en cada frame emitido, en
     silencio (PyQt lo manda a sys.excepthook, no a quien emite ni a quien

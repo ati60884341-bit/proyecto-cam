@@ -123,7 +123,7 @@ patrones, plantillas RTSP, puerto ONVIF, reglas de modelo `{patron, categoria}`)
   la actualización falla, se sigue con el último catálogo bueno. Nunca se envía nada: solo `GET`.
 - El script de firma del mantenedor (`scripts/firmar_catalogo.py`) y el procedimiento de publicación se documentan.
 
-### 5.6 Persistencia (`db/08_camaras_perfil.sql`, seguro de re-ejecutar; la app funciona si no se corrió)
+### 5.6 Persistencia (`db/17_camaras_perfil.sql`, seguro de re-ejecutar; la app funciona si no se corrió)
 - Quita el `CHECK` de `Marca` (se busca su nombre en `sys.check_constraints`: es anónimo) para admitir cualquier marca.
 - Columnas nuevas en `cam.Camaras`, todas NULL: `Modelo`, `Ip`, `Mac`, `Categoria`, `Firmware`, `Acceso`, `Capacidades` (JSON),
   `IdEquipoPadre` y `Canal` (los canales de un DVR/NVR apuntan al equipo).

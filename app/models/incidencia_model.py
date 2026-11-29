@@ -1,4 +1,4 @@
-from app.database.conexion_bd import query, execute
+from app.database.conexion_bd import query, query_one, execute
 
 # Nunca se atienden por voz (spec 5.2): el modelo lo impone aunque el llamador no lo pida
 TIPOS_NO_ATENDIBLES_POR_VOZ = ("Panico", "Amenaza")
@@ -86,7 +86,7 @@ def atender_varias(ids, excluir_tipos=()):
 
 
 def conteo_por_tipo(zona=None, desde=None, hasta=None, tipo=None):
-    where, params = _filtros(zona, desde, hasta, tipo)
+    where, params = _filtros(zona, desde, hasta, tipo, excluir_tipos=("Simulacro",))
     return query(
         "SELECT i.Tipo, COUNT(*) AS Total FROM cam.Incidencias i "
         "JOIN cam.Zonas z ON z.IdZona = i.IdZona"
@@ -96,10 +96,19 @@ def conteo_por_tipo(zona=None, desde=None, hasta=None, tipo=None):
 
 
 def conteo_por_zona(desde=None, hasta=None, tipo=None):
-    where, params = _filtros(None, desde, hasta, tipo)
+    where, params = _filtros(None, desde, hasta, tipo, excluir_tipos=("Simulacro",))
     return query(
         "SELECT z.Nombre AS Zona, COUNT(*) AS Total FROM cam.Incidencias i "
         "JOIN cam.Zonas z ON z.IdZona = i.IdZona"
         + where + " GROUP BY z.Nombre ORDER BY Total DESC",
         tuple(params),
     )
+
+
+def contar_hoy(incluir_simulacros=False):
+    filtro_tipo = "" if incluir_simulacros else " AND Tipo <> 'Simulacro'"
+    fila = query_one(
+        "SELECT COUNT(*) AS Total FROM cam.Incidencias "
+        "WHERE CAST(FechaHora AS DATE) = CAST(SYSDATETIME() AS DATE)" + filtro_tipo
+    )
+    return fila["Total"] if fila else 0

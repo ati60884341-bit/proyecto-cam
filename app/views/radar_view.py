@@ -1,300 +1,318 @@
-"""Radar de camaras (vista): barrido animado, tabla de equipos con su icono, registro en una zona y credenciales.
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QCheckBox, QPushButton,
+    QMessageBox, QScrollArea, QFrame,
+)
 
-Todo texto que viene de la red se muestra como TEXTO PLANO (nunca HTML). La vista no escanea: emite senales y el controlador
-hace el trabajo."""
-import math
-import re
-from typing import Optional
+from app.deteccion.adaptador import ACCESOS, TIPOS, es_grabador as _es_grabador_info
+from app.views.UI.desplegable import Desplegable
+from app.views.UI.iconos import icono, pixmap_icono
+from app.views.UI.iconos_camara import icono as icono_categoria
+from app.views.UI.panel_mi_red import PanelMiRed
+from app.views.UI.radar_animado import RadarAnimado
 
-from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QBrush, QColor, QConicalGradient, QPainter, QPen
-from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-                             QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
-
-from app.views.UI.iconos_camara import icono
-
-COLUMNAS = ["", "IP", "Marca", "Modelo", "Tipo", "Acceso", "Confianza", "Motivo"]
-TIPOS = {"fija": "Cámara fija", "ptz": "Cámara PTZ", "camara": "Cámara (tipo por confirmar)", "nvr": "NVR", "dvr": "DVR",
-         "canal_dvr": "Canal de DVR/NVR", "desconocida": "Desconocido"}
-ACCESOS = {"completo": "Acceso completo", "sin_credenciales": "Pide usuario y clave", "sin_onvif": "ONVIF no disponible"}
-COLORES = {"fija": "#3a7bd5", "ptz": "#d58a3a", "camara": "#4aa3a3", "nvr": "#2f9e6b", "dvr": "#9b59b6",
-           "canal_dvr": "#d5a33a", "desconocida": "#8a93a3"}
-_CANAL = re.compile(r"canal (\d+)")
-
-
-def _canal_de(d: dict) -> Optional[int]:
-    coincidencia = _CANAL.search(str((d.get("motivos") or {}).get("canal", "")))
-    return int(coincidencia.group(1)) if coincidencia else None
+ESTILO_TARJETA = (
+    "QFrame#tarjetaRadar { background: rgba(23, 27, 36, 230); border: 1px solid #2a303c; border-radius: 10px; }"
+)
+ESTILO_BOTON_BUSCAR = (
+    "QPushButton { background: #1f8f86; color: white; font-weight: bold; font-size: 14px;"
+    " padding: 10px 26px; border-radius: 10px; }"
+    "QPushButton:hover { background: #26a89e; }"
+)
 
 
-def _clave(d: dict) -> str:
-    canal = _canal_de(d)
-    return f"{d.get('ip')}#{canal}" if canal is not None else str(d.get("ip"))
+def _es_grabador(info):
+    return _es_grabador_info(info)
 
 
-class RadarWidget(QWidget):
-    """El barrido: circulos concentricos, un sector que gira mientras se escanea y un punto de color por equipo."""
+def _texto_plano(texto):
+    """Lo que llega de la red (marca, modelo, motivos) es hostil: se muestra SIEMPRE como texto, nunca como HTML."""
+    etiqueta = QLabel(texto)
+    etiqueta.setTextFormat(Qt.TextFormat.PlainText)
+    return etiqueta
 
-    def __init__(self, parent=None):
+
+class TarjetaEquipo(QFrame):
+    """Un equipo encontrado: icono, que es, su IP y botones directos."""
+
+    def __init__(self, info, al_usar_camara, al_usar_grabador, al_reintentar, parent=None):
         super().__init__(parent)
-        self.setMinimumSize(260, 260)
-        self._angulo = 0.0
-        self._equipos: dict = {}                       # clave -> (angulo, radio, categoria)
-        self._temporizador = QTimer(self)
-        self._temporizador.setInterval(40)
-        self._temporizador.timeout.connect(self._avanzar)
+        self.setObjectName("tarjetaRadar")
+        self.setStyleSheet(ESTILO_TARJETA)
+        fila = QHBoxLayout(self)
 
-    @property
-    def activo(self) -> bool:
-        return self._temporizador.isActive()
+        icono_lbl = QLabel()
+        categoria = info.get("categoria")
+        if categoria:
+            icono_lbl.setPixmap(icono_categoria(categoria, 34).pixmap(34, 34))     # un icono propio por categoria de equipo
+        else:
+            icono_lbl.setPixmap(pixmap_icono("dvr" if _es_grabador(info) else "camaras", "#36d6c9", 34))
+        icono_lbl.setFixedSize(42, 42)
+        icono_lbl.setStyleSheet("border: none;")
+        fila.addWidget(icono_lbl)
 
-    @property
-    def cantidad_de_equipos(self) -> int:
-        return len(self._equipos)
+        desconocida = info["marca"] == "Desconocida"
+        titulo = "Equipo sin identificar" if desconocida else f"{info['marca']} {info['modelo']}".strip()
+        if categoria:
+            que_es = TIPOS.get(categoria, TIPOS["desconocida"])
+            if _es_grabador(info) and info.get("canales_detectados", 1) > 1 and categoria != "canal_dvr":
+                que_es += f" con {info['canales_detectados']} canales"
+            acceso = ACCESOS.get(info.get("acceso"))
+            if acceso:
+                que_es += f"  ·  {acceso}"
+        elif _es_grabador(info):
+            que_es = f"Grabador con {info['canales_detectados']} canales"
+        elif desconocida:
+            que_es = "Pide usuario y clave para identificarse"
+        else:
+            que_es = "Camara"
+        textos = QVBoxLayout()
+        lbl_titulo = _texto_plano(titulo)
+        lbl_titulo.setStyleSheet("font-weight: bold; font-size: 13px; border: none;")
+        textos.addWidget(lbl_titulo)
+        lbl_detalle = _texto_plano(f"{info['ip']}  ·  {que_es}")
+        lbl_detalle.setStyleSheet("color: #9aa6b3; border: none;")
+        textos.addWidget(lbl_detalle)
+        motivos = "; ".join(str(m) for m in (info.get("motivos") or {}).values())
+        if motivos:
+            lbl_motivo = _texto_plano(motivos)           # por que no se pudo saber la marca, el modelo o el tipo
+            lbl_motivo.setWordWrap(True)
+            lbl_motivo.setStyleSheet("color: #d6b35a; font-size: 11px; border: none;")
+            textos.addWidget(lbl_motivo)
+        self.setToolTip(
+            f"Encontrado por: {info.get('metodo')}\nPuerto ONVIF: {info.get('puerto_onvif') or '-'}\n"
+            f"Confianza: {info.get('confianza') or '-'}\nMAC: {info.get('mac') or '-'}\n"
+            f"Firmware: {info.get('firmware') or '-'}\nN.º de serie: {info.get('numero_serie') or '-'}"
+        )
+        fila.addLayout(textos, stretch=1)
 
-    def iniciar(self):
-        self._temporizador.start()
-
-    def detener(self):
-        self._temporizador.stop()
-        self.update()
-
-    def limpiar(self):
-        self._equipos.clear()
-        self.update()
-
-    def agregar(self, clave: str, ip: str, categoria: str):
-        """Coloca el equipo en un punto fijo (el mismo siempre para la misma IP)."""
-        semilla = sum(ord(c) * (i + 1) for i, c in enumerate(clave))
-        self._equipos[clave] = ((semilla * 47) % 360, 0.35 + (semilla % 55) / 100.0, categoria)
-        self.update()
-
-    def _avanzar(self):
-        self._angulo = (self._angulo + 6.0) % 360.0
-        self.update()
-
-    def paintEvent(self, evento):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        lado = min(self.width(), self.height()) - 16
-        centro = QPointF(self.width() / 2, self.height() / 2)
-        radio = lado / 2
-        p.fillRect(self.rect(), QColor("#10151c"))
-        p.setPen(QPen(QColor("#2a4a3a"), 1))
-        for fraccion in (0.25, 0.5, 0.75, 1.0):
-            p.drawEllipse(centro, radio * fraccion, radio * fraccion)
-        p.drawLine(QPointF(centro.x() - radio, centro.y()), QPointF(centro.x() + radio, centro.y()))
-        p.drawLine(QPointF(centro.x(), centro.y() - radio), QPointF(centro.x(), centro.y() + radio))
-        if self.activo:
-            gradiente = QConicalGradient(centro, -self._angulo)
-            gradiente.setColorAt(0.0, QColor(60, 220, 120, 140))
-            gradiente.setColorAt(0.12, QColor(60, 220, 120, 0))
-            p.setBrush(QBrush(gradiente))
-            p.setPen(Qt.PenStyle.NoPen)
-            p.drawEllipse(centro, radio, radio)
-        for angulo, fraccion, categoria in self._equipos.values():
-            x = centro.x() + math.cos(math.radians(angulo)) * radio * fraccion
-            y = centro.y() + math.sin(math.radians(angulo)) * radio * fraccion
-            p.setBrush(QBrush(QColor(COLORES.get(categoria, COLORES["desconocida"]))))
-            p.setPen(QPen(QColor("#e8eef7"), 1))
-            p.drawEllipse(QRectF(x - 6, y - 6, 12, 12))
-        p.end()
+        if desconocida or info.get("acceso") == "sin_credenciales":
+            btn_reintentar = QPushButton(" Probar con usuario/clave")
+            btn_reintentar.setToolTip("Usa el usuario y la clave de \"Opciones\" (arriba) solo para este equipo")
+            btn_reintentar.clicked.connect(al_reintentar)
+            fila.addWidget(btn_reintentar)
+        btn_camara = QPushButton(" Agregar como camara")
+        btn_camara.setIcon(icono("camaras", "#e7e9ee", 16))
+        btn_camara.setIconSize(QSize(16, 16))
+        btn_camara.clicked.connect(al_usar_camara)
+        btn_grabador = QPushButton(" Agregar como DVR/NVR")
+        btn_grabador.setIcon(icono("dvr", "#e7e9ee", 16))
+        btn_grabador.setIconSize(QSize(16, 16))
+        btn_grabador.clicked.connect(al_usar_grabador)
+        # el boton que probablemente corresponde va resaltado
+        recomendado = btn_grabador if _es_grabador(info) else btn_camara
+        recomendado.setStyleSheet("QPushButton { background: #1f8f86; color: white; }")
+        fila.addWidget(btn_camara)
+        fila.addWidget(btn_grabador)
 
 
 class RadarView(QWidget):
-    escanear_solicitado = pyqtSignal(str)            # rango
-    cancelar_solicitado = pyqtSignal()
-    registrar_solicitado = pyqtSignal(dict)          # {"ip", "zona"[, "canal"]}
-    credenciales_solicitadas = pyqtSignal(dict)      # {"ip", "usuario", "clave"}
-    demo_alternado = pyqtSignal(bool)                # modo demostracion (equipos de prueba)
+    """Pestana "Radar de camaras": busca solo las camaras y grabadores de la
+    red (sin saber su IP), como SADP de Hikvision o ConfigTool de Dahua.
+    La marca/modelo son reales (el equipo se identifica via ONVIF); si es
+    camara o grabador es una estimacion por cantidad de canales."""
+
+    escanear_solicitado = Signal(dict)  # {escaneo_completo, usuario, clave}
+    reintentar_solicitado = Signal(dict)  # {ip, usuario, clave}
+    usar_en_camaras_solicitado = Signal(dict)
+    usar_en_dvr_solicitado = Signal(dict)
+    demo_alternado = Signal(bool)  # modo demostracion (equipos de prueba simulados)
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        raiz = QVBoxLayout(self)
+        self._dispositivos = {}  # ip -> info, en orden de llegada
+        self._escaneando = False
 
-        self.panel_escaneo = QWidget()
-        fila = QHBoxLayout(self.panel_escaneo)
-        fila.setContentsMargins(0, 0, 0, 0)
-        fila.addWidget(QLabel("Red a escanear:"))
-        self.campo_rango = QLineEdit()
-        self.campo_rango.setPlaceholderText("192.168.1.0/24")
-        self.btn_escanear = QPushButton("Escanear")
-        self.btn_cancelar = QPushButton("Cancelar")
-        self.btn_cancelar.setEnabled(False)
+        externo = QVBoxLayout(self)
+        externo.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        contenido = QWidget()
+        scroll.setWidget(contenido)
+        externo.addWidget(scroll)
+        layout = QVBoxLayout(contenido)
+
+        encabezado = QHBoxLayout()
+        icono_titulo = QLabel()
+        icono_titulo.setPixmap(pixmap_icono("radar", "#36d6c9", 30))
+        encabezado.addWidget(icono_titulo)
+        titulos = QVBoxLayout()
+        titulo = QLabel("Radar de camaras")
+        titulo.setStyleSheet("font-size: 18px; font-weight: bold;")
+        titulos.addWidget(titulo)
+        subtitulo = QLabel("Encuentra las camaras y grabadores conectados a esta red. No hace falta saber su IP.")
+        subtitulo.setStyleSheet("color: #9aa6b3;")
+        titulos.addWidget(subtitulo)
+        encabezado.addLayout(titulos, stretch=1)
+        layout.addLayout(encabezado)
+
+        self.radar = RadarAnimado()
+        layout.addWidget(self.radar)
+
+        self.lbl_progreso = QLabel("Pulse \"Buscar camaras\" para empezar.")
+        self.lbl_progreso.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_progreso.setStyleSheet("color: #9aa6b3;")
+        layout.addWidget(self.lbl_progreso)
+
+        self.btn_escanear = QPushButton(" Buscar camaras")
+        self.btn_escanear.setIcon(icono("radar", "#ffffff", 20))
+        self.btn_escanear.setIconSize(QSize(20, 20))
+        self.btn_escanear.setStyleSheet(ESTILO_BOTON_BUSCAR)
         self.btn_escanear.clicked.connect(self._emitir_escanear)
-        self.campo_rango.returnPressed.connect(self._emitir_escanear)
-        self.btn_cancelar.clicked.connect(self.cancelar_solicitado.emit)
-        self.chk_demo = QCheckBox("Modo demostración (equipos de prueba)")
+        layout.addWidget(self.btn_escanear, alignment=Qt.AlignmentFlag.AlignHCenter)
+
+        opciones = QWidget()
+        v_opciones = QVBoxLayout(opciones)
+        v_opciones.setContentsMargins(0, 0, 0, 0)
+        self.chk_completo = QCheckBox("Busqueda profunda: revisa toda la red (hasta 1 minuto)")
+        self.chk_completo.setToolTip(
+            "Ademas de la busqueda rapida (ONVIF, unos segundos), prueba las 254 direcciones\n"
+            "de la red por el puerto de video 554: encuentra equipos con ONVIF apagado."
+        )
+        v_opciones.addWidget(self.chk_completo)
+        self.chk_demo = QCheckBox("Modo demostración (equipos de prueba simulados)")
+        self.chk_demo.setToolTip(
+            "15 camaras, NVR y DVR de varias marcas, simulados: no toca la red ni la base de datos.\n"
+            "Para darles usuario y clave use admin / demo1234."
+        )
         self.chk_demo.toggled.connect(self.demo_alternado.emit)
-        for w in (self.campo_rango, self.btn_escanear, self.btn_cancelar, self.chk_demo):
-            fila.addWidget(w)
-        raiz.addWidget(self.panel_escaneo)
-
-        centro = QHBoxLayout()
-        self.radar = RadarWidget()
-        centro.addWidget(self.radar)
-        self.tabla = QTableWidget(0, len(COLUMNAS))
-        self.tabla.setHorizontalHeaderLabels(COLUMNAS)
-        self.tabla.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        self.tabla.horizontalHeader().setStretchLastSection(True)
-        self.tabla.setIconSize(QSize(28, 28))
-        self.tabla.verticalHeader().setDefaultSectionSize(34)
-        self.tabla.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.tabla.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.tabla.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        centro.addWidget(self.tabla, 1)
-        raiz.addLayout(centro, 1)
-
-        self.panel_registro = QGroupBox("Registrar el equipo seleccionado")
-        f2 = QHBoxLayout(self.panel_registro)
-        self.combo_zona = QComboBox()
-        self.combo_zona.setEditable(True)
-        self.btn_registrar = QPushButton("Registrar en esa zona")
-        self.btn_registrar.clicked.connect(self._emitir_registrar)
-        f2.addWidget(QLabel("Zona:"))
-        f2.addWidget(self.combo_zona, 1)
-        f2.addWidget(self.btn_registrar)
-        raiz.addWidget(self.panel_registro)
-
-        self.panel_credenciales = QGroupBox("Dar usuario y clave de la cámara (para su video y sus comandos)")
-        f3 = QHBoxLayout(self.panel_credenciales)
+        v_opciones.addWidget(self.chk_demo)
+        fila_credenciales = QHBoxLayout()
+        fila_credenciales.addWidget(QLabel("Usuario:"))
         self.campo_usuario = QLineEdit()
-        self.campo_usuario.setPlaceholderText("Usuario")
+        self.campo_usuario.setPlaceholderText("admin")
+        fila_credenciales.addWidget(self.campo_usuario)
+        fila_credenciales.addWidget(QLabel("Clave:"))
         self.campo_clave = QLineEdit()
-        self.campo_clave.setPlaceholderText("Clave")
         self.campo_clave.setEchoMode(QLineEdit.EchoMode.Password)
-        self.btn_credenciales = QPushButton("Dar credenciales")
-        self.btn_credenciales.clicked.connect(self._emitir_credenciales)
-        for w in (self.campo_usuario, self.campo_clave, self.btn_credenciales):
-            f3.addWidget(w)
-        raiz.addWidget(self.panel_credenciales)
+        fila_credenciales.addWidget(self.campo_clave)
+        v_opciones.addLayout(fila_credenciales)
+        ayuda = QLabel("Opcional. Algunas camaras (ej. Tapo) solo dicen su marca si se les da usuario y clave.")
+        ayuda.setStyleSheet("color: #9aa6b3; font-size: 11px;")
+        v_opciones.addWidget(ayuda)
+        v_opciones.addWidget(PanelMiRed())
+        layout.addWidget(Desplegable("Opciones (busqueda profunda, usuario/clave, red de esta PC)", opciones))
 
-        barra = QHBoxLayout()
-        self.lbl_estado = QLabel("")
-        self.lbl_catalogo = QLabel("")
-        for etiqueta in (self.lbl_estado, self.lbl_catalogo):
-            etiqueta.setTextFormat(Qt.TextFormat.PlainText)          # texto de la red: nunca HTML
-        barra.addWidget(self.lbl_estado, 1)
-        barra.addWidget(self.lbl_catalogo)
-        raiz.addLayout(barra)
+        self.lbl_resultados = QLabel()
+        self.lbl_resultados.setStyleSheet("font-weight: bold; font-size: 14px; color: #7fd6e8;")
+        layout.addWidget(self.lbl_resultados)
+        self.lista = QVBoxLayout()
+        layout.addLayout(self.lista)
+        layout.addStretch(1)
 
-        self._filas: dict = {}                                       # clave -> fila
+    # ---------------- escaneo ----------------
+    def _emitir_escanear(self):
+        self._dispositivos = {}
+        self._limpiar_tarjetas()
+        self.lbl_resultados.setText("")
+        self.escanear_solicitado.emit({
+            "escaneo_completo": self.chk_completo.isChecked(),
+            "usuario": self.campo_usuario.text().strip() or "admin",
+            "clave": self.campo_clave.text(),
+        })
 
-    # ---------------- lo que el controlador ordena ----------------
-    def set_rango(self, texto):
-        self.campo_rango.setText(texto or "")
+    def set_escaneando(self, activo):
+        self._escaneando = activo
+        self.btn_escanear.setEnabled(not activo)
+        self.chk_completo.setEnabled(not activo)
+        self.btn_escanear.setText(" Buscando..." if activo else " Buscar de nuevo")
+        if activo:
+            self.radar.iniciar()
+        else:
+            self.radar.detener()
+            self._mostrar_resultados()
 
-    def set_zonas(self, zonas):
-        actual = self.combo_zona.currentText()
-        self.combo_zona.clear()
-        self.combo_zona.addItems(list(zonas))
-        self.combo_zona.setCurrentText(actual)
+    def actualizar_progreso(self, texto):
+        self.lbl_progreso.setTextFormat(Qt.TextFormat.PlainText)
+        self.lbl_progreso.setText(texto)
 
-    def set_demo(self, activo: bool):
+    def set_demo(self, activo):
         """Marca o desmarca la casilla sin emitir la senal (el controlador la revierte si no se puede)."""
         self.chk_demo.blockSignals(True)
         self.chk_demo.setChecked(activo)
         self.chk_demo.blockSignals(False)
 
-    def set_estado(self, texto):
-        self.lbl_estado.setText(texto or "")
-
-    def set_catalogo(self, texto):
-        self.lbl_catalogo.setText(texto or "")
-
-    def set_escaneando(self, escaneando: bool):
-        self.btn_escanear.setEnabled(not escaneando)
-        self.btn_cancelar.setEnabled(escaneando)
-        if escaneando:
-            self.radar.iniciar()
-        else:
-            self.radar.detener()
-
     def limpiar(self):
-        self.tabla.setRowCount(0)
-        self._filas.clear()
-        self.radar.limpiar()
+        self._dispositivos = {}
+        self._limpiar_tarjetas()
+        self.lbl_resultados.setText("")
 
-    def permitir_escanear(self, permitido: bool):
-        for panel in (self.panel_escaneo, self.panel_registro, self.panel_credenciales):
-            panel.setVisible(permitido)
+    def permitir_escanear(self, permitido):
+        self.btn_escanear.setEnabled(permitido and not self._escaneando)
+        self.chk_demo.setEnabled(permitido)
 
-    def mostrar_dispositivo(self, d: dict):
-        clave = _clave(d)
-        fila = self._filas.get(clave)
-        if fila is None:
-            fila = self.tabla.rowCount()
-            self.tabla.insertRow(fila)
-            self._filas[clave] = fila
-        categoria = d.get("categoria") or "desconocida"
-        celdas = ["", d.get("ip"), d.get("marca"), d.get("modelo") or "—", TIPOS.get(categoria, TIPOS["desconocida"]),
-                  ACCESOS.get(d.get("acceso"), "—"), d.get("confianza"), "; ".join(str(v) for v in (d.get("motivos") or {}).values())]
-        for columna, valor in enumerate(celdas):
-            item = QTableWidgetItem("" if valor is None else str(valor))
-            if columna == 0:
-                item.setIcon(icono(categoria))
-            if columna == 1:
-                item.setData(Qt.ItemDataRole.UserRole, dict(d))
-            self.tabla.setItem(fila, columna, item)
-        self.radar.agregar(clave, str(d.get("ip")), categoria)
+    def agregar_dispositivo(self, info):
+        """Llega uno por hallazgo, mientras se busca (o al reintentar una IP
+        con usuario/clave: reemplaza su tarjeta en vez de duplicarla)."""
+        self._dispositivos[info["ip"]] = info
+        self.radar.agregar_punto(info["ip"])
+        if self._escaneando:
+            n = len(self._dispositivos)
+            self.lbl_resultados.setText(f"{n} equipo{'s' if n != 1 else ''} encontrado{'s' if n != 1 else ''}...")
+        else:
+            self._mostrar_resultados()
 
-    # ---------------- lo que el usuario pide ----------------
-    def _seleccionado(self) -> Optional[dict]:
-        filas = self.tabla.selectionModel().selectedRows()
-        if not filas:
-            return None
-        item = self.tabla.item(filas[0].row(), 1)
-        return item.data(Qt.ItemDataRole.UserRole) if item else None
+    def _limpiar_tarjetas(self):
+        while self.lista.count():
+            widget = self.lista.takeAt(0).widget()
+            if widget:
+                widget.deleteLater()
 
-    def _emitir_escanear(self):
-        rango = self.campo_rango.text().strip()
-        if rango:
-            self.escanear_solicitado.emit(rango)
-
-    def _emitir_registrar(self):
-        d, zona = self._seleccionado(), self.combo_zona.currentText().strip()
-        if d is None or not zona:
+    def _mostrar_resultados(self):
+        self._limpiar_tarjetas()
+        n = len(self._dispositivos)
+        if not n:
+            self.lbl_resultados.setText("No se encontro ningun equipo.")
+            consejo = QLabel(
+                "Revise que esta PC este en la misma red (WiFi o cable) que las camaras, "
+                "o active la busqueda profunda en \"Opciones\"."
+            )
+            consejo.setWordWrap(True)
+            consejo.setStyleSheet("color: #9aa6b3;")
+            self.lista.addWidget(consejo)
             return
-        datos = {"ip": d["ip"], "zona": zona}
-        if _canal_de(d) is not None:
-            datos["canal"] = _canal_de(d)
-        self.registrar_solicitado.emit(datos)
+        self.lbl_resultados.setText(f"{n} equipo{'s' if n != 1 else ''} encontrado{'s' if n != 1 else ''}")
+        for ip in self._dispositivos:
+            self.lista.addWidget(TarjetaEquipo(
+                self._dispositivos[ip],
+                al_usar_camara=lambda _=False, i=ip: self._emitir_usar_en_camaras(i),
+                al_usar_grabador=lambda _=False, i=ip: self._emitir_usar_en_dvr(i),
+                al_reintentar=lambda _=False, i=ip: self._emitir_reintentar(i),
+            ))
 
-    def _emitir_credenciales(self):
-        d, usuario, clave = self._seleccionado(), self.campo_usuario.text().strip(), self.campo_clave.text()
-        if d is None or not usuario or not clave:
+    # ---------------- acciones ----------------
+    def _credenciales_escritas(self):
+        """Usuario/clave escritos en Opciones: se llevan a "Camaras"/"NVR-DVR"
+        para no tener que escribirlos dos veces."""
+        return self.campo_usuario.text().strip(), self.campo_clave.text()
+
+    def _emitir_usar_en_camaras(self, ip):
+        usuario, clave = self._credenciales_escritas()
+        self.usar_en_camaras_solicitado.emit(dict(self._dispositivos[ip], usuario=usuario, clave=clave))
+
+    def _emitir_usar_en_dvr(self, ip):
+        info = self._dispositivos[ip]
+        if not _es_grabador(info):
+            confirmacion = QMessageBox.question(
+                self, "Confirmar",
+                "Este equipo parece una camara suelta (1 sola fuente de video), no un grabador. "
+                "¿Agregarlo como DVR/NVR de todas formas?",
+            )
+            if confirmacion != QMessageBox.StandardButton.Yes:
+                return
+        usuario, clave = self._credenciales_escritas()
+        self.usar_en_dvr_solicitado.emit(dict(info, usuario=usuario, clave=clave))
+
+    def _emitir_reintentar(self, ip):
+        if not self.campo_clave.text():
+            QMessageBox.information(
+                self, "Falta la clave",
+                "Abra \"Opciones\" (arriba), escriba el usuario y la clave de la camara y vuelva a probar.",
+            )
             return
-        self.credenciales_solicitadas.emit({"ip": d["ip"], "usuario": usuario, "clave": clave})
-        self.campo_clave.clear()                                     # la clave no se queda en pantalla
-
-    def hideEvent(self, evento):
-        self.radar.detener()
-        super().hideEvent(evento)
-
-
-class RadarDialog(QDialog):
-    """La ventana del radar. `cerrado` avisa al controlador para cancelar un escaneo en curso."""
-
-    cerrado = pyqtSignal()
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setWindowTitle("Radar de cámaras")
-        self.resize(1000, 640)
-        self.vista = RadarView(self)
-        capa = QVBoxLayout(self)
-        capa.addWidget(self.vista)
-        self._avisado = False
-
-    def _avisar(self):
-        if not self._avisado:
-            self._avisado = True
-            self.cerrado.emit()
-
-    def done(self, resultado):
-        self._avisar()
-        super().done(resultado)
-
-    def closeEvent(self, evento):
-        self._avisar()
-        super().closeEvent(evento)
+        self.reintentar_solicitado.emit({
+            "ip": ip,
+            "usuario": self.campo_usuario.text().strip() or "admin",
+            "clave": self.campo_clave.text(),
+        })

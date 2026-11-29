@@ -1,5 +1,5 @@
-from PyQt6.QtCore import pyqtSignal
-from PyQt6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLabel, QSpinBox, QWidget
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLabel, QSpinBox, QWidget
 
 TIPOS_INCIDENCIA = ["Sabotaje", "Panico", "Fatiga", "Manual", "ComandoVoz", "Amenaza"]
 MINUTOS_MAXIMOS = 525600
@@ -10,7 +10,7 @@ class FiltrosPantalla(QWidget):
     emiten `cambiado`: solo lo emite un cambio del usuario (asi Jarvis puede fijar los filtros sin recargar dos
     veces)."""
 
-    cambiado = pyqtSignal()
+    cambiado = Signal()
 
     def __init__(self, con_tipo=False, con_sin_atender=False, parent=None):
         super().__init__(parent)

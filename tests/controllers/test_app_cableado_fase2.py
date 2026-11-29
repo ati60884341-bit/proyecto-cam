@@ -4,7 +4,7 @@ verificar) estan cableadas entre si."""
 from datetime import datetime
 
 import pytest
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication
 
 from app.controllers.app_controller import AppController
 from app.services.asistente_sensibilidad import MENSAJE_SENSIBLE_VOZ

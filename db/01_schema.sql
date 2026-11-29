@@ -78,7 +78,7 @@ CREATE TABLE cam.Incidencias (
     IdZona        INT NOT NULL REFERENCES cam.Zonas(IdZona),
     IdCamara      INT NULL REFERENCES cam.Camaras(IdCamara),
     IdTurno       INT NULL REFERENCES cam.Turnos(IdTurno),
-    Tipo          NVARCHAR(30) NOT NULL CHECK (Tipo IN (N'Sabotaje', N'Panico', N'Fatiga', N'Manual', N'ComandoVoz', N'Amenaza')),
+    Tipo          NVARCHAR(30) NOT NULL CHECK (Tipo IN (N'Sabotaje', N'Panico', N'Fatiga', N'Manual', N'ComandoVoz', N'Amenaza', N'Simulacro')),
     Severidad     NVARCHAR(20) NOT NULL DEFAULT N'Normal' CHECK (Severidad IN (N'Normal', N'Alta', N'Critica')),
     Descripcion   NVARCHAR(300) NULL,
     FechaHora     DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
@@ -162,7 +162,7 @@ CREATE TABLE cam.ComandosVoz (
     IdUsuario   INT NULL REFERENCES cam.Usuarios(IdUsuario),
     Comando     NVARCHAR(200) NOT NULL,
     Resultado   NVARCHAR(200) NULL,
-    -- auditoria de Jarvis (ver 06_auditoria_comandos.sql para una BD ya creada)
+    -- auditoria de Jarvis (ver 15_auditoria_comandos.sql para una BD ya creada)
     Origen        NVARCHAR(10) NULL CONSTRAINT CK_ComandosVoz_Origen CHECK (Origen IN (N'voz', N'texto', N'boton')),
     ConfirmadaPor NVARCHAR(10) NULL CONSTRAINT CK_ComandosVoz_ConfirmadaPor CHECK (ConfirmadaPor IN (N'voz', N'texto', N'boton', N'directa')),
     FechaHora   DATETIME2 NOT NULL DEFAULT SYSDATETIME()

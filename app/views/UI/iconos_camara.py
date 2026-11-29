@@ -2,9 +2,9 @@
 
 Cada categoria tiene una silueta distinta para reconocerla de un vistazo: camara fija, domo PTZ, camara por confirmar, NVR,
 DVR, canal de un DVR y desconocido."""
-from PyQt6.QtCore import QByteArray, Qt
-from PyQt6.QtGui import QIcon, QPainter, QPixmap
-from PyQt6.QtSvg import QSvgRenderer
+from PySide6.QtCore import QByteArray, Qt
+from PySide6.QtGui import QIcon, QPainter, QPixmap
+from PySide6.QtSvg import QSvgRenderer
 
 _CLARO = "#e8eef7"
 _ENVOLTURA = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">{}</svg>'

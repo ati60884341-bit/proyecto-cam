@@ -129,7 +129,7 @@ def _seccion_5d():
 def test_el_readme_describe_el_radar_sus_limites_y_enlaza_la_guia():
     seccion = _seccion_5d()
 
-    for punto in ("Buscar cámaras (Radar)", "08_camaras_perfil.sql", "no está medida", "prueba_manual_deteccion.md",
+    for punto in ("Buscar cámaras (Radar)", "17_camaras_perfil.sql", "no está medida", "prueba_manual_deteccion.md",
                   "analógicas", "ONVIF apagado", "Administrador", "a mano", "evaluacion_deteccion.md"):
         assert punto in seccion, punto
 
@@ -137,6 +137,6 @@ def test_el_readme_describe_el_radar_sus_limites_y_enlaza_la_guia():
 def test_la_guia_de_prueba_manual_cubre_lo_que_no_se_pudo_probar():
     guia = (RAIZ / "docs" / "resultados" / "prueba_manual_deteccion.md").read_text(encoding="utf-8")
 
-    for paso in ("08_camaras_perfil.sql", "Tapo", "Imou", "Hikvision", "DVR", "NVR", "ONVIF apagado", "jarvis, busca cámaras",
+    for paso in ("17_camaras_perfil.sql", "Tapo", "Imou", "Hikvision", "DVR", "NVR", "ONVIF apagado", "jarvis, busca cámaras",
                  "clave no aparece", "Cancelar", "cierra el diálogo"):
         assert paso in guia, paso

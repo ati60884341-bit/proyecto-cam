@@ -1,6 +1,6 @@
 # CAM — Sistema Inteligente de Videovigilancia y Auditoria
 
-Software de escritorio (Python + PyQt6, arquitectura **MVC**) con base de datos
+Software de escritorio (Python + PySide6, arquitectura **MVC**) con base de datos
 **SQL Server** (triggers de auditoria) para el proyecto "Sistema Inteligente de
 Videovigilancia y Auditoria" (4 zonas: Ingreso, Patio, Estacionamiento, Pasillo).
 
@@ -12,7 +12,7 @@ ProyectoCAM/
   app/
     database/             conexion_bd.py: conexion a SQL Server (pyodbc)
     models/                Modelo: una clase/archivo por entidad (consultas SQL)
-    views/                 Vista: pantallas PyQt6 (login, dashboard, tablas, etc.)
+    views/                 Vista: pantallas PySide6 (login, dashboard, tablas, etc.)
       UI/                   frames y dialogos reutilizables (QFrame, QDialog)
     controllers/           Controlador: logica que conecta vista <-> modelo
     services/              camara (QThread), sabotaje, voz, panico, fatiga, SHA-256
@@ -31,8 +31,8 @@ sqlcmd -S localhost -E -C -i db/03_seed.sql
 ```
 
 Si ya tenia la base creada con una version anterior, ejecute tambien las migraciones
-incrementales (son seguras de re-ejecutar): `db/05_alter_amenaza.sql` y
-`db/06_auditoria_comandos.sql` (agrega a `ComandosVoz` el origen de cada orden de Jarvis
+incrementales (son seguras de re-ejecutar): `db/14_alter_amenaza.sql` y
+`db/15_auditoria_comandos.sql` (agrega a `ComandosVoz` el origen de cada orden de Jarvis
 y como se confirmo; la aplicacion funciona aunque no la corra, solo no guarda esos datos).
 
 Esto crea la base `bd_cam_seguridad`, el esquema `cam` y **5 triggers**:
@@ -47,13 +47,45 @@ Esto crea la base `bd_cam_seguridad`, el esquema `cam` y **5 triggers**:
 
 Puede probarlos con `db/04_test_triggers.sql`.
 
+Para la pestana "NVR / DVR" (alta masiva de canales, ver seccion 4) corra
+tambien `db/06_dispositivos_dvr.sql` una vez (agrega la tabla
+`cam.DispositivosDVR` y dos columnas en `cam.Camaras`, no borra nada de lo
+existente), y `db/07_capacidades_camara.sql` (agrega la columna `TienePTZ`).
+
+Para los "Perfiles de sitio" y la "Bitacora de instalacion" de la misma
+pestana (ver seccion 4) corra tambien `db/10_perfiles_sitio.sql` (agrega
+`cam.PerfilesSitio`) y `db/11_bitacora_instalacion.sql` (agrega
+`cam.BitacoraInstalacion`) — ninguna borra nada existente.
+
+Para que el Centro de Monitoreo agrupe cada grabador como "DVR" o "NVR",
+corra `db/12_tipo_grabador.sql` (agrega la columna `Tipo`; obligatoria: sin
+ella la app no lista las camaras).
+
+Para que el boton "simular incidente" de la app de Android funcione contra la
+base real, corra `db/13_tipo_simulacro.sql` (agrega `Simulacro` a los tipos
+de incidencia; sin el, el INSERT choca contra el CHECK de `Tipo`).
+
+Si ya probo la app con los datos de ejemplo de `03_seed.sql` (zonas
+Ingreso/Patio/Estacionamiento/Pasillo con camaras simuladas) y ahora va a
+trabajar con camaras reales, corra `db/08_zonas_ejemplo.sql` y despues
+`db/09_reactivar_webcam_pc.sql`: desactivan las 3 camaras RTSP de muestra
+(IPs inventadas, sin borrarlas) y renombran sus zonas a "Zona de prueba
+1-4" para que no choquen con los nombres reales que usted escriba despues,
+agregan varias zonas genericas mas (Recepcion, Almacen, Oficina principal,
+etc.), y dejan **activa** la webcam USB real de la PC ("Cam-Ingreso-01",
+indice 0) — esa si funciona de verdad (deteccion de gesto/panico y
+sabotaje la usan), no es una camara simulada como las otras 3.
+
+Si otras laptops van a conectarse a esta base por red (no desde esta misma
+PC), vea `db/05_acceso_red.sql` y la seccion 7 de este documento.
+
 ## 2. Dependencias de Python
 
 ```bash
 pip install -r requirements.txt
 ```
 
-Incluye: `pyodbc`, `PyQt6`, `opencv-python`, `pyttsx3`, `SpeechRecognition`,
+Incluye: `pyodbc`, `PySide6`, `opencv-python`, `pyttsx3`, `SpeechRecognition`,
 `pyaudio`, `mediapipe`, `matplotlib`.
 
 Si `pyaudio` o `mediapipe` no instalan en su equipo, la app sigue funcionando:
@@ -100,8 +132,69 @@ Usuarios de demo (clave para ambos: `123456`):
    Monitoreo (sin reiniciar la app), demostrando el adaptador universal
    multimarca. Para quitar una, selecciónela en la tabla (el boton "Quitar
    camara seleccionada" se activa) y confirme: la camara deja de transmitir
-   y desaparece de la lista (puede agregar una nueva para esa zona de
-   inmediato).
+   y su recuadro **desaparece por completo** del Centro de Monitoreo (no
+   queda ningun rastro, ni placeholder de "camara quitada") y de la lista
+   de "Camaras" (puede agregar una nueva para esa zona de inmediato, que
+   arma un recuadro nuevo desde cero).
+
+   **Conectar un DVR/NVR Hikvision o Dahua:** al elegir esa marca con
+   conexion RTSP aparece un "Asistente de conexion al DVR" (IP, puerto,
+   usuario, clave, canal y calidad) que arma la URL RTSP solo — no hace
+   falta escribirla ni saber su formato. Antes de agregarla, use **"Probar
+   conexion"**: intenta abrir el canal y avisa si conecto o que falla (red,
+   credenciales, numero de canal), sin tener que ir al Centro de Monitoreo
+   ni abrir VLC. El DVR debe estar en la misma red (WiFi o UTP al mismo
+   router/switch) que esta PC, con el servicio RTSP habilitado en su
+   configuracion de red (puerto por defecto `554`).
+
+   **Un DVR/NVR entero de una sola vez (pestana "NVR / DVR"):** la pestana
+   "Camaras" agrega una camara a la vez; si lo que tiene es un grabador con
+   varios canales (un DVR para camaras analogicas, o un NVR para camaras
+   IP — cada canal es una camara conectada al grabador), use la pestana
+   "NVR / DVR" en vez: registre el grabador UNA sola vez (nombre, marca,
+   IP, usuario, clave y **cuantos canales tiene**) y pulse "Registrar y
+   detectar todos los canales". El sistema prueba cada canal (igual que
+   hace el software del fabricante — iVMS-4200 de Hikvision, SmartPSS de
+   Dahua — al "buscar" camaras) y agrega solo una camara por cada uno que
+   responda, cada una en su propia zona (`<Nombre> Canal N`), visibles de
+   inmediato en el Centro de Monitoreo. Si despues conecta canales nuevos
+   al mismo grabador, seleccionelo en la tabla y pulse "Detectar canales
+   nuevos" (salta los que ya tiene, no los duplica). "Quitar grabador y
+   sus camaras" detiene todas sus camaras en vivo y las marca inactivas de
+   una sola vez (solo Administrador).
+
+   **Checklist de red al entrar por primera vez:** la primera vez en cada
+   sesion que se abre la pestana "NVR / DVR" aparece un dialogo con 3
+   casillas (cable UTP puesto, esta PC en la misma red, internet portatil
+   en otro adaptador) que hay que marcar antes de poder seguir — evita
+   perder tiempo armando una conexion que la red ni siquiera deja llegar.
+   Tiene un boton para abrir el manual ilustrado completo.
+
+   **Columna "En esta red":** la tabla de grabadores registrados compara
+   la IP de cada uno contra las redes activas de esta PC (mismo calculo
+   que el panel "Mi red") y marca en rojo los que estan en otra subred —
+   util cuando el DVR usa DHCP y el router le reasigno otra IP distinta a
+   la guardada.
+
+   **Perfiles de sitio:** si ya se instalo antes en un taller/cliente,
+   el combo "Perfil de sitio" precarga su IP, puerto, marca y usuario
+   tipicos (no la clave, esa se escribe a mano cada vez); "Guardar datos
+   de abajo como perfil nuevo" lo crea a partir de lo que haya en el
+   formulario. Se guarda en la base central (`cam.PerfilesSitio`), visible
+   para todo el equipo.
+
+   **Bitacora de instalacion compartida:** al seleccionar un grabador en
+   la tabla, el panel de abajo muestra sus notas (`cam.BitacoraInstalacion`)
+   y deja agregar una nueva — para que el siguiente tecnico no repita un
+   diagnostico que otro ya hizo (ej. "este DVR necesita el puerto 8000, no
+   el 554"). Las notas quedan ligadas al usuario y la fecha, y las ve todo
+   el equipo, no solo quien las escribio.
+
+   **Camaras USB/integradas en otra laptop:** el indice de la webcam no es
+   siempre 0 (varia segun el equipo). Con conexion "USB" seleccionada,
+   pulse **"Detectar camaras USB disponibles"**: prueba los indices 0 a 4
+   y los lista con su resolucion para elegir el correcto, sin tener que
+   adivinar ni probar uno por uno.
 8. **Cadena de custodia**: en "Evidencias", como `admin`, intentar borrar una
    evidencia de Ingreso mientras el panico esta activo -> el trigger de SQL
    Server lo rechaza con el mensaje de cadena de custodia.
@@ -113,6 +206,24 @@ Usuarios de demo (clave para ambos: `123456`):
     seccion 6) y muestre el QR para que el jurado se una desde su celular.
     Cuando tape la camara o active el modo panico, la foto + firma SHA-256
     le llega al instante a su propio telefono.
+12. **Manuales ilustrados**: la pestana **"Manuales"** trae tres guias con
+    diagramas para quien recien usa el programa — "Conectar tus camaras"
+    (IP/WiFi, DVR/NVR completo, USB), "Comandos de voz" y "Conectar la
+    camara, el DVR y la red" (que cable va en cada puerto del DVR y como
+    dejarlo en la misma red que la PC, antes de abrir el programa). Se
+    abren en el navegador del sistema y funcionan **sin internet** (vienen
+    guardadas dentro del programa, en `app/manuales/`). Cada una tambien tiene un
+    "Copiar enlace" a su version web (publicada como Artifact), por si hay
+    que compartirla con alguien que aun no tiene el programa instalado, o
+    pedir que se le agregue contenido (ej. el usuario/clave real de un
+    equipo a modo de ejemplo) sin editar el archivo a mano.
+
+    **"Cámaras" vs. "NVR / DVR", cuándo usar cada una**: no son lo mismo.
+    "Cámaras" agrega una cámara/canal a la vez (útil para una IP suelta, o
+    sumar una cámara a un grabador que ya registró); "NVR / DVR" registra
+    el grabador completo y agrega todos sus canales de una sola vez. El
+    propio asistente de "Cámaras" avisa cuándo conviene usar la otra
+    pestaña en su lugar.
 
 ## 5. Manual de comandos de voz
 
@@ -122,6 +233,12 @@ versiones anteriores (*patio ampliar*, *ingreso capturar*, *estacionamiento acer
 **ya no se interpretan como comando**: ahora van al asistente de datos como una pregunta (y "ingreso capturar" ya
 no captura). Usa la forma con verbo. Zonas reconocidas: `ingreso`, `patio`, `estacionamiento`, `pasillo`, y
 cualquier zona nueva que haya agregado desde la pestana "Camaras". El reconocimiento usa espanol latino (`es-PE`).
+
+**Zonas de un DVR/NVR, con nombres largos**: esas zonas se llaman
+"`<Nombre del grabador>` Canal N" (ej. "DVR Patio Central Canal 3"). Repetir
+el nombre completo del grabador por voz es incomodo, asi que si hay una
+sola zona que termine en "Canal N", alcanza con decir `"canal N"` seguido
+de la accion — ej. *"canal 3 ampliar"*.
 
 **Si no reconoce bien**: el desplegable sobre la casilla de activar microfono
 lista todos los dispositivos de entrada de audio detectados — elija su
@@ -152,6 +269,41 @@ de camara" (RTSP) configurados en la app Tapo, contra el puerto ONVIF 2020.
 Si la camara no tiene motor, o el puerto/credenciales no son correctos, el
 sistema lo informa en la bitacora de eventos sin interrumpir el resto de la
 app.
+
+**Camaras Imou (ej. Cruiser IPC-K7F):** se agregan como marca **Dahua**,
+RTSP, usuario `admin` y como clave el *codigo de seguridad* de la etiqueta.
+Girar y presets van por ONVIF local (puerto 80; guarda 8 presets, y el 8 es
+el "inicio"). **Sirena, luz, privacidad, seguimiento, ronda, centrar,
+vision nocturna, contraluz, voltear, recuadro de personas, microfono y luz
+indicadora** (todas confirmadas con `device.capability.list` en la IPC-K7F)
+esta camara no los expone en la red local, asi que van por la nube oficial de Imou
+(`app/services/imou_cloud.py`): requieren internet y una aplicacion en
+<https://open.imoulife.com> creada con la misma cuenta de la app Imou.
+Defina antes de abrir el programa:
+
+```bash
+setx CAM_IMOU_APP_ID "su_app_id"
+setx CAM_IMOU_APP_SECRET "su_app_secret"
+```
+
+(opcional `CAM_IMOU_REGION` = `sg` / `eu` / `na`; si falta se prueban las
+tres). La nube da 30.000 llamadas gratis al mes; cada comando usa 1-2.
+
+**Importante — el PTZ se declara por CAMARA, no por marca.** Al agregar una
+camara (pestana "Camaras") o un grabador (pestana "NVR / DVR") hay una
+casilla "tiene motor PTZ": una misma marca vende tanto domos PTZ como
+camaras fijas, asi que el programa nunca asume la capacidad por marca —
+solo ofrece mover/presets en las camaras donde usted marco que si tienen
+motor. Esta es la base para que, mas adelante, cada camara pueda tener su
+propio set de funciones (en vez de un comportamiento fijo igual para
+todas, como en el software propio de cada fabricante).
+
+El boton **"Ver manual de comandos"** del dashboard refleja esto: la
+seccion de mover/presets solo aparece (y lista las zonas exactas donde
+funciona) si al menos una camara registrada ahora mismo tiene el motor
+marcado; si no, explica que falta marcarlo en vez de listar comandos que
+no van a hacer nada. Se recalcula solo cada vez que se agrega o se quita
+una camara.
 
 El zoom es digital (recorta y escala la imagen en vivo), de x1.0 a x3.0 en
 pasos de x0.5, y se aplica tanto al recuadro de la zona como a su vista
@@ -266,7 +418,7 @@ El LLM local solo redacta las respuestas de datos (seccion 5b).
   - *Medición*: `scripts/evaluar_jarvis_audio.py` (voz sintética → reconocedor → Jarvis; **no es tu voz**) y
     `scripts/conjunto_ciego.py` (frases que aportas tú; **pendiente** hasta 30 etiquetadas, ver
     `docs/resultados/instrucciones_conjunto_ciego.md`). Lista de prueba manual: `docs/resultados/prueba_manual_jarvis_fase3.md`.
-- **Tanda 2 — Telegram, reporte, ronda y alias** (`db/07_alias_zonas.sql` para los alias; la app funciona sin correrlo):
+- **Tanda 2 — Telegram, reporte, ronda y alias** (`db/16_alias_zonas.sql` para los alias; la app funciona sin correrlo):
   - *Telegram* (**siempre con confirmación**, nunca directo): *"manda una prueba a telegram"*, *"manda la última
     evidencia del patio al celular"*, *"manda la evidencia 5 al celular"*. Solo envía **fotos cuya firma SHA-256 sigue
     íntegra** (se recalcula al proponer y otra vez al enviar); un video o una foto alterada se rechaza con aviso. El envío
@@ -295,7 +447,7 @@ El LLM local solo redacta las respuestas de datos (seccion 5b).
   una respuesta con un panico o una amenaza se muestra solo en pantalla (la voz dice "La informacion esta en
   pantalla"). La casilla "Silenciar la voz de Jarvis" deja todo en pantalla.
 - **Auditoria**: cada accion queda en `ComandosVoz` con `Origen` (voz, texto, boton) y `ConfirmadaPor` (voz,
-  texto, boton, directa); requiere correr `db/06_auditoria_comandos.sql` (la app funciona sin ella).
+  texto, boton, directa); requiere correr `db/15_auditoria_comandos.sql` (la app funciona sin ella).
 - **Limites medidos** (ver `docs/resultados/medicion_voz_y_latencia.md`): audio sintetico, no la voz ni el
   microfono reales; el reconocimiento usa Google (internet); lo no verificado en hardware esta en
   `docs/resultados/prueba_manual_jarvis_1c.md`.
@@ -328,7 +480,7 @@ muestra, con un icono por categoría (cámara fija, PTZ, cámara de tipo por con
   Para darles credenciales usa usuario `admin` y clave `demo1234` (solo valen en la demostración). **No toca la red ni la base de
   datos, no arranca video y no guarda nada**; al desmarcarla vuelve al escáner real. Sirve para ver los iconos, los motivos, el
   flujo de credenciales y los canales del grabador; no mide la precisión real.
-- **Base de datos:** `db/08_camaras_perfil.sql` (la app funciona sin correrlo, solo que no guarda ni usa el perfil).
+- **Base de datos:** `db/17_camaras_perfil.sql` (la app funciona sin correrlo, solo que no guarda ni usa el perfil).
 - **Medición (honesta):** `docs/resultados/evaluacion_deteccion.md` evalúa 33 dispositivos **simulados** (10 marcas, tres escenarios).
   Con prefijos MAC reales pero modelos, scopes y banners escritos por el implementador: sin clave la marca sale bien pero el
   modelo y el tipo exacto casi nunca se conocen («por confirmar», lo honesto); con clave marca y modelo salen exactos; hay **0 marcas
@@ -374,9 +526,121 @@ automaticamente la foto + hash SHA-256 a ese chat, sin intervencion manual.
 Si no configura Telegram, el resto de la app funciona exactamente igual (el
 envio simplemente se omite y queda registrado en la bitacora).
 
-## 7. Notas
+## 7. Generar el instalador (.exe) para llevar el programa a otra PC
+
+Para no depender de instalar Python ni las librerias en cada laptop, el
+programa se empaqueta con **PyInstaller** y se distribuye como instalador
+con **Inno Setup**.
+
+**Paso 1: generar la carpeta del programa**
+
+```bash
+venv\Scripts\pip install pyinstaller
+venv\Scripts\pyinstaller.exe CAM.spec
+```
+
+Esto crea `dist\ProyectoCAM\` (unos 400 MB: incluye PySide6, OpenCV, mediapipe
+y el resto de dependencias). Pruebe que arranca con
+`dist\ProyectoCAM\ProyectoCAM.exe` antes de seguir.
+
+**Paso 2: armar el instalador**
+
+1. Instale [Inno Setup](https://jrsoftware.org/isdl.php) (gratis) en esta PC
+   de desarrollo (no en la PC destino).
+2. Abra `installer.iss` con Inno Setup y pulse "Compile" (o
+   `iscc installer.iss` por linea de comandos). Genera
+   `installer_output\ProyectoCAM_Setup.exe`.
+3. Ese `ProyectoCAM_Setup.exe` es el unico archivo que se lleva a la otra
+   PC/laptop: lo ejecuta, elige una carpeta (por defecto no pide ser
+   administrador) y queda listo con acceso directo en el escritorio.
+
+**Lo que la PC destino necesita tener instalado aparte** (no viaja dentro
+del `.exe` porque son componentes del sistema, no paquetes de Python):
+
+- **ODBC Driver 18 for SQL Server** (lo usa `pyodbc` para hablar con SQL
+  Server) — <https://go.microsoft.com/fwlink/?linkid=2278537>.
+- **Visual C++ Redistributable x64** (lo usan OpenCV/mediapipe) —
+  <https://aka.ms/vs/17/release/vc_redist.x64.exe>. La mayoria de PCs con
+  Windows 10/11 actualizado ya lo tiene.
+
+`installer.iss` tiene comentada la seccion para que el propio instalador
+descargue/instale esos dos automaticamente (descomentarla una vez que
+tenga los `.exe`/`.msi` oficiales guardados en una carpeta `prereqs\`).
+
+**Base de datos:** el instalador NO incluye SQL Server. Lo recomendado es
+tener **un solo** SQL Server central (puede ser SQL Server Express, gratis)
+en una PC del local, y que las demas laptops solo lleven el `.exe`
+conectandose por red. Por defecto la app usa autenticacion de Windows
+(`Trusted_Connection`, solo sirve si la app corre en la misma PC que el SQL
+Server, o en el mismo dominio). Para conectarse desde otra laptop por red,
+corra una vez `db/05_acceso_red.sql` en el servidor (trae los pasos previos
+que hay que hacer a mano: habilitar autenticacion mixta en el SQL Server y
+el puerto 1433 en el Firewall) y defina estas variables de entorno en cada
+laptop antes de abrir `ProyectoCAM.exe`:
+
+```bash
+set CAM_DB_SERVER=192.168.1.X
+set CAM_DB_NAME=bd_cam_seguridad
+set CAM_DB_USER=cam_app
+set CAM_DB_PASSWORD=la_clave_que_puso_en_05_acceso_red.sql
+```
+
+**Actualizaciones:** el `.exe` es una foto fija del codigo al momento de
+compilarlo. Cada cambio en `app/` requiere repetir el Paso 1 y el Paso 2 y
+reinstalar en cada laptop; los cambios de esquema de base de datos (carpeta
+`db/`) se corren aparte, una sola vez contra el SQL Server central, sin
+tocar el `.exe`.
+
+## 8. Radar de camaras (deteccion automatica en la red)
+
+La pestana **"Radar de camaras"** busca equipos encendidos en la misma red
+sin que haga falta saber su IP de antemano — el mismo mecanismo que usan
+las herramientas propias de cada fabricante (SADP de Hikvision, ConfigTool
+de Dahua): no agrega ninguna dependencia nueva, usa `onvif-zeep` (ya
+incluido) mas la libreria estandar de Python.
+
+**Como funciona:**
+1. **WS-Discovery** (el estandar ONVIF de "busqueda" en la red): manda una
+   sonda por multicast UDP y escucha durante unos segundos. Cualquier
+   camara/grabador con ONVIF habilitado responde con su IP.
+2. Por cada IP que respondio, se consulta ONVIF directo al equipo
+   (`GetDeviceInformation`): la **marca y el modelo son reales** — el
+   propio dispositivo se identifica, no es una adivinanza.
+3. Se cuentan las fuentes de video del equipo (`GetVideoSources`): 1 sola
+   → se estima "camara individual"; mas de 1 → se estima "grabador
+   DVR/NVR" con esa cantidad de canales.
+4. Con la casilla **"Escaneo completo"** marcada, ademas se revisan las 254
+   direcciones de la red por el puerto 554 (RTSP) — mas lento (hasta un
+   minuto) pero encuentra equipos con ONVIF apagado; estos quedan con
+   marca/modelo "Desconocidos" salvo que un reintento de ONVIF directo si
+   funcione.
+
+**Algunas marcas piden usuario/clave hasta para identificarse**: a
+diferencia de Hikvision/Dahua (que suelen responder `GetDeviceInformation`
+sin credenciales), las camaras Tapo exigen autenticacion ONVIF incluso para
+esa consulta de solo lectura — sin eso, el radar las encuentra (responden
+en el puerto 554 o 2020) pero quedan como "Desconocida". Por eso la
+pestana tiene campos opcionales de **usuario/clave** (use la "Cuenta de
+camara" de esa marca, no la de la app del celular) que se usan en todo el
+escaneo, y un boton **"Reintentar con estas credenciales"** por fila: vuelve
+a consultar solo ese equipo con lo que haya en esos campos, sin repetir
+todo el escaneo — util cuando un hallazgo quedo "Desconocida" por pedir
+autenticacion.
+
+**Importante — esto es deteccion "de buena fe", no infalible**: la marca y
+el modelo vienen del propio equipo (confiables), pero "camara suelta" vs
+"grabador" es una ESTIMACION por cantidad de canales, no una garantia en
+todas las marcas/firmwares. Al seleccionar un hallazgo y pulsar **"Usar en
+Camaras"** o **"Usar en NVR / DVR"**, el programa cambia de pestana con la
+IP y la marca ya precargadas — pero el usuario/clave y el nombre los
+confirma el usuario; el radar nunca inventa ni guarda credenciales.
+
+## 9. Notas
 
 - Las URLs RTSP de Patio/Estacionamiento/Pasillo en `db/03_seed.sql` son de
   ejemplo (IPs ficticias). Reemplacelas por las de camaras reales
   (Hikvision/Dahua/Tapo) en la tabla `cam.Camaras` para que transmitan en vivo.
 - La contrasena de los usuarios de demo es `123456` (SHA-256 almacenado).
+- La ventana principal y la vista ampliada de una zona se achican solas si
+  la laptop tiene una pantalla chica (ej. 1366x768, muy comun), para que
+  siempre entren completas sin tapar la barra de tareas de Windows.

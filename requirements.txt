@@ -1,5 +1,5 @@
 pyodbc
-PyQt6==6.12.1
+PySide6==6.12.0
 opencv-python==4.11.0.86
 numpy<2
 pyttsx3
@@ -13,3 +13,6 @@ qrcode[pil]
 pytest
 ultralytics==8.4.218
 pyyaml
+fastapi
+uvicorn[standard]
+pyjwt

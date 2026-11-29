@@ -1,11 +1,11 @@
-from PyQt6.QtWidgets import QComboBox
+from PySide6.QtWidgets import QComboBox
 
 from app.views.dashboard_view import DashboardView
 
 
 def test_dashboard_view_se_construye_sin_camaras():
-    """Con el PyQt6 instalado (6.12.1) la vista no se construia: usaba un nombre de
-    enum que ese PyQt6 no tiene (AdjustToMinimumContentsLength)."""
+    """Con el PySide6 instalado (6.12.1) la vista no se construia: usaba un nombre de
+    enum que ese PySide6 no tiene (AdjustToMinimumContentsLength)."""
     vista = DashboardView([])
 
     assert vista.combo_microfono.sizeAdjustPolicy() == QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
@@ -16,7 +16,7 @@ def test_dashboard_view_se_construye_con_una_camara():
 
     vista = DashboardView([camara])
 
-    assert "Patio" in vista.zona_frames
+    assert "Camara Patio" in vista.zona_frames        # cada camara es un recuadro con su nombre como llave
 
 
 def test_set_deteccion_amenaza_marca_la_casilla_sin_emitir_la_senal():

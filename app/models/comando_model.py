@@ -12,7 +12,7 @@ _LARGO_MAXIMO = 200  # Comando y Resultado son NVARCHAR(200)
 ORIGENES = ("voz", "texto", "boton")
 CONFIRMADA_POR = ("voz", "texto", "boton", "directa")
 
-# None = aun no se sabe si la BD tiene las columnas de auditoria (db/06_auditoria_comandos.sql);
+# None = aun no se sabe si la BD tiene las columnas de auditoria (db/15_auditoria_comandos.sql);
 # True = no las tiene (se recuerda para no volver a intentarlo); False = las tiene.
 _sin_columnas_de_auditoria = None
 _sin_columnas_desde = 0.0
@@ -26,7 +26,7 @@ def _es_columna_inexistente(exc):
 
 
 def _las_columnas_existen():
-    """COL_LENGTH no es NULL si la columna existe. Deben existir las DOS (06_auditoria_comandos.sql las agrega en
+    """COL_LENGTH no es NULL si la columna existe. Deben existir las DOS (15_auditoria_comandos.sql las agrega en
     lotes separados: con una sola el INSERT nuevo fallaria siempre). Si no se puede comprobar, se asume que existen:
     asi el error original se propaga en vez de apagar la auditoria por un 42S22 que quiza era de otra causa."""
     try:

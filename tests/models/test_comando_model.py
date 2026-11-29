@@ -197,7 +197,7 @@ def test_si_tras_la_migracion_el_reintento_funciona_la_auditoria_vuelve(monkeypa
 
 
 def test_si_solo_existe_una_de_las_dos_columnas_se_trata_como_sin_migrar(monkeypatch):
-    """06_auditoria_comandos.sql agrega las columnas en lotes separados: con una sola, el INSERT nuevo falla siempre."""
+    """15_auditoria_comandos.sql agrega las columnas en lotes separados: con una sola, el INSERT nuevo falla siempre."""
     llamadas = []
     monkeypatch.setattr(comando_model, "execute", _execute_que_falla_con_origen(llamadas))
     monkeypatch.setattr(comando_model, "query", lambda sql, params=(): [{"Origen": 40, "ConfirmadaPor": None}])

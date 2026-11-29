@@ -2,7 +2,7 @@
 import itertools
 
 import pytest
-from PyQt6.QtGui import QIcon
+from PySide6.QtGui import QIcon
 
 from app.deteccion.modelos import CATEGORIAS
 from app.views.UI import iconos_camara

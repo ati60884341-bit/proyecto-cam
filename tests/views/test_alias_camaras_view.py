@@ -1,6 +1,6 @@
 """Tanda 2, Tarea 2: el grupo «Alias de zona» de la pantalla Camaras (solo la vista)."""
 import pytest
-from PyQt6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QMessageBox
 
 from app.views.camaras_view import CamarasView
 

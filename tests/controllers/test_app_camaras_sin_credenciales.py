@@ -32,7 +32,7 @@ def test_las_filas_de_una_bd_sin_el_script_08_siguen_arrancando(monkeypatch, app
 
     otra = AppController(USUARIO)
     try:
-        assert "Patio" in otra.monitoreo_controller.camaras_por_zona
+        assert "Cam" in otra.monitoreo_controller.camaras_por_zona
         assert otra.main_window.camaras_view.tabla.rowCount() == 1
     finally:
         otra.monitoreo_controller.hilos_camara.clear()
@@ -41,12 +41,12 @@ def test_las_filas_de_una_bd_sin_el_script_08_siguen_arrancando(monkeypatch, app
 
 class _HiloFalso:
     def __init__(self, *a, **k):
-        from PyQt6.QtCore import QObject, pyqtSignal
+        from PySide6.QtCore import QObject, Signal
 
         class S(QObject):
-            frame_listo = pyqtSignal(object)
-            estado_cambiado = pyqtSignal(str)
-            sabotaje_detectado = pyqtSignal(str, str, str)
+            frame_listo = Signal(object)
+            estado_cambiado = Signal(str)
+            sabotaje_detectado = Signal(str, str, str)
 
         self._s = S()
         self.frame_listo, self.estado_cambiado, self.sabotaje_detectado = (
