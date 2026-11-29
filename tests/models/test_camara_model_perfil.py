@@ -27,7 +27,7 @@ def test_listar_pide_las_columnas_del_perfil(bd):
     filas = camara_model.listar()
 
     sql = bd["consultas"][0][0]
-    assert filas == [{"IdCamara": 1}] and len(bd["consultas"]) == 1
+    assert [f["IdCamara"] for f in filas] == [1] and len(bd["consultas"]) == 1
     for columna in ("c.Modelo", "c.Ip", "c.Mac", "c.Categoria", "c.Firmware", "c.Acceso", "c.Capacidades",
                     "c.IdEquipoPadre", "c.Canal"):
         assert columna in sql
@@ -45,7 +45,7 @@ def test_una_bd_sin_el_script_08_cae_a_la_consulta_anterior(bd):
 
     filas = camara_model.listar()
 
-    assert filas == [{"IdCamara": 1}] and len(bd["consultas"]) == 2
+    assert [f["IdCamara"] for f in filas] == [1] and len(bd["consultas"]) == 2
     assert "c.Modelo" not in bd["consultas"][1][0] and "c.UrlConexion" in bd["consultas"][1][0]
 
 

@@ -1,6 +1,6 @@
 """Tanda 2, Tarea 2: CamaraController y los alias de zona (vista real, servicio y modelos falsos)."""
 import pytest
-from PyQt6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QMessageBox
 
 from app.controllers import camara_controller as modulo
 from app.controllers.camara_controller import CamaraController

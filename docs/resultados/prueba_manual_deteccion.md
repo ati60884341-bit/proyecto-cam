@@ -10,7 +10,7 @@ cámaras. Anota la marca, el modelo y la IP reales de cada equipo (los ves en su
 
 ## 1. Base de datos
 
-1. En SSMS ejecuta `db/08_camaras_perfil.sql` (es seguro volver a correrlo). Comprueba que `cam.Camaras` tiene las columnas
+1. En SSMS ejecuta `db/17_camaras_perfil.sql` (es seguro volver a correrlo). Comprueba que `cam.Camaras` tiene las columnas
    `Modelo`, `Ip`, `Mac`, `Categoria`, `Firmware`, `Acceso`, `Capacidades`, `IdEquipoPadre` y `Canal`, y que ya no existe el
    `CHECK` que limitaba `Marca` (puedes insertar una marca como `Imou`).
 2. Reinicia la app: las cámaras de antes deben seguir viéndose y funcionando igual.

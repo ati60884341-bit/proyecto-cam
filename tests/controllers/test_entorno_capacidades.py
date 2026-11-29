@@ -2,7 +2,7 @@
 import json
 
 import pytest
-from PyQt6.QtCore import QObject, pyqtSignal
+from PySide6.QtCore import QObject, Signal
 
 from app.controllers.entorno_monitoreo import EntornoMonitoreo
 from conftest import CamaraFalsa
@@ -11,8 +11,8 @@ CAMARA = {"IdCamara": 1, "Zona": "Patio", "TipoConexion": "RTSP", "Marca": "Tapo
 
 
 class HiloPtzFalso(QObject):
-    resultado = pyqtSignal(bool, str)
-    finished = pyqtSignal()
+    resultado = Signal(bool, str)
+    finished = Signal()
     creados = 0
 
     def __init__(self, url, marca, direccion, parent=None):
@@ -56,7 +56,7 @@ def test_una_camara_que_no_gira_responde_que_no_se_mueve_sin_lanzar_el_hilo(ctx,
     e = ctx.con(**campos)
 
     assert e.mover("Patio", "derecha") == "La cámara de Patio no se mueve (es fija)."
-    assert HiloPtzFalso.creados == 0 and ctx.c.hilo_ptz is None
+    assert HiloPtzFalso.creados == 0 and ctx.c._hilos_ptz_activos == []
 
 
 @pytest.mark.parametrize("campos", [

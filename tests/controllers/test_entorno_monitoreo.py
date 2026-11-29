@@ -5,10 +5,10 @@ import pytest
 
 from app.controllers.entorno_monitoreo import EntornoMonitoreo
 from app.jarvis.acciones import Rechazo
-from conftest import CamaraFalsa
+from conftest import CamaraFalsa, DialogoFalsoBase
 
 
-class DialogoFalso:
+class DialogoFalso(DialogoFalsoBase):
     instancias = []
 
     def __init__(self, zona, padre=None):
@@ -61,7 +61,7 @@ def test_mover_una_camara_usb_dice_que_no_soporta_ptz_sin_lanzar_hilos(ctx):
     texto = ctx.e.mover("Patio", "derecha")
 
     assert "no soporta movimiento PTZ" in texto
-    assert ctx.c.hilo_ptz is None
+    assert ctx.c._hilos_ptz_activos == []
 
 
 def test_ampliar_abre_el_dialogo_de_la_zona(ctx):
@@ -559,15 +559,15 @@ def test_enviar_una_evidencia_que_ya_no_existe_no_llama_al_servicio(tg):
 
 
 def test_el_boton_probar_de_la_pestana_telegram_sigue_enviando_el_mismo_texto(monkeypatch):
-    from PyQt6.QtCore import QObject, pyqtSignal
+    from PySide6.QtCore import QObject, Signal
 
     from app.controllers.telegram_controller import TelegramController
     from app.services import telegram_service
 
     class VistaTelegram(QObject):
-        guardar_solicitado = pyqtSignal(dict)
-        probar_solicitado = pyqtSignal()
-        generar_qr_solicitado = pyqtSignal(str)
+        guardar_solicitado = Signal(dict)
+        probar_solicitado = Signal()
+        generar_qr_solicitado = Signal(str)
 
         def __init__(self):
             super().__init__()

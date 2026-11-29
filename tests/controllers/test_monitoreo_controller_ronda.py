@@ -3,10 +3,10 @@ dispara a mano; las ventanas ampliadas son falsas."""
 import pytest
 
 from app.controllers.monitoreo_controller import SEGUNDOS_POR_RONDA
-from conftest import CamaraFalsa
+from conftest import CamaraFalsa, DialogoFalsoBase
 
 
-class DialogoFalso:
+class DialogoFalso(DialogoFalsoBase):
     instancias = []
 
     def __init__(self, zona, padre=None):

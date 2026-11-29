@@ -70,7 +70,7 @@ def test_conteo_por_tipo_filtra_zona_y_desde(capturar):
     sql, params = llamadas[0]
     assert "z.Nombre = ?" in sql
     assert "i.FechaHora >= ?" in sql
-    assert params == ("Patio", DESDE)
+    assert params == ("Patio", DESDE, "Simulacro")
 
 
 def test_conteo_por_tipo_sin_filtros_no_agrega_where(capturar):
@@ -79,8 +79,8 @@ def test_conteo_por_tipo_sin_filtros_no_agrega_where(capturar):
     incidencia_model.conteo_por_tipo()
 
     sql, params = llamadas[0]
-    assert params == ()
-    assert "WHERE" not in sql
+    assert params == ("Simulacro",)
+    assert "NOT IN" in sql                 # los simulacros de la app movil nunca cuentan
 
 
 def test_conteo_por_zona_filtra_desde(capturar):
@@ -90,7 +90,7 @@ def test_conteo_por_zona_filtra_desde(capturar):
 
     sql, params = llamadas[0]
     assert "i.FechaHora >= ?" in sql
-    assert params == (DESDE,)
+    assert params == (DESDE, "Simulacro")
 
 
 def test_listar_historial_filtra_FechaCierre(capturar):
@@ -141,7 +141,7 @@ def test_conteo_por_tipo_acepta_tipo(capturar):
 
     sql, params = llamadas[0]
     assert "i.Tipo = ?" in sql and "GROUP BY i.Tipo" in sql
-    assert params == ("Patio", "Sabotaje", HASTA)
+    assert params == ("Patio", "Sabotaje", HASTA, "Simulacro")
 
 
 def test_conteo_por_zona_acepta_tipo(capturar):
@@ -151,4 +151,4 @@ def test_conteo_por_zona_acepta_tipo(capturar):
 
     sql, params = llamadas[0]
     assert "i.Tipo = ?" in sql
-    assert params == ("Amenaza", DESDE)
+    assert params == ("Amenaza", DESDE, "Simulacro")

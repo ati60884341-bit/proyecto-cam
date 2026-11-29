@@ -4,7 +4,7 @@ from collections import namedtuple
 from datetime import datetime
 
 import requests
-from PyQt6.QtCore import QThread, pyqtSignal
+from PySide6.QtCore import QThread, Signal
 
 from app.config import OLLAMA_KEEP_ALIVE, OLLAMA_MODELO, OLLAMA_TIMEOUT_SEG, OLLAMA_URL
 from app.models import incidencia_model, zona_model
@@ -304,8 +304,8 @@ class AsistenteThread(QThread):
     escapar una excepcion: en un hilo, un fallo no atrapado cae al
     excepthook de PyQt y puede abortar el proceso entero sin traceback."""
 
-    respuesta_lista = pyqtSignal(str, bool)   # texto, sensible (la voz no debe leer lo sensible)
-    no_disponible = pyqtSignal(str)
+    respuesta_lista = Signal(str, bool)   # texto, sensible (la voz no debe leer lo sensible)
+    no_disponible = Signal(str)
 
     def __init__(self, tarea, parent=None):
         super().__init__(parent)

@@ -7,7 +7,14 @@ from app.controllers.evidencia_controller import EvidenciaController
 from app.controllers.turno_controller import TurnoController
 from app.controllers.reporte_controller import ReporteController
 from app.controllers.camara_controller import CamaraController
+from app.controllers.dvr_controller import DvrController
+from app.controllers.radar_controller import RadarController
+from app.controllers.mapa_controller import MapaController
+from app.controllers.busqueda_controller import BusquedaController
 from app.controllers.telegram_controller import TelegramController
+from app.controllers.alertas_controller import AlertasController
+from app.controllers.inicio_controller import InicioController
+from app.services import api_service
 
 
 class NavegadorDeApp:
@@ -60,9 +67,11 @@ class AppController:
 
     def __init__(self, usuario, camaras=None):
         self.usuario = usuario
-        camaras = camara_model.listar() if camaras is None else camaras
+        todas_las_camaras = camara_model.listar() if camaras is None else camaras
+        for c in todas_las_camaras:
+            c.setdefault("Clave", c["Nombre"])            # cada camara es un recuadro con su nombre como llave
         # una camara detectada y aun sin credenciales no tiene video: se ve en la pestana Camaras, no en el monitoreo
-        camaras = [c for c in camaras if registro_camaras_service.requiere_video(c)]
+        camaras = [c for c in todas_las_camaras if registro_camaras_service.requiere_video(c)]
         # los alias de zona se cargan ANTES de armar el monitoreo: asi la primera orden hablada ya los entiende
         alias_zona_service.cargar_en_asistente()
 
@@ -87,13 +96,43 @@ class AppController:
             self.main_window.camaras_view, usuario,
             on_camara_agregada=self.monitoreo_controller.agregar_camara,
             on_camara_quitada=self.monitoreo_controller.quitar_camara,
-            on_aviso=lambda texto: self.main_window.dashboard_view.registrar_evento(f"[CAMARA] {texto}"),
+            programar_arranque_nativo=self.monitoreo_controller.encolar_arranque_nativo,
+            camaras_iniciales=todas_las_camaras,
         )
+        self.dvr_controller = DvrController(
+            self.main_window.dvr_view, usuario,
+            on_camara_agregada=self.monitoreo_controller.agregar_camara,
+            on_camara_quitada=self.monitoreo_controller.quitar_camara,
+            programar_arranque_nativo=self.monitoreo_controller.encolar_arranque_nativo,
+        )
+        self.radar_controller = RadarController(
+            self.main_window.radar_view, self.main_window.camaras_view, self.main_window.dvr_view,
+            mostrar_seccion=self.main_window.mostrar_seccion, usuario=usuario,
+            on_aviso=lambda texto: self.main_window.dashboard_view.registrar_evento(f"[RADAR] {texto}"),
+        )
+        self.mapa_controller = MapaController(self.main_window.mapa_view, self.monitoreo_controller)
+        self.busqueda_controller = BusquedaController(self.main_window.busqueda_view, self.monitoreo_controller)
         self.telegram_controller = TelegramController(self.main_window.telegram_view)
+        self.alertas_controller = AlertasController(self.main_window.alertas_view)
+        self.inicio_controller = InicioController(
+            self.main_window.inicio_view, self.monitoreo_controller,
+            ir_a_monitoreo=lambda: self.main_window.mostrar_seccion("dashboard"),
+        )
+
+        # API chica para la futura app de Android (visor + alertas): si no
+        # llega a levantar (puerto ocupado, etc.) no debe tirar abajo el
+        # Centro de Monitoreo, que es lo que de verdad importa
+        try:
+            api_service.iniciar_api(self.monitoreo_controller)
+        except Exception:
+            self.main_window.dashboard_view.registrar_evento(
+                "[API] No se pudo iniciar la API para la app movil (ver log)."
+            )
 
     def show(self):
         self.main_window.show()
 
     def detener(self):
-        self.camara_controller.cerrar_radar()
+        self.radar_controller.detener()
         self.monitoreo_controller.detener()
+        self.inicio_controller.detener()

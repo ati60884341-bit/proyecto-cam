@@ -5,14 +5,14 @@ import pytest
 
 from app.jarvis.nucleo import Entrada
 from app.services.asistente_service import RespuestaAsistente
-from conftest import AsistenteFalso, CamaraFalsa, NavegadorFalso, RelojFalso, TurnosFalso
+from conftest import AsistenteFalso, CamaraFalsa, DialogoFalsoBase, NavegadorFalso, RelojFalso, TurnosFalso
 
 SABOTAJE = {"IdIncidencia": 9, "Zona": "Patio", "Tipo": "Sabotaje", "FechaHora": "2026-11-27 11:20:00"}
 FATIGA = {"IdIncidencia": 7, "Zona": "Ingreso", "Tipo": "Fatiga", "FechaHora": "2026-11-27 11:05:00"}
 PANICO = {"IdIncidencia": 3, "Zona": "Pasillo", "Tipo": "Panico", "FechaHora": "2026-11-27 10:50:00"}
 
 
-class DialogoFalso:
+class DialogoFalso(DialogoFalsoBase):
     def __init__(self, zona, padre=None):
         self.zona = zona
 

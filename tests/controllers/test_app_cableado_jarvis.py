@@ -1,7 +1,7 @@
 """Integracion: la ventana principal REAL y el controlador de monitoreo armado como lo arma AppController, con
 los hilos, el audio, la red y la BD reemplazados por falsos. Es la prueba de que las piezas estan cableadas entre si."""
 import pytest
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication
 
 from app.controllers.app_controller import crear_controlador_de_monitoreo
 from app.jarvis.nucleo import MENSAJE_PROHIBIDA

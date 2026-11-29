@@ -1,13 +1,13 @@
-from PyQt6.QtCore import pyqtSignal
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton
 
 
 class TarjetaConfirmacion(QFrame):
     """Tarjeta global de la ventana principal: lo que Jarvis propone hacer, la cuenta regresiva y los botones
     Aceptar / Cancelar (spec 5.3). No decide nada: el controlador la muestra, la actualiza y la oculta."""
 
-    aceptada = pyqtSignal()
-    cancelada = pyqtSignal()
+    aceptada = Signal()
+    cancelada = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)

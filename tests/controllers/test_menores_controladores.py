@@ -3,15 +3,15 @@
 import threading
 
 import pytest
-from PyQt6.QtCore import QObject, pyqtSignal
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtCore import QObject, Signal
+from PySide6.QtWidgets import QApplication
 
 from app.controllers.telegram_controller import TelegramController
 from app.services import telegram_service
-from conftest import CamaraFalsa
+from conftest import CamaraFalsa, DialogoFalsoBase
 
 
-class DialogoFalso:
+class DialogoFalso(DialogoFalsoBase):
     instancias = []
 
     def __init__(self, zona, padre=None):
@@ -137,9 +137,9 @@ def test_ocultar_token_deja_pasar_un_texto_sin_token_y_sin_config():
 # ---------------- la bitacora de la pestana Telegram no se toca desde otro hilo ----------------
 
 class VistaTelegram(QObject):
-    guardar_solicitado = pyqtSignal(dict)
-    probar_solicitado = pyqtSignal()
-    generar_qr_solicitado = pyqtSignal(str)
+    guardar_solicitado = Signal(dict)
+    probar_solicitado = Signal()
+    generar_qr_solicitado = Signal(str)
 
     def __init__(self):
         super().__init__()

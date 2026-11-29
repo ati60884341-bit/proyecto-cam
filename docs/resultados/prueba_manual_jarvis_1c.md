@@ -5,7 +5,7 @@ la ventana. Hazla en tu equipo con la app abierta (`python app/main.py`), sesió
 desplegable y las cámaras (o al menos una) corriendo. Marca cada punto y, si algo falla, anota **qué dijiste, qué
 apareció en "Escuché: «…»" y qué pasó**.
 
-Antes: corre `db/06_auditoria_comandos.sql` en tu base si no lo hiciste (la app funciona sin ella, pero no guarda
+Antes: corre `db/15_auditoria_comandos.sql` en tu base si no lo hiciste (la app funciona sin ella, pero no guarda
 el origen de las órdenes). Ollama debe estar corriendo (`ollama serve`) con el modelo descargado.
 
 ## 1. Órdenes escritas (no necesitan micrófono)

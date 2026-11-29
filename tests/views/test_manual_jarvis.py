@@ -243,7 +243,7 @@ def test_el_readme_describe_la_tanda_2_y_sus_limites():
         texto = f.read()
     seccion = texto[texto.index("## 5c. Jarvis"):]
     seccion = seccion[:seccion.index("\n## 6.")]
-    for punto in ("Tanda 2", "07_alias_zonas.sql", "reportes/", "ronda", "prueba_manual_jarvis_tanda2.md",
+    for punto in ("Tanda 2", "16_alias_zonas.sql", "reportes/", "ronda", "prueba_manual_jarvis_tanda2.md",
                   "no probado contra la red real"):
         assert punto in seccion, punto
 

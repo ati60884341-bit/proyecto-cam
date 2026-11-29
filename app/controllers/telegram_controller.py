@@ -1,7 +1,7 @@
 import io
 
 import qrcode
-from PyQt6.QtCore import QObject, pyqtSignal
+from PySide6.QtCore import QObject, Signal
 
 from app.services import telegram_service
 
@@ -9,7 +9,7 @@ from app.services import telegram_service
 class _Puente(QObject):
     """El envio termina en un hilo Python comun: una senal Qt devuelve el resultado al hilo de la UI (la bitacora es un
     widget y no se toca desde otro hilo)."""
-    mensaje = pyqtSignal(str)
+    mensaje = Signal(str)
 
 
 class TelegramController:

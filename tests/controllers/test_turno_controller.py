@@ -1,7 +1,7 @@
 from datetime import datetime
 
 import pytest
-from PyQt6.QtCore import QObject, pyqtSignal
+from PySide6.QtCore import QObject, Signal
 
 from app.controllers.turno_controller import TurnoController
 
@@ -9,9 +9,9 @@ INICIO = datetime(2026, 11, 27, 8, 0)
 
 
 class VistaTurnoFalsa(QObject):
-    abrir_turno_solicitado = pyqtSignal()
-    cerrar_turno_solicitado = pyqtSignal()
-    refrescar_solicitado = pyqtSignal()
+    abrir_turno_solicitado = Signal()
+    cerrar_turno_solicitado = Signal()
+    refrescar_solicitado = Signal()
 
     def __init__(self, orden):
         super().__init__()

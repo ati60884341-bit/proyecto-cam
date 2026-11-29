@@ -1,48 +1,63 @@
 import traceback
 
-from PyQt6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QMessageBox
 
-from app.controllers.radar_controller import RadarController
 from app.models import camara_model, zona_alias_model, zona_model
 from app.services import alias_zona_service, registro_camaras_service
-from app.views.radar_view import RadarDialog
+from app.services.camera_service import PruebaConexionThread, DeteccionCamarasUSBThread
 
 
 class CamaraController:
     """Alta/baja de camaras de cualquier marca (adaptador universal RTSP/USB),
     segun el pilar 2 de la propuesta del proyecto."""
 
-    def __init__(self, view, usuario, on_camara_agregada, on_camara_quitada, on_aviso=lambda texto: None):
+    def __init__(self, view, usuario, on_camara_agregada, on_camara_quitada, programar_arranque_nativo=None, camaras_iniciales=None):
         self.view = view
         self.usuario = usuario
         self.on_camara_agregada = on_camara_agregada
         self.on_camara_quitada = on_camara_quitada
-        self.on_aviso = on_aviso
-        self._radar = None                      # (dialogo, controlador) mientras el radar esta abierto
+        # misma cola de arranque nativo que usa MonitoreoController: sin
+        # esto, probar una conexion o detectar camaras USB desde esta
+        # pestana podria abrir FFmpeg/OpenCV al mismo tiempo que una camara
+        # del Centro de Monitoreo esta (re)conectando, lo que en la
+        # practica resulto inestable (ver monitoreo_controller.py)
+        self._programar_arranque_nativo = programar_arranque_nativo or (lambda funcion, **kwargs: funcion())
         self._camaras = []
+        self._hilo_prueba = None
+        self._hilo_deteccion_usb = None
 
         self.view.agregar_solicitado.connect(self.agregar)
         self.view.quitar_solicitado.connect(self.quitar)
         self.view.refrescar_solicitado.connect(self.cargar)
+        self.view.probar_solicitado.connect(self.probar_conexion)
+        self.view.detectar_usb_solicitado.connect(self.detectar_camaras_usb)
         self.view.agregar_alias_solicitado.connect(self.agregar_alias)
         self.view.quitar_alias_solicitado.connect(self.quitar_alias)
-        self.view.radar_solicitado.connect(self.abrir_radar)
         self.view.permitir_quitar(usuario["Rol"] == "Administrador")
         self.view.permitir_alias(usuario["Rol"] == "Administrador")
-        self.view.permitir_radar(usuario["Rol"] == "Administrador")
-        self.cargar()
+        if camaras_iniciales is None:
+            self.cargar()
+        else:
+            # ya la trajo AppController al construir la ventana: evitar una
+            # segunda consulta identica a la base justo al iniciar sesion
+            self._camaras = camaras_iniciales
+            self.view.cargar(self._camaras)
+            self._cargar_zonas_y_alias()
 
     def cargar(self):
-        self.view.set_zonas_disponibles([z["Nombre"] for z in zona_model.listar()])
         self._camaras = camara_model.listar()
         self.view.cargar(self._camaras)
+        self._cargar_zonas_y_alias()
+
+    def _cargar_zonas_y_alias(self):
+        self.view.set_zonas_disponibles([z["Nombre"] for z in zona_model.listar()])
         self._cargar_alias()
 
     def _cargar_alias(self):
         try:
             filas = zona_alias_model.listar()
         except Exception:
-            filas = []      # BD sin el script 07: la pantalla de camaras funciona igual, sin alias
+            filas = []      # BD sin el script 16: la pantalla de camaras funciona igual, sin alias
         self.view.cargar_alias(filas)
 
     def agregar_alias(self, datos):
@@ -69,10 +84,16 @@ class CamaraController:
         self._cargar_alias()
 
     def agregar(self, datos):
+        # el nombre identifica a la camara en el Centro de Monitoreo y por voz
+        if any(c["Nombre"].lower() == datos["nombre"].lower() for c in camara_model.listar()):
+            QMessageBox.warning(self.view, "Nombre repetido", f"Ya hay una camara llamada \"{datos['nombre']}\". Use otro nombre.")
+            return
         try:
-            zona = zona_model.obtener_o_crear(datos["zona"])
+            # cada camara suelta es su propio lugar (zona) para incidencias/evidencias
+            zona = zona_model.obtener_o_crear(datos["nombre"])
             id_camara = camara_model.crear(
                 zona["IdZona"], datos["nombre"], datos["marca"], datos["tipo_conexion"], datos["url"],
+                tiene_ptz=datos.get("tiene_ptz", False),
             )
         except Exception as exc:
             traceback.print_exc()
@@ -80,13 +101,50 @@ class CamaraController:
             return
         camara_completa = {
             "IdCamara": id_camara, "IdZona": zona["IdZona"], "Zona": zona["Nombre"],
-            "Nombre": datos["nombre"], "Marca": datos["marca"],
+            "Nombre": datos["nombre"], "Clave": datos["nombre"], "Marca": datos["marca"],
             "TipoConexion": datos["tipo_conexion"], "UrlConexion": datos["url"], "Estado": "Activa",
+            "TienePTZ": datos.get("tiene_ptz", False),
         }
+        self.view.limpiar_formulario()
         self.cargar()
         # la confirmacion se ve en la bitacora del Centro de Monitoreo (sin
         # dialogo modal, para no interrumpir el flujo de la demo)
         self.on_camara_agregada(camara_completa)
+
+    def probar_conexion(self, datos):
+        """Prueba la camara/canal del DVR antes de agregarla de verdad, para
+        poder corregir IP/usuario/clave/canal en el sitio sin ensuciar la
+        lista de camaras con intentos fallidos."""
+        self.view.set_probando(True)
+        self._programar_arranque_nativo(lambda: self._iniciar_prueba_conexion(datos))
+
+    def _iniciar_prueba_conexion(self, datos):
+        self._hilo_prueba = PruebaConexionThread(datos["tipo_conexion"], datos["url"])
+        self._hilo_prueba.resultado.connect(self._mostrar_resultado_prueba)
+        self._hilo_prueba.start()
+
+    def _mostrar_resultado_prueba(self, ok, mensaje):
+        self.view.set_probando(False)
+        if ok:
+            QMessageBox.information(self.view, "Prueba de conexion", mensaje)
+        else:
+            QMessageBox.warning(self.view, "Prueba de conexion", mensaje)
+
+    def detectar_camaras_usb(self):
+        """Prueba los indices 0..4 de camara USB/integrada: el que ocupa la
+        webcam depende de cada laptop, asi que en vez de que el instalador
+        adivine, se listan las que de verdad respondieron con imagen."""
+        self.view.set_detectando_usb(True)
+        self._programar_arranque_nativo(self._iniciar_deteccion_usb)
+
+    def _iniciar_deteccion_usb(self):
+        self._hilo_deteccion_usb = DeteccionCamarasUSBThread()
+        self._hilo_deteccion_usb.resultado.connect(self._mostrar_camaras_usb)
+        self._hilo_deteccion_usb.start()
+
+    def _mostrar_camaras_usb(self, encontradas):
+        self.view.set_detectando_usb(False)
+        self.view.mostrar_camaras_usb_detectadas(encontradas)
 
     def quitar(self, id_camara):
         if self.usuario["Rol"] != "Administrador":
@@ -96,7 +154,7 @@ class CamaraController:
         if not camara:
             return
         confirmacion = QMessageBox.question(
-            self.view, "Confirmar", f"¿Quitar la camara \"{camara['Nombre']}\" de la zona \"{camara['Zona']}\"?"
+            self.view, "Confirmar", f"¿Quitar la camara \"{camara['Nombre']}\"?"
         )
         if confirmacion != QMessageBox.StandardButton.Yes:
             return
@@ -108,27 +166,4 @@ class CamaraController:
             return
         self.cargar()
         if registro_camaras_service.requiere_video(camara):
-            self.on_camara_quitada(camara["Zona"])      # una detectada sin credenciales nunca tuvo hilo: no se para la de la zona
-
-    # ---------------- radar de camaras (solo Administrador) ----------------
-    def abrir_radar(self):
-        if self.usuario["Rol"] != "Administrador":
-            QMessageBox.warning(self.view, "Permiso denegado", "Solo un administrador puede buscar cámaras con el radar.")
-            return
-        if self._radar is not None:
-            return                                  # ya esta abierto: no se crea otro
-        dialogo = RadarDialog(self.view)
-        controlador = RadarController(dialogo.vista, self.usuario, on_camara_agregada=self.on_camara_agregada,
-                                      on_aviso=self.on_aviso, al_cambiar=self.cargar)
-        dialogo.cerrado.connect(lambda: self._radar_cerrado(controlador))
-        self._radar = (dialogo, controlador)
-        dialogo.show()
-
-    def _radar_cerrado(self, controlador):
-        controlador.detener()                       # cancela un escaneo en curso y espera al hilo
-        self._radar = None
-
-    def cerrar_radar(self):
-        """Al cerrar la sesion: el radar no deja hilos vivos."""
-        if self._radar is not None:
-            self._radar[0].close()
+            self.on_camara_quitada(id_camara)      # una detectada sin credenciales nunca tuvo video que parar
