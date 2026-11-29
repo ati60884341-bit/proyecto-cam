@@ -11,6 +11,7 @@ class EntornoFalso:
         self.pendientes = []                                  # filas que devuelve incidencias_pendientes
         self.camaras = {}                                     # lo que devuelve estado_de_camaras
         self.hay_turno = None                                 # None = no se sabe; True/False = lo que dice turno_abierto
+        self.rechazo_telegram = None                          # str: enviar_evidencia_telegram se RECHAZA al confirmar
         self.telegram_ok = True                               # lo que dice telegram_listo
         self.evidencia_telegram = {"id": 12, "zona": "Patio", "tipo": "Sabotaje", "fecha": "2026-11-28 11:20",
                                    "sensible": False}         # dict, o str con el motivo de no poder enviarla
@@ -119,6 +120,9 @@ class EntornoFalso:
         return "Enviando la prueba a Telegram…"
 
     def enviar_evidencia_telegram(self, id_evidencia):
+        if self.rechazo_telegram:
+            from app.jarvis.acciones import Rechazo
+            raise Rechazo(self.rechazo_telegram)
         self._registrar("enviar_evidencia_telegram", id_evidencia)
         return f"Enviando la evidencia {id_evidencia} a Telegram…"
 

@@ -21,6 +21,11 @@ class Riesgo(Enum):
     EXTERNO = "externo"
 
 
+class Rechazo(Exception):
+    """El entorno NO pudo cumplir una accion ya confirmada por una razon que el usuario debe leer (la evidencia cambio,
+    ya no existe...): el nucleo la informa como error con ESTE texto en vez del mensaje generico."""
+
+
 class Entorno(Protocol):
     """Lo que Jarvis necesita del programa; cada metodo devuelve el texto del resultado.
     Lo implementa el controlador de monitoreo (plan 1B) y un falso en las pruebas."""
@@ -183,6 +188,8 @@ def _preparar_telegram_evidencia(entorno, ranuras):
         return evidencia
     tipo = f", {evidencia['tipo']}" if evidencia.get("tipo") else ""
     return {"id": int(evidencia["id"]), "sensible": bool(evidencia.get("sensible")),
+            # la VOZ no lee el tipo ni la fecha completa (la pantalla si): solo lo necesario para decidir
+            "descripcion_hablada": f"Enviar a Telegram la evidencia {evidencia['id']} de {evidencia.get('zona', '')}",
             "descripcion": (f"Enviar a Telegram la evidencia {evidencia['id']} (foto de {evidencia.get('zona', '')}, "
                             f"{str(evidencia.get('fecha', ''))[:16]}{tipo})")}
 

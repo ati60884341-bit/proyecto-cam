@@ -112,7 +112,7 @@ class MonitoreoController:
         )
 
         self.view.capturar_evidencia.connect(self.capturar_evidencia)
-        self.view.ampliar_zona.connect(self.ampliar_zona)
+        self.view.ampliar_zona.connect(self._ampliar_a_pedido)
         self.view.reconectar_zona.connect(self.reconectar_camara)
         self.view.comando_manual_enviado.connect(self._procesar_comando_manual)
         self.view.asistente_voz_alternado.connect(self._alternar_voz)
@@ -518,9 +518,15 @@ class MonitoreoController:
     def ronda_activa(self):
         return self._ronda is not None
 
+    def _ampliar_a_pedido(self, zona):
+        """El boton Ampliar del dashboard: lo que el usuario pide manda sobre la ronda, igual que por voz."""
+        self.detener_ronda()
+        self.ampliar_zona(zona)
+
     def iniciar_ronda(self, zonas, segundos=SEGUNDOS_POR_RONDA):
         """Amplia la primera zona al instante y pasa a la siguiente cada `segundos`. False si ya hay una ronda, si no hay
         zonas o si ninguna tiene camara (nunca deja un temporizador vivo sin ronda)."""
+        zonas = [z for z in zonas if z in self.hilos_camara]       # solo las que tienen camara AHORA
         if self._ronda is not None or not zonas:
             return False
         self._ronda = Ronda(zonas, segundos)

@@ -12,8 +12,8 @@ from app.jarvis.interprete import _DATOS, _DIRECCIONES, _PANTALLAS, _TODO
 from app.jarvis.normalizador import VERBOS_CONOCIDOS, normalizar
 from app.models import zona_alias_model, zona_model
 from app.services.asistente_herramientas import sin_tildes
-from app.services.asistente_reglas import (_BASE as _NUMEROS_EN_PALABRAS, _NOMBRES_DE_TIPO, alias_de_zona,
-                                           configurar_alias, zonas_mencionadas)
+from app.services.asistente_reglas import (_BASE as _NUMEROS_EN_PALABRAS, _NOMBRES_DE_TIPO, alias_configurados,
+                                           alias_de_zona, configurar_alias, zonas_mencionadas)
 
 MINIMO_LETRAS = 3
 MAXIMO_LETRAS = 40
@@ -74,21 +74,44 @@ def validar_alias(texto, zona, zonas, ocupados):
     ajenas = [z for z in zonas_mencionadas(alias, zonas) if z != zona]
     if ajenas:
         return False, f"«{alias}» contiene el nombre de la zona {ajenas[0]}; elige otro."
+    # y al reves: un alias que es PARTE del nombre de otra zona ('puerta' dentro de 'puerta principal') dejaria
+    # ambiguas las frases que ya funcionaban
+    como_palabras = re.compile(rf"\b{re.escape(alias)}\b")
+    for z in zonas:
+        if z != zona and any(como_palabras.search(nombre) for nombre in (sin_tildes(z.lower()), *alias_de_zona(z))):
+            return False, f"«{alias}» forma parte del nombre de la zona {z}; elige otro."
+    for otro, de_zona in ocupados.items():
+        if de_zona != zona and como_palabras.search(otro):
+            return False, f"«{alias}» forma parte del alias «{otro}» de {de_zona}; elige otro."
     return True, alias
 
 
-def cargar_en_asistente(listar=None):
-    """Lee los alias de la BD y los registra en el asistente. Devuelve cuantos cargo; si la BD falla o la tabla no
-    existe (script 07 sin correr) deja solo los sinonimos de codigo y devuelve 0."""
+def cargar_en_asistente(listar=None, zonas=None, estricto=False):
+    """Lee los alias de la BD, los REVALIDA con las reglas de hoy (una zona creada despues, una palabra que el
+    interprete aprendio...) y registra los validos en el asistente. Devuelve cuantos cargo. Si la BD falla o la tabla no
+    existe (script 07 sin correr) conserva lo que ya habia en memoria y devuelve 0; con `estricto` propaga el error."""
+    anterior = alias_configurados()
     try:
-        filas = (listar or zona_alias_model.listar)()
-        por_zona = {}
+        filas = list((listar or zona_alias_model.listar)())
+        if zonas is None:
+            try:
+                zonas = [z["Nombre"] for z in zona_model.listar()]
+            except Exception:
+                zonas = []
+        configurar_alias({})                     # validar contra los sinonimos de codigo, no contra lo que se va a reemplazar
+        por_zona, ocupados = {}, {}
         for fila in filas:
-            por_zona.setdefault(fila["Zona"], []).append(normalizar_alias(fila["Alias"]))
+            alias = normalizar_alias(fila["Alias"])
+            if not validar_alias(alias, fila["Zona"], zonas, ocupados)[0]:
+                continue
+            ocupados[alias] = fila["Zona"]
+            por_zona.setdefault(fila["Zona"], []).append(alias)
         configurar_alias(por_zona)
         return sum(len(alias) for alias in por_zona.values())
     except Exception:
-        configurar_alias({})
+        configurar_alias(anterior)
+        if estricto:
+            raise
         return 0
 
 
@@ -104,7 +127,10 @@ def agregar(zona, texto):
         if not ok:
             return False, resultado
         zona_alias_model.agregar(fila["IdZona"], resultado)
-        cargar_en_asistente()
+        try:
+            cargar_en_asistente(estricto=True)
+        except Exception:
+            return True, f"Alias «{resultado}» agregado a {zona}, pero no pude recargarlo: reinicia la aplicación para usarlo."
         return True, f"Alias «{resultado}» agregado a {zona}."
     except Exception as error:
         return False, f"No pude guardar el alias: {error}"
@@ -112,4 +138,4 @@ def agregar(zona, texto):
 
 def quitar(id_alias):
     zona_alias_model.quitar(id_alias)
-    cargar_en_asistente()
+    cargar_en_asistente(estricto=True)       # si la recarga falla, el controlador lo avisa (la memoria queda como estaba)

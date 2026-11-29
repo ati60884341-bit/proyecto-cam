@@ -7,7 +7,7 @@ import threading
 import traceback
 from datetime import datetime, timedelta
 
-from app.jarvis.acciones import LIMITE_ATENDER, MENSAJE_NADA_QUE_ATENDER
+from app.jarvis.acciones import LIMITE_ATENDER, MENSAJE_NADA_QUE_ATENDER, Rechazo
 from app.config import BASE_DIR
 from app.jarvis.ronda import SEGUNDOS_POR_RONDA
 from app.models import evidencia_model, incidencia_model
@@ -254,16 +254,22 @@ class EntornoMonitoreo:
         return "Enviando la prueba a Telegram; el resultado aparece en la bitácora."
 
     def enviar_evidencia_telegram(self, id_evidencia):
+        """Relee y vuelve a verificar la fila: si ya no se puede enviar, lanza `Rechazo` (no es una confirmacion exitosa)."""
         fila = evidencia_model.obtener(id_evidencia)
         if fila is None:
-            return f"No existe la evidencia {id_evidencia}."
+            raise Rechazo(f"No existe la evidencia {id_evidencia}.")
         evidencia = self._evidencia_enviable(fila)
         if isinstance(evidencia, str):
-            return evidencia
+            raise Rechazo(evidencia)
+        puente = self._c._puente_telegram.resultado
+
+        def al_terminar(ok, mensaje):          # el servicio dice 'Alerta enviada': aqui es una evidencia pedida por voz
+            puente.emit(ok, f"Evidencia {id_evidencia} enviada a Telegram." if ok else mensaje)
+
         telegram_service.enviar_foto_async(
             fila["RutaArchivo"],
             f"Evidencia {evidencia['id']} - {evidencia['zona']} - {evidencia['fecha']}\nSHA-256: {fila['HashSHA256']}",
-            al_terminar=self._c._puente_telegram.resultado.emit)
+            al_terminar=al_terminar)
         return f"Enviando la evidencia {id_evidencia} a Telegram; el resultado aparece en la bitácora."
 
     # ---------------- reporte ----------------

@@ -87,13 +87,11 @@ def test_cargar_en_asistente_reemplaza_lo_anterior_no_acumula():
     assert "bodega" in alias_de_zona("Patio") and "deposito" not in alias_de_zona("Patio")
 
 
-def test_cargar_en_asistente_con_la_bd_caida_o_sin_tabla_no_propaga_y_deja_solo_los_sinonimos_de_codigo():
-    configurar_alias({"Patio": ("deposito",)})
-
+def test_cargar_en_asistente_con_la_bd_caida_o_sin_tabla_no_propaga_y_deja_los_sinonimos_de_codigo():
     def lanza():
         raise RuntimeError("Invalid object name 'cam.ZonaAlias'")
 
-    assert servicio.cargar_en_asistente(listar=lanza) == 0
+    assert servicio.cargar_en_asistente(listar=lanza) == 0          # al arrancar la memoria esta vacia
     assert alias_de_zona("Patio") == () and "entrada" in alias_de_zona("Ingreso")
 
 

@@ -13,6 +13,7 @@ from app.jarvis.acciones import es_prohibida
 from app.jarvis.activacion import quitar_palabra
 from app.jarvis.normalizador import normalizar
 from app.services.asistente_herramientas import sin_tildes
+from app.services.asistente_reglas import _BASE as _NUMEROS_EN_PALABRAS
 from app.services.asistente_reglas import quitar_tipos, quitar_zonas, tipos_mencionados, ventana_minutos, zonas_mencionadas
 
 
@@ -231,6 +232,9 @@ _DESTINOS_TELEGRAM = {"telegram", "celular", "telefono", "movil"}
 _RELLENO_TELEGRAM = {"un", "una", "el", "la", "al", "a", "de", "del", "por", "en", "mi", "mensaje", "favor", "y",
                      "numero", "nro"}
 _OBJETOS_EVIDENCIA = {"evidencia", "foto", "fotografia", "imagen", "captura"}   # solo SINGULAR: 'las evidencias' no es una
+# 'cinco' no se adivina (solo se aceptan digitos: asi se decidio en las aclaraciones): se pregunta el numero. 'un/una' no
+# cuentan: 'manda una foto' es un articulo.
+_NUMERO_EN_PALABRAS = set(_NUMEROS_EN_PALABRAS) - {"un", "una"}
 
 
 def _telegram(norma, tokens, zonas):
@@ -249,13 +253,13 @@ def _telegram(norma, tokens, zonas):
         if mencionadas or any(t not in _RELLENO_TELEGRAM | _DESTINOS_TELEGRAM | {"prueba"} for t in resto):
             return None
         return Intencion("comando", accion="telegram_prueba")
-    if not objetos or any(t not in _RELLENO_TELEGRAM | _DESTINOS_TELEGRAM | _OBJETOS_EVIDENCIA | {"ultima", "ultimo"}
-                          and not t.isdigit() for t in resto):
+    if not objetos or any(t not in _RELLENO_TELEGRAM | _DESTINOS_TELEGRAM | _OBJETOS_EVIDENCIA | _NUMERO_EN_PALABRAS
+                          | {"ultima", "ultimo"} and not t.isdigit() for t in resto):
         return None
     numeros = [int(t) for t in tokens if t.isdigit()]
     ultima = bool(palabras & {"ultima", "ultimo"})
     pedir_numero = Intencion("comando", accion="telegram_evidencia", faltantes=("numero",))
-    if len(numeros) > 1 or len(mencionadas) > 1 or (numeros and ultima):
+    if len(numeros) > 1 or len(mencionadas) > 1 or (numeros and ultima) or palabras & _NUMERO_EN_PALABRAS:
         return pedir_numero
     if numeros:
         return Intencion("comando", accion="telegram_evidencia", ranuras={"numero": numeros[0]})

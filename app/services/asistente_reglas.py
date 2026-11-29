@@ -110,6 +110,11 @@ def configurar_alias(alias_por_zona):
     _ALIAS_CONFIGURADOS = {sin_tildes(zona.lower()): tuple(alias) for zona, alias in alias_por_zona.items()}
 
 
+def alias_configurados():
+    """Una copia de los alias en memoria (para restaurarlos si una recarga falla a medias)."""
+    return {zona: tuple(alias) for zona, alias in _ALIAS_CONFIGURADOS.items()}
+
+
 def alias_de_zona(zona):
     """Los otros nombres de una zona: sinonimos de codigo + alias configurados."""
     plano = sin_tildes(zona.lower())

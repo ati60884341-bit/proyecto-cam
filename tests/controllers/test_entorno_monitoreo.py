@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from app.controllers.entorno_monitoreo import EntornoMonitoreo
+from app.jarvis.acciones import Rechazo
 from conftest import CamaraFalsa
 
 
@@ -535,7 +536,7 @@ def test_enviar_la_evidencia_relee_la_fila_la_verifica_otra_vez_y_manda_la_foto_
     tipo, ruta, caption, callback = tg.t["envios"][0]
     assert tipo == "foto" and ruta == "evidencias/sabotaje_patio.jpg"
     callback(True, "Alerta enviada a Telegram.")
-    assert "[TELEGRAM] Alerta enviada a Telegram." in tg.v.eventos
+    assert "[TELEGRAM] Evidencia 12 enviada a Telegram." in tg.v.eventos          # el texto es de la evidencia, no 'alerta'
     assert "Patio" in caption and "2026-11-28 11:20" in caption and "SHA-256: " + "a" * 64 in caption
     assert tg.t["obtenidas"] == [12] and len(tg.t["verificadas"]) == 1
     assert texto.startswith("Enviando") and "enviada" not in texto.lower()
@@ -544,13 +545,17 @@ def test_enviar_la_evidencia_relee_la_fila_la_verifica_otra_vez_y_manda_la_foto_
 def test_enviar_la_evidencia_que_se_altero_tras_la_propuesta_no_envia_nada(tg):
     tg.t["estado_hash"] = "alterada"
 
-    texto = tg.e.enviar_evidencia_telegram(12)
+    with pytest.raises(Rechazo, match="no la envío"):
+        tg.e.enviar_evidencia_telegram(12)
 
-    assert tg.t["envios"] == [] and "no la envío" in texto
+    assert tg.t["envios"] == []
 
 
 def test_enviar_una_evidencia_que_ya_no_existe_no_llama_al_servicio(tg):
-    assert tg.e.enviar_evidencia_telegram(99) == "No existe la evidencia 99." and tg.t["envios"] == []
+    with pytest.raises(Rechazo, match="No existe la evidencia 99."):
+        tg.e.enviar_evidencia_telegram(99)
+
+    assert tg.t["envios"] == []
 
 
 def test_el_boton_probar_de_la_pestana_telegram_sigue_enviando_el_mismo_texto(monkeypatch):
