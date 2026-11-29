@@ -5,22 +5,42 @@ que se valida con mucho cuidado: nunca puede coincidir con otra zona, con un sin
 Jarvis ya entiende ni con algo que el normalizador reescriba. Solo el Administrador los crea, y a mano."""
 import re
 
+from app.jarvis import aclaracion, activacion, dialogo, interprete, nucleo
 from app.jarvis.activacion import VARIANTES_BASE
 from app.jarvis.confirmacion import PALABRAS_DE_CONFIRMACION
 from app.jarvis.interprete import _DATOS, _DIRECCIONES, _PANTALLAS, _TODO
-from app.jarvis.normalizador import normalizar
+from app.jarvis.normalizador import VERBOS_CONOCIDOS, normalizar
 from app.models import zona_alias_model, zona_model
 from app.services.asistente_herramientas import sin_tildes
-from app.services.asistente_reglas import _NOMBRES_DE_TIPO, alias_de_zona, configurar_alias, zonas_mencionadas
+from app.services.asistente_reglas import (_BASE as _NUMEROS_EN_PALABRAS, _NOMBRES_DE_TIPO, alias_de_zona,
+                                           configurar_alias, zonas_mencionadas)
 
 MINIMO_LETRAS = 3
 MAXIMO_LETRAS = 40
+
+def _vocabulario_del_interprete():
+    """TODA palabra que alguna regla del interprete, el dialogo o el nucleo usa como verbo, relleno, conector, numero o
+    tiempo: un alias igual a una de ellas torceria ordenes ('tomar' haria que 'toma una foto' capture en esa zona)."""
+    palabras = set(VERBOS_CONOCIDOS) | set(_NUMEROS_EN_PALABRAS)
+    for modulo in (interprete, aclaracion, activacion, dialogo, nucleo):
+        for nombre, valor in vars(modulo).items():
+            if not nombre.startswith("_") or isinstance(valor, str):
+                continue
+            if isinstance(valor, dict):
+                valor = list(valor)
+            if isinstance(valor, (set, frozenset, tuple, list)) and valor and all(isinstance(v, str) for v in valor):
+                for frase in valor:
+                    palabras.update(frase.split())
+    return palabras
+
 
 _TIPOS = {t for tipo in _NOMBRES_DE_TIPO for t in (sin_tildes(tipo.lower()), sin_tildes(tipo.lower()) + "s")}
 PALABRAS_RESERVADAS = frozenset(
     set(_DIRECCIONES) | set(_PANTALLAS) | set(_PANTALLAS.values()) | set(_TODO) | set(_DATOS) | _TIPOS
     | set(VARIANTES_BASE) | set(PALABRAS_DE_CONFIRMACION)
-    | {"zona", "zonas", "camara", "camaras", "zoom", "hoy", "ayer", "ultima", "ultimo", "si", "no", "sin"})
+    | {"zona", "zonas", "camara", "camaras", "zoom", "hoy", "ayer", "ultima", "ultimo", "si", "no", "sin",
+       "prueba", "ronda", "reporte", "alias", "apodo", "telegram"}
+    | _vocabulario_del_interprete())
 
 _FORMA_VALIDA = re.compile(r"[a-z]+(?: [a-z]+)*")
 

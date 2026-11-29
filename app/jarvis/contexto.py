@@ -51,6 +51,12 @@ class Contexto:
         self._accion = intencion
         self._ultimo = "accion"
 
+    def olvidar_accion(self) -> None:
+        """Lo que se hizo despues no es repetible: 'otra vez' ya no debe volver a una accion ANTERIOR."""
+        self._accion = None
+        if self._ultimo == "accion":
+            self._ultimo = None
+
     def recordar_incidencias(self, filas) -> None:
         """Copia solo los campos que se usan y las deja inmutables: mutar la lista original no cambia lo guardado."""
         self._tocar()

@@ -52,6 +52,11 @@ class _PuenteTelegram(QObject):
     resultado = pyqtSignal(bool, str)
 
 
+class _PuenteReporte(QObject):
+    """El reporte se arma en un hilo Python aparte; esta senal devuelve el resultado al hilo de la UI (bitacora)."""
+    resultado = pyqtSignal(str)
+
+
 class MonitoreoController:
     def __init__(self, dashboard_view, usuario, camaras, obtener_turno_actual, *, gestor_voz=None, tarjeta=None,
                  ahora=datetime.now, ir_a_dashboard=None, ruta_alias=RUTA_CONFIG_JARVIS, navegador=None,
@@ -99,6 +104,8 @@ class MonitoreoController:
         self.jarvis = Jarvis(self.entorno, lambda: list(self.zonas_por_nombre), alias=cargar_alias(ruta_alias),
                              ahora=ahora)
 
+        self._puente_reporte = _PuenteReporte()
+        self._puente_reporte.resultado.connect(lambda msg: self.view.registrar_evento(f"[REPORTE] {msg}"))
         self._puente_telegram = _PuenteTelegram()
         self._puente_telegram.resultado.connect(
             lambda ok, msg: self.view.registrar_evento(f"[TELEGRAM] {msg}")

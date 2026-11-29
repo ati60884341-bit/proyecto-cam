@@ -72,3 +72,14 @@ def test_cancelar_el_panico_sigue_prohibido_aunque_se_parezca_a_cancelar_la_rond
     assert g.dice("jarvis cancela el pánico", "voz").tipo == "prohibida"
 
     assert entorno.llamadas == []
+
+
+def test_otra_vez_tras_iniciar_la_ronda_no_repite_la_accion_anterior():
+    g, entorno = nuevo_guion()
+    g.dice("jarvis amplía el patio", "voz")
+    g.dice("jarvis inicia la ronda", "voz")
+
+    for frase in ("jarvis otra vez", "jarvis repite", "jarvis ¿y en el ingreso?"):
+        assert g.dice(frase, "voz").tipo in ("datos", "faltante")
+
+    assert entorno.llamadas == [("ampliar", "Patio"), ("iniciar_ronda",)]

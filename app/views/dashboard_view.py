@@ -139,7 +139,8 @@ envían <b>fotos íntegras</b> (se recalcula su firma SHA-256 antes de enviar); 
 como <i>[TELEGRAM]</i>. Si Telegram no está configurado, Jarvis lo dice y no propone nada. Si la evidencia es de pánico o
 amenaza, solo se ve en pantalla. <b>Configurar</b> Telegram se hace siempre a mano en su pestaña.</li>
 <li><b>Reporte</b>: <i>"jarvis, genera el reporte de hoy"</i> (o <i>"de la última hora"</i>, <i>"de las últimas 3 horas"</i>) crea
-un PDF de incidencias en la carpeta <i>reportes</i>, con un nombre nuevo cada vez (nunca sobrescribe). "De ayer" o "de
+un PDF de incidencias en la carpeta <i>reportes</i>, con un nombre nuevo cada vez (nunca sobrescribe); se arma en segundo
+plano y el nombre del archivo aparece en la bitácora como <i>[REPORTE]</i>. "De ayer" o "de
 personal" no se entienden.</li>
 <li><b>Ronda</b>: <i>"jarvis, inicia la ronda"</i> amplía cada cámara 10 segundos, una vuelta, y termina sola;
 <i>"jarvis, detén la ronda"</i> la para. Si tú pides ampliar una zona o la vista general, la ronda se cancela.</li>

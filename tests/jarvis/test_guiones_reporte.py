@@ -82,3 +82,13 @@ def test_dos_ordenes_en_una_no_se_ejecutan():
     r = g.dice("genera el reporte de hoy y toma una foto del patio")
 
     assert r.tipo == "faltante" and entorno.llamadas == []
+
+
+def test_otra_vez_tras_el_reporte_no_repite_la_accion_anterior():
+    g, entorno = nuevo_guion()
+    g.dice("jarvis acerca el patio", "voz")
+    g.dice("jarvis genera el reporte de hoy", "voz")
+
+    assert g.dice("jarvis otra vez", "voz").tipo in ("datos", "faltante")
+
+    assert entorno.llamadas == [("zoom", "Patio", "zoom_in"), ("generar_reporte", None)]

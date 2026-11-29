@@ -118,7 +118,7 @@ def alias_de_zona(zona):
 
 def _patron_de_zona(zona):
     plano = sin_tildes(zona.lower())
-    variantes = [plano, *alias_de_zona(zona)]
+    variantes = sorted([plano, *alias_de_zona(zona)], key=len, reverse=True)   # la mas larga primero
     return r"\b(?:" + "|".join(re.escape(v) + r"(?:e?s)?" for v in variantes) + r")\b"
 
 

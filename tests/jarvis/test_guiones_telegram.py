@@ -155,3 +155,15 @@ def test_configurar_telegram_sigue_prohibido_y_no_toca_nada():
     assert g.dice("jarvis cambia el token de telegram", "voz").tipo == "prohibida"
 
     assert entorno.llamadas == [] and entorno.lecturas == [] and g.jarvis.pendiente() is None
+
+
+def test_otra_vez_y_la_elipsis_tras_un_envio_no_repiten_la_accion_anterior():
+    g, entorno = nuevo_guion()
+    g.dice("jarvis acerca el patio", "voz")
+    g.dice(PRUEBA, "voz")
+    g.dice("jarvis sí", "voz")
+
+    for frase in ("jarvis otra vez", "jarvis ¿y en el ingreso?"):
+        assert g.dice(frase, "voz").tipo in ("datos", "faltante")
+
+    assert entorno.llamadas == [("zoom", "Patio", "zoom_in"), ("enviar_prueba_telegram",)]

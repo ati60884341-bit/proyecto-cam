@@ -275,7 +275,8 @@ El LLM local solo redacta las respuestas de datos (seccion 5b).
     pantalla». **Configurar** Telegram sigue siendo a mano.
   - *Reporte*: *"genera el reporte de hoy"* (o *"de la última hora"*, *"de las últimas 3 horas"*) crea un **PDF de
     incidencias** (por tipo, por zona y la lista, hasta 200 filas) en `reportes/` (ignorada por git), con un nombre nuevo
-    cada vez. Con orden explícita se ejecuta sin confirmación (escribe un archivo nuevo, nada en la BD). *"De ayer"* y
+    cada vez. Se arma en un hilo aparte (con 200 filas tarda varios segundos): la voz dice «Generando…» y el archivo
+    aparece en la bitácora como `[REPORTE] …`. Con orden explícita se ejecuta sin confirmación (escribe un archivo nuevo, nada en la BD). *"De ayer"* y
     *"de personal"* no se entienden: la app no tiene reporte de personal y no se inventó.
   - *Ronda*: *"inicia la ronda"* amplía cada zona con cámara activa **10 s**, **una vuelta**, y termina sola; *"detén la
     ronda"* la para. Un *"amplía el patio"* o *"vista general"* tuyos la cancelan.

@@ -40,16 +40,18 @@ volumen alto. Para los pasos de Telegram, el bot y el chat configurados en la pe
 
 ## 3. Reporte
 
-1. Di **«jarvis, genera el reporte de hoy»**: se ejecuta sin tarjeta; la voz dice el nombre del archivo y la carpeta
-   `reportes/` contiene `reporte_AAAAMMDD_HHMMSS.pdf`.
+1. Di **«jarvis, genera el reporte de hoy»**: se ejecuta sin tarjeta; la voz dice «Generando el reporte…» (la interfaz
+   no debe congelarse: las cámaras siguen moviéndose) y unos segundos después la bitácora muestra
+   `[REPORTE] Reporte guardado: reportes\reporte_AAAAMMDD_HHMMSS.pdf`; la carpeta `reportes/` contiene ese archivo.
 2. Ábrelo en un visor de PDF: portada con título, periodo, total y las dos gráficas (por tipo y por zona), y las
    páginas siguientes con la tabla (zona, tipo, fecha, atendida). Anota si algo se corta o se ve mal.
 3. Repite la orden: debe crearse un **segundo archivo**, no sobrescribir el primero.
 4. **«jarvis, genera el reporte de la última hora»** y **«…de las últimas 3 horas»**: el periodo del PDF cambia.
 5. **«jarvis, genera el reporte de ayer»** y **«…de personal de hoy»**: no se entienden y no se crea ningún archivo.
 6. Sin incidencias en el periodo: el PDF se genera igual y dice «Sin incidencias en el periodo».
-7. Con la carpeta `reportes/` de solo lectura (o el disco lleno): debe avisar «No pude guardar el reporte…» sin cerrar la app.
-8. Comprueba que la voz del reporte **no** dice tipos ni conteos.
+7. Con la carpeta `reportes/` de solo lectura (o el disco lleno): debe avisar en la bitácora «[REPORTE] No pude guardar el reporte…» sin cerrar la app.
+8. Comprueba que la voz del reporte **no** dice tipos ni conteos ni lee errores técnicos.
+9. Prueba con muchas incidencias (200 o más): la generación puede tardar varios segundos, pero la app debe seguir fluida.
 
 ## 4. Ronda
 

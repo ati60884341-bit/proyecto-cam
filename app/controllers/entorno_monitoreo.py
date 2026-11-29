@@ -3,6 +3,7 @@ modelos, para heredar sus reglas). Implementa el protocolo `Entorno` del nucleo;
 del resultado. No decide nada: solo traduce. Unica excepcion: la verificacion de una evidencia y la lista de
 incidencias atendibles LEEN de los modelos (sin efectos), y atender_varias escribe con el seguro del modelo."""
 import os
+import threading
 import traceback
 from datetime import datetime, timedelta
 
@@ -266,18 +267,35 @@ class EntornoMonitoreo:
         return f"Enviando la evidencia {id_evidencia} a Telegram; el resultado aparece en la bitácora."
 
     # ---------------- reporte ----------------
+    @staticmethod
+    def _en_segundo_plano(tarea):
+        threading.Thread(target=tarea, daemon=True).start()
+
     def generar_reporte(self, minutos):
-        """PDF de incidencias en reportes/ (archivo nuevo cada vez). Un fallo se informa; no se propaga."""
+        """El PDF tarda varios segundos con muchas filas: se arma en un hilo aparte (si no, se congelarian camaras, voz y
+        temporizadores) y el resultado real llega a la bitacora como [REPORTE], igual que Telegram. La voz solo dice
+        que lo esta generando: un error tecnico (BD, disco) se lee en pantalla, no se pronuncia."""
         ahora = self._ahora()
-        try:
-            datos = reporte_service.datos_del_reporte(minutos, ahora)
-        except Exception as error:
-            return f"No pude leer las incidencias para el reporte: {error}"
-        try:
-            ruta = reporte_service.generar_pdf(datos, os.path.join(BASE_DIR, "reportes"), ahora)
-        except Exception as error:
-            return f"No pude guardar el reporte: {error}"
-        return f"Reporte guardado: reportes{os.sep}{os.path.basename(ruta)}"
+        puente = self._c._puente_reporte
+
+        def tarea():
+            try:
+                try:
+                    datos = reporte_service.datos_del_reporte(minutos, ahora)
+                except Exception as error:
+                    puente.resultado.emit(f"No pude leer las incidencias para el reporte: {error}")
+                    return
+                try:
+                    ruta = reporte_service.generar_pdf(datos, os.path.join(BASE_DIR, "reportes"), ahora)
+                except Exception as error:
+                    puente.resultado.emit(f"No pude guardar el reporte: {error}")
+                    return
+                puente.resultado.emit(f"Reporte guardado: reportes{os.sep}{os.path.basename(ruta)}")
+            except Exception:
+                traceback.print_exc()          # el hilo nunca debe morir en silencio ni tumbar la app
+
+        self._en_segundo_plano(tarea)
+        return "Generando el reporte; el resultado aparece en la bitácora."
 
     # ---------------- ronda ----------------
     def iniciar_ronda(self):

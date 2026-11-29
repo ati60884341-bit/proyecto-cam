@@ -176,3 +176,25 @@ def test_quitar_borra_y_recarga_el_asistente(modelos):
     servicio.quitar(10)
 
     assert modelos.llamadas[-1] == ("quitar", 10) and "deposito" not in alias_de_zona("Patio")
+
+
+# ---------------- revision final: vocabulario del interprete ----------------
+
+@pytest.mark.parametrize("alias", [
+    "tomar", "capturar", "acercar", "mandar", "enviar", "generar", "iniciar",          # verbos en infinitivo
+    "una", "las", "del", "que", "luego", "pero", "tambien",                             # relleno y conectores
+    "hora", "dia", "tres", "media", "hace", "cinco",                                    # tiempo y numeros
+    "celular", "telefono", "prueba", "ronda", "reporte", "evidencia", "primera", "ultima",
+    "sala y cocina", "deposito del celular",                                            # una palabra reservada dentro
+])
+def test_un_alias_no_puede_ser_una_palabra_que_el_interprete_usa_como_orden_o_relleno(alias):
+    ok, motivo = servicio.validar_alias(alias, "Patio", ZONAS, {})
+
+    assert ok is False and motivo, alias
+
+
+@pytest.mark.parametrize("alias", ["deposito", "bodega", "almacen", "parqueo norte", "taller", "recepcion"])
+def test_los_nombres_normales_de_un_lugar_siguen_aceptandose(alias):
+    zona = "Estacionamiento" if alias == "parqueo norte" else "Patio"
+
+    assert servicio.validar_alias(alias, zona, ZONAS, {})[0] is True, alias

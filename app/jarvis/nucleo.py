@@ -40,6 +40,10 @@ _ESCRITURA = (Riesgo.ESCRIBIR_BAJO, Riesgo.ESCRIBIR_ALTO, Riesgo.EXTERNO)
 # lo que "otra vez" puede repetir y de lo que "acercalo mas" puede hablar: solo acciones YA ejecutadas
 _REPETIBLES = frozenset({"zoom_in", "zoom_out", "zoom_reset", "mover", "ampliar", "capturar", "reconectar",
                          "abrir_pantalla"})
+# acciones que NO se repiten con 'otra vez' ni con '¿y en el ingreso?': al ejecutarlas se olvida la accion anterior (si no,
+# 'otra vez' tras iniciar la ronda repetiria el 'amplia el patio' de antes)
+_NO_SE_REPITEN = frozenset({"telegram_prueba", "telegram_evidencia", "generar_reporte", "ronda_iniciar",
+                            "ronda_detener"})
 _FALTANTE = {"zona": "Indica en qué zona.", "direccion": "Indica hacia dónde.",
              "numero": "Indica el número de la evidencia.", "pantalla": "Indica qué pantalla abrir.",
              "referencia": "Indica cuáles: «todas», una zona o un tipo, o «la última del patio».",
@@ -483,6 +487,8 @@ class Jarvis:
         return None
 
     def _recordar_accion(self, accion, intencion, zona):
+        if accion.nombre in _NO_SE_REPITEN:
+            self._contexto.olvidar_accion()
         if accion.nombre not in _REPETIBLES:
             return
         if zona is not None:
@@ -495,6 +501,8 @@ class Jarvis:
         for _, ranuras in acciones:
             if ranuras.get("zona"):
                 self._contexto.recordar_zona(ranuras["zona"])
+        if any(nombre in _NO_SE_REPITEN for nombre, _ in acciones):
+            self._contexto.olvidar_accion()
         if len(acciones) != 1 or acciones[0][0] not in _REPETIBLES | {"amenaza_on", "amenaza_off"}:
             return
         nombre, ranuras = acciones[0]

@@ -514,3 +514,14 @@ def test_hablar_de_una_ronda_no_es_ordenarla(texto):
 
 def test_cancelar_el_panico_sigue_prohibido():
     assert interpretar("cancela el pánico", ZONAS).tipo == "prohibida"
+
+
+def test_un_alias_de_varias_palabras_que_contiene_su_sinonimo_se_reconoce_entero():
+    from app.services.asistente_reglas import configurar_alias, quitar_zonas
+
+    configurar_alias({"Estacionamiento": ("parqueo norte",)})
+
+    assert quitar_zonas("la ultima evidencia del parqueo norte al celular", ZONAS).split() == \
+        ["la", "ultima", "evidencia", "del", "al", "celular"]
+    assert _tg("manda la ultima evidencia del parqueo norte al celular") == \
+        ("comando", "telegram_evidencia", None, (), {"ultima": True, "zona": "Estacionamiento"})

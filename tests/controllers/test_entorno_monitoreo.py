@@ -606,13 +606,13 @@ def test_de_punta_a_punta_sin_telegram_configurado_no_hay_pendiente(tg):
     assert tg.t["envios"] == [] and tg.c.jarvis.pendiente() is None
 
 
-# ---------------- Tanda 2, Tarea 5: generar el reporte ----------------
+# ---------------- Tanda 2, Tarea 5: generar el reporte (en un hilo aparte: el PDF tarda varios segundos) ----------------
 
 @pytest.fixture
 def rep(amp, monkeypatch, tmp_path):
     from app.controllers import entorno_monitoreo
 
-    estado = {"datos": [], "pdf": [], "falla_datos": None, "falla_pdf": None}
+    estado = {"datos": [], "pdf": [], "falla_datos": None, "falla_pdf": None, "pendientes": []}
 
     def datos(minutos, ahora):
         estado["datos"].append((minutos, ahora))
@@ -629,42 +629,82 @@ def rep(amp, monkeypatch, tmp_path):
     monkeypatch.setattr(entorno_monitoreo, "BASE_DIR", str(tmp_path))
     monkeypatch.setattr(entorno_monitoreo.reporte_service, "datos_del_reporte", datos)
     monkeypatch.setattr(entorno_monitoreo.reporte_service, "generar_pdf", pdf)
+    # el hilo se sustituye: la tarea queda en `pendientes` y el test decide cuando corre (`correr()`)
+    monkeypatch.setattr(amp.e, "_en_segundo_plano", lambda tarea: estado["pendientes"].append(tarea))
     amp.r = estado
     amp.base = str(tmp_path)
+    amp.correr = lambda: [t() for t in estado["pendientes"]] and estado["pendientes"].clear()
     return amp
 
 
-def test_generar_reporte_guarda_en_la_carpeta_reportes_y_dice_el_archivo(rep):
+def test_generar_reporte_vuelve_al_instante_sin_hacer_el_trabajo_en_el_hilo_de_la_ui(rep):
     texto = rep.e.generar_reporte(None)
 
-    assert texto == f"Reporte guardado: reportes{os.sep}reporte_20261127_120000.pdf"
+    assert texto.startswith("Generando el reporte") and "guardado" not in texto.lower()
+    assert rep.r["datos"] == [] and rep.r["pdf"] == [] and len(rep.r["pendientes"]) == 1
+
+
+def test_el_reporte_se_guarda_en_la_carpeta_reportes_y_el_resultado_llega_a_la_bitacora(rep):
+    rep.e.generar_reporte(None)
+    rep.correr()
+
     assert rep.r["datos"] == [(None, rep.reloj())] and rep.r["pdf"][0][1] == os.path.join(rep.base, "reportes")
     assert rep.r["pdf"][0][2] == rep.reloj()
+    assert f"[REPORTE] Reporte guardado: reportes{os.sep}reporte_20261127_120000.pdf" in rep.v.eventos
 
 
 def test_generar_reporte_pasa_la_ventana(rep):
     rep.e.generar_reporte(180)
+    rep.correr()
 
     assert rep.r["datos"][0][0] == 180
 
 
-def test_un_fallo_de_disco_se_informa_sin_propagar(rep):
+def test_un_fallo_de_disco_se_informa_en_la_bitacora_sin_propagar(rep):
     rep.r["falla_pdf"] = OSError("disco lleno")
+    rep.e.generar_reporte(None)
 
-    assert rep.e.generar_reporte(None) == "No pude guardar el reporte: disco lleno"
+    rep.correr()
+
+    assert "[REPORTE] No pude guardar el reporte: disco lleno" in rep.v.eventos
 
 
-def test_un_fallo_de_la_bd_se_informa_sin_propagar(rep):
+def test_un_fallo_de_la_bd_se_informa_en_la_bitacora_sin_propagar(rep):
     rep.r["falla_datos"] = RuntimeError("sin conexion")
+    rep.e.generar_reporte(None)
 
-    texto = rep.e.generar_reporte(None)
+    rep.correr()
 
-    assert texto.startswith("No pude leer las incidencias para el reporte") and "sin conexion" in texto
+    assert any(e.startswith("[REPORTE] No pude leer las incidencias para el reporte") and "sin conexion" in e
+               for e in rep.v.eventos)
     assert rep.r["pdf"] == []
+
+
+def test_la_voz_no_lee_el_error_tecnico_porque_el_resultado_solo_va_a_la_bitacora(rep):
+    rep.r["falla_pdf"] = OSError("C:\\ruta\\larga\\sin\\permiso")
+
+    assert "ruta" not in rep.e.generar_reporte(None)
+
+
+def test_el_hilo_real_corre_la_tarea_fuera_del_hilo_de_la_ui(amp):
+    import threading
+
+    hilos = []
+    hecho = threading.Event()
+
+    def tarea():
+        hilos.append(threading.current_thread())
+        hecho.set()
+
+    amp.e._en_segundo_plano(tarea)
+
+    assert hecho.wait(5) and hilos[0] is not threading.current_thread() and hilos[0].daemon is True
 
 
 def test_de_punta_a_punta_la_orden_de_texto_genera_el_reporte_sin_pendiente(rep):
     rep.v.comando_manual_enviado.emit("genera el reporte de hoy")
+    assert rep.c.jarvis.pendiente() is None and len(rep.r["pendientes"]) == 1
 
-    assert len(rep.r["pdf"]) == 1 and rep.c.jarvis.pendiente() is None
-    assert any("Reporte guardado" in e for e in rep.v.eventos)
+    rep.correr()
+
+    assert len(rep.r["pdf"]) == 1 and any("Reporte guardado" in e for e in rep.v.eventos)
