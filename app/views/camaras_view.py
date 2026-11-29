@@ -21,6 +21,7 @@ class CamarasView(QWidget):
     refrescar_solicitado = pyqtSignal()
     agregar_alias_solicitado = pyqtSignal(dict)    # {"zona", "alias"}
     quitar_alias_solicitado = pyqtSignal(int)      # IdAlias
+    radar_solicitado = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -74,6 +75,10 @@ class CamarasView(QWidget):
         self.btn_quitar.setEnabled(False)
         self.btn_quitar.clicked.connect(self._emitir_quitar)
         encabezado.addWidget(self.btn_quitar)
+
+        self.btn_radar = QPushButton("Buscar cámaras (Radar)")
+        self.btn_radar.clicked.connect(self.radar_solicitado.emit)
+        encabezado.addWidget(self.btn_radar)
 
         btn_refrescar = QPushButton("Actualizar")
         btn_refrescar.clicked.connect(self.refrescar_solicitado.emit)
@@ -139,6 +144,9 @@ class CamarasView(QWidget):
 
     def _actualizar_boton_quitar_alias(self):
         self.btn_quitar_alias.setEnabled(self._permitido_alias and self.tabla_alias.selectionModel().hasSelection())
+
+    def permitir_radar(self, permitido):
+        self.btn_radar.setVisible(permitido)
 
     def permitir_alias(self, permitido):
         """Solo el Administrador ve el formulario; los demas ven la lista (de solo lectura)."""

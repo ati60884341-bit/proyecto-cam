@@ -209,3 +209,15 @@ def test_si_onvif_zeep_no_esta_instalado_es_un_error_de_perfil(monkeypatch):
 
     with pytest.raises(ErrorPerfil):
         po.ClienteOnvifReal("192.168.1.30", 80, "admin", CLAVE)
+
+
+# ---------------- URL de un canal de un grabador ----------------
+
+@pytest.mark.parametrize("url, n, esperado", [
+    ("rtsp://u:p@10.0.0.5:554/Streaming/channels/101", 3, "rtsp://u:p@10.0.0.5:554/Streaming/channels/301"),
+    ("rtsp://u:p@10.0.0.5:554/Streaming/Channels/101", 12, "rtsp://u:p@10.0.0.5:554/Streaming/Channels/1201"),
+    ("rtsp://u:p@10.0.0.5:554/cam/realmonitor?channel=1&subtype=0", 5, "rtsp://u:p@10.0.0.5:554/cam/realmonitor?channel=5&subtype=0"),
+    ("rtsp://u:p@10.0.0.5:554/stream1", 2, None), ("", 2, None), ("rtsp://u:p@10.0.0.5/cam/realmonitor?channel=1", 0, None),
+])
+def test_la_url_de_un_canal_se_deduce_solo_de_las_plantillas_documentadas(url, n, esperado):
+    assert po.url_de_canal(url, n) == esperado

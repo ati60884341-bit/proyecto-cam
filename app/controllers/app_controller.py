@@ -87,6 +87,7 @@ class AppController:
             self.main_window.camaras_view, usuario,
             on_camara_agregada=self.monitoreo_controller.agregar_camara,
             on_camara_quitada=self.monitoreo_controller.quitar_camara,
+            on_aviso=lambda texto: self.main_window.dashboard_view.registrar_evento(f"[CAMARA] {texto}"),
         )
         self.telegram_controller = TelegramController(self.main_window.telegram_view)
 
@@ -94,4 +95,5 @@ class AppController:
         self.main_window.show()
 
     def detener(self):
+        self.camara_controller.cerrar_radar()
         self.monitoreo_controller.detener()

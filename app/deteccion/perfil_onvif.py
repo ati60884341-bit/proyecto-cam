@@ -3,6 +3,7 @@
 Es el unico modulo del radar que usa usuario y clave. La clave vive solo en `url_rtsp` (donde ya vive hoy en la BD, decision
 del usuario); nunca en `repr`, `str`, `a_dict()`, mensajes de error ni logs. `ClienteOnvifReal` NO se probo contra hardware
 real (no hay equipos): se prueba con un cliente falso y queda en la guia de prueba manual."""
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Optional
@@ -52,6 +53,22 @@ def url_con_credenciales(url: str, usuario: str, clave: str, ip: Optional[str] =
     puerto = f":{partes.port}" if partes.port else ""
     ruta = partes.path + (f"?{partes.query}" if partes.query else "")
     return f"{partes.scheme}://{quote(usuario, safe='')}:{quote(clave, safe='')}@{host}{puerto}{ruta}"
+
+
+_CANAL_HIKVISION = re.compile(r"(/streaming/channels/)\d+", re.IGNORECASE)       # N01 = canal N, flujo principal
+_CANAL_DAHUA = re.compile(r"(channel=)\d+")
+
+
+def url_de_canal(url: str, canal: int) -> Optional[str]:
+    """La URL RTSP del canal N de un grabador, deducida SOLO de las plantillas documentadas del catalogo (Hikvision
+    `/Streaming/channels/N01` y Dahua `channel=N`); None si la URL no sigue ninguna."""
+    if not url or canal < 1:
+        return None
+    if _CANAL_HIKVISION.search(url):
+        return _CANAL_HIKVISION.sub(lambda m: f"{m.group(1)}{canal}01", url, count=1)
+    if _CANAL_DAHUA.search(url):
+        return _CANAL_DAHUA.sub(lambda m: f"{m.group(1)}{canal}", url, count=1)
+    return None
 
 
 def _sin_clave(texto: str, clave: str) -> str:
