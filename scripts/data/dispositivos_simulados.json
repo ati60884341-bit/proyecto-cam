@@ -1,0 +1,764 @@
+[
+ {
+  "id": "hik_mac_y_puerto_8000",
+  "escenario": "sin_clave",
+  "crudo": {
+   "ip": "192.168.1.10",
+   "mac": "0C:75:D2:00:00:01",
+   "puertos": [
+    80,
+    554,
+    8000
+   ]
+  },
+  "esperado": {
+   "marca": "Hikvision",
+   "modelo": "DS-2CD2043G0-I",
+   "categoria": "fija"
+  },
+  "fuente": "https://www.hikvision.com/content/dam/hikvision/ca/bulletin/technical-bulletin/camera/port_forwarding.pdf"
+ },
+ {
+  "id": "dahua_mac_y_puerto_37777",
+  "escenario": "sin_clave",
+  "crudo": {
+   "ip": "192.168.1.11",
+   "mac": "74:C9:29:00:00:02",
+   "puertos": [
+    554,
+    37777
+   ]
+  },
+  "esperado": {
+   "marca": "Dahua",
+   "modelo": "IPC-HFW1230S",
+   "categoria": "fija"
+  },
+  "fuente": "https://alskyline.com/kb/configure-dahua-nvr-ip-cameras-rtsp"
+ },
+ {
+  "id": "tapo_mac_y_puerto_onvif_2020",
+  "escenario": "sin_clave",
+  "crudo": {
+   "ip": "192.168.1.12",
+   "mac": "34:F7:16:00:00:03",
+   "puertos": [
+    554,
+    2020
+   ]
+  },
+  "esperado": {
+   "marca": "Tapo",
+   "modelo": "C210",
+   "categoria": "ptz"
+  },
+  "fuente": "https://www.tp-link.com/support/faq/2680/"
+ },
+ {
+  "id": "ezviz_solo_mac",
+  "escenario": "sin_clave",
+  "crudo": {
+   "ip": "192.168.1.13",
+   "mac": "64:F2:FB:00:00:04",
+   "puertos": [
+    554
+   ]
+  },
+  "esperado": {
+   "marca": "EZVIZ",
+   "modelo": "C6N",
+   "categoria": "ptz"
+  },
+  "fuente": "https://standards-oui.ieee.org/oui/oui.csv"
+ },
+ {
+  "id": "reolink_solo_mac",
+  "escenario": "sin_clave",
+  "crudo": {
+   "ip": "192.168.1.14",
+   "mac": "EC:71:DB:00:00:05",
+   "puertos": [
+    554,
+    80
+   ]
+  },
+  "esperado": {
+   "marca": "Reolink",
+   "modelo": "RLC-510A",
+   "categoria": "fija"
+  },
+  "fuente": "https://standards-oui.ieee.org/oui/oui.csv"
+ },
+ {
+  "id": "axis_solo_mac",
+  "escenario": "sin_clave",
+  "crudo": {
+   "ip": "192.168.1.15",
+   "mac": "B8:A4:4F:00:00:06",
+   "puertos": [
+    80,
+    554
+   ]
+  },
+  "esperado": {
+   "marca": "Axis",
+   "modelo": "M3045-V",
+   "categoria": "fija"
+  },
+  "fuente": "https://standards-oui.ieee.org/oui/oui.csv"
+ },
+ {
+  "id": "uniview_mac_con_onvif_que_pide_clave",
+  "escenario": "sin_clave",
+  "crudo": {
+   "ip": "192.168.1.16",
+   "mac": "88:26:3F:00:00:07",
+   "puertos": [
+    80,
+    554
+   ],
+   "xaddr": "http://192.168.1.17/onvif/device_service",
+   "tipos": [
+    "NetworkVideoTransmitter"
+   ],
+   "onvif_auth": true
+  },
+  "esperado": {
+   "marca": "Uniview",
+   "modelo": "IPC2122LR",
+   "categoria": "fija"
+  },
+  "fuente": "https://standards-oui.ieee.org/oui/oui.csv"
+ },
+ {
+  "id": "hanwha_solo_mac",
+  "escenario": "sin_clave",
+  "crudo": {
+   "ip": "192.168.1.17",
+   "mac": "44:B4:23:00:00:08",
+   "puertos": [
+    554
+   ]
+  },
+  "esperado": {
+   "marca": "Hanwha",
+   "modelo": "XNP-6320H",
+   "categoria": "ptz"
+  },
+  "fuente": "https://standards-oui.ieee.org/oui/oui.csv"
+ },
+ {
+  "id": "amcrest_solo_mac",
+  "escenario": "sin_clave",
+  "crudo": {
+   "ip": "192.168.1.18",
+   "mac": "00:65:1E:00:00:09",
+   "puertos": [
+    554,
+    80
+   ]
+  },
+  "esperado": {
+   "marca": "Amcrest",
+   "modelo": "IP2M-841",
+   "categoria": "fija"
+  },
+  "fuente": "https://standards-oui.ieee.org/oui/oui.csv"
+ },
+ {
+  "id": "imou_por_nombre_onvif",
+  "escenario": "sin_clave",
+  "crudo": {
+   "ip": "192.168.1.19",
+   "puertos": [
+    554,
+    80
+   ],
+   "xaddr": "http://192.168.1.19/onvif/device_service",
+   "tipos": [
+    "NetworkVideoTransmitter"
+   ],
+   "onvif_auth": true,
+   "scopes": [
+    "onvif://www.onvif.org/name/Imou"
+   ]
+  },
+  "esperado": {
+   "marca": "Imou",
+   "modelo": "Ranger 2",
+   "categoria": "ptz"
+  },
+  "fuente": "sintetico"
+ },
+ {
+  "id": "nvr_hikvision_por_tipo_onvif",
+  "escenario": "sin_clave",
+  "crudo": {
+   "ip": "192.168.1.20",
+   "mac": "0C:75:D2:00:00:0A",
+   "puertos": [
+    80,
+    554,
+    8000
+   ],
+   "xaddr": "http://192.168.1.20/onvif/device_service",
+   "tipos": [
+    "NetworkVideoRecorder"
+   ],
+   "onvif_auth": true
+  },
+  "esperado": {
+   "marca": "Hikvision",
+   "modelo": "DS-7608NI-K2",
+   "categoria": "nvr"
+  },
+  "fuente": "https://www.hikvision.com/content/dam/hikvision/ca/bulletin/technical-bulletin/camera/port_forwarding.pdf"
+ },
+ {
+  "id": "camara_onvif_sin_clave_tipo_por_confirmar",
+  "escenario": "sin_clave",
+  "crudo": {
+   "ip": "192.168.1.21",
+   "mac": "74:C9:29:00:00:0B",
+   "puertos": [
+    554,
+    37777
+   ],
+   "xaddr": "http://192.168.1.21/onvif/device_service",
+   "tipos": [
+    "NetworkVideoTransmitter"
+   ],
+   "onvif_auth": true
+  },
+  "esperado": {
+   "marca": "Dahua",
+   "modelo": "IPC-HDW1230T1",
+   "categoria": "fija"
+  },
+  "fuente": "https://alskyline.com/kb/configure-dahua-nvr-ip-cameras-rtsp"
+ },
+ {
+  "id": "router_tp_link_no_es_tapo",
+  "escenario": "sin_clave",
+  "crudo": {
+   "ip": "192.168.1.22",
+   "mac": "34:F7:16:00:00:0C",
+   "puertos": [
+    80
+   ]
+  },
+  "esperado": {
+   "marca": "Desconocida",
+   "modelo": null,
+   "categoria": "desconocida"
+  },
+  "fuente": "sintetico",
+  "adversarial": true
+ },
+ {
+  "id": "pistas_contradictorias_mac_hikvision_banner_dahua",
+  "escenario": "sin_clave",
+  "crudo": {
+   "ip": "192.168.1.23",
+   "mac": "0C:75:D2:00:00:0D",
+   "puertos": [
+    554
+   ],
+   "rtsp": {
+    "codigo": 401,
+    "server": "Dahua Rtsp Server",
+    "sin_clave": false
+   }
+  },
+  "esperado": {
+   "marca": "Desconocida",
+   "modelo": null,
+   "categoria": "desconocida"
+  },
+  "fuente": "sintetico",
+  "adversarial": true
+ },
+ {
+  "id": "equipo_mudo_sin_ninguna_respuesta",
+  "escenario": "sin_clave",
+  "crudo": {
+   "ip": "192.168.1.24"
+  },
+  "esperado": {
+   "marca": "Desconocida",
+   "modelo": null,
+   "categoria": "desconocida"
+  },
+  "fuente": "sintetico",
+  "adversarial": true
+ },
+ {
+  "id": "modelo_hostil_con_html_y_control",
+  "escenario": "sin_clave",
+  "crudo": {
+   "ip": "192.168.1.25",
+   "mac": "B8:A4:4F:00:00:0E",
+   "puertos": [
+    80
+   ],
+   "http": {
+    "codigo": 200,
+    "server": "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+    "titulo": "<script>alert(1)</script>\u0000",
+    "www_authenticate": ""
+   }
+  },
+  "esperado": {
+   "marca": "Axis",
+   "modelo": null,
+   "categoria": "fija"
+  },
+  "fuente": "sintetico",
+  "adversarial": true
+ },
+ {
+  "id": "hik_fija_con_clave",
+  "escenario": "con_clave",
+  "crudo": {
+   "ip": "192.168.1.26",
+   "puertos": [
+    80,
+    554
+   ],
+   "xaddr": "http://192.168.1.30/onvif/device_service",
+   "tipos": [
+    "NetworkVideoTransmitter"
+   ],
+   "onvif_info": {
+    "Manufacturer": "Hikvision",
+    "Model": "DS-2CD2043G0-I",
+    "FirmwareVersion": "V1.0"
+   },
+   "mac": "0C:75:D2:00:00:0F"
+  },
+  "esperado": {
+   "marca": "Hikvision",
+   "modelo": "DS-2CD2043G0-I",
+   "categoria": "fija"
+  },
+  "fuente": "sintetico",
+  "perfil": {
+   "ptz": false,
+   "canales": 1
+  }
+ },
+ {
+  "id": "hik_ptz_con_clave",
+  "escenario": "con_clave",
+  "crudo": {
+   "ip": "192.168.1.27",
+   "puertos": [
+    80,
+    554
+   ],
+   "xaddr": "http://192.168.1.30/onvif/device_service",
+   "tipos": [
+    "NetworkVideoTransmitter"
+   ],
+   "onvif_info": {
+    "Manufacturer": "Hikvision",
+    "Model": "DS-2DE4425IW-DE",
+    "FirmwareVersion": "V1.0"
+   },
+   "mac": "0C:75:D2:00:00:10"
+  },
+  "esperado": {
+   "marca": "Hikvision",
+   "modelo": "DS-2DE4425IW-DE",
+   "categoria": "ptz"
+  },
+  "fuente": "sintetico",
+  "perfil": {
+   "ptz": true,
+   "canales": 1
+  }
+ },
+ {
+  "id": "dahua_fija_con_clave",
+  "escenario": "con_clave",
+  "crudo": {
+   "ip": "192.168.1.28",
+   "puertos": [
+    80,
+    554
+   ],
+   "xaddr": "http://192.168.1.30/onvif/device_service",
+   "tipos": [
+    "NetworkVideoTransmitter"
+   ],
+   "onvif_info": {
+    "Manufacturer": "Dahua",
+    "Model": "IPC-HFW1230S",
+    "FirmwareVersion": "V1.0"
+   },
+   "mac": "74:C9:29:00:00:11"
+  },
+  "esperado": {
+   "marca": "Dahua",
+   "modelo": "IPC-HFW1230S",
+   "categoria": "fija"
+  },
+  "fuente": "sintetico",
+  "perfil": {
+   "ptz": false,
+   "canales": 1
+  }
+ },
+ {
+  "id": "dahua_ptz_con_clave",
+  "escenario": "con_clave",
+  "crudo": {
+   "ip": "192.168.1.29",
+   "puertos": [
+    80,
+    554
+   ],
+   "xaddr": "http://192.168.1.30/onvif/device_service",
+   "tipos": [
+    "NetworkVideoTransmitter"
+   ],
+   "onvif_info": {
+    "Manufacturer": "Dahua",
+    "Model": "SD49225T-HN",
+    "FirmwareVersion": "V1.0"
+   },
+   "mac": "74:C9:29:00:00:12"
+  },
+  "esperado": {
+   "marca": "Dahua",
+   "modelo": "SD49225T-HN",
+   "categoria": "ptz"
+  },
+  "fuente": "sintetico",
+  "perfil": {
+   "ptz": true,
+   "canales": 1
+  }
+ },
+ {
+  "id": "tapo_ptz_con_clave",
+  "escenario": "con_clave",
+  "crudo": {
+   "ip": "192.168.1.30",
+   "puertos": [
+    80,
+    554
+   ],
+   "xaddr": "http://192.168.1.30/onvif/device_service",
+   "tipos": [
+    "NetworkVideoTransmitter"
+   ],
+   "onvif_info": {
+    "Manufacturer": "Tapo",
+    "Model": "C210",
+    "FirmwareVersion": "V1.0"
+   },
+   "mac": "34:F7:16:00:00:13"
+  },
+  "esperado": {
+   "marca": "Tapo",
+   "modelo": "C210",
+   "categoria": "ptz"
+  },
+  "fuente": "sintetico",
+  "perfil": {
+   "ptz": true,
+   "canales": 1
+  }
+ },
+ {
+  "id": "imou_fija_sin_oui_con_clave",
+  "escenario": "con_clave",
+  "crudo": {
+   "ip": "192.168.1.31",
+   "puertos": [
+    80,
+    554
+   ],
+   "xaddr": "http://192.168.1.30/onvif/device_service",
+   "tipos": [
+    "NetworkVideoTransmitter"
+   ],
+   "onvif_info": {
+    "Manufacturer": "Imou",
+    "Model": "IPC-C22E",
+    "FirmwareVersion": "V1.0"
+   }
+  },
+  "esperado": {
+   "marca": "Imou",
+   "modelo": "IPC-C22E",
+   "categoria": "fija"
+  },
+  "fuente": "sintetico",
+  "perfil": {
+   "ptz": false,
+   "canales": 1
+  }
+ },
+ {
+  "id": "ezviz_fija_con_clave",
+  "escenario": "con_clave",
+  "crudo": {
+   "ip": "192.168.1.32",
+   "puertos": [
+    80,
+    554
+   ],
+   "xaddr": "http://192.168.1.30/onvif/device_service",
+   "tipos": [
+    "NetworkVideoTransmitter"
+   ],
+   "onvif_info": {
+    "Manufacturer": "EZVIZ",
+    "Model": "C3N",
+    "FirmwareVersion": "V1.0"
+   },
+   "mac": "64:F2:FB:00:00:14"
+  },
+  "esperado": {
+   "marca": "EZVIZ",
+   "modelo": "C3N",
+   "categoria": "fija"
+  },
+  "fuente": "sintetico",
+  "perfil": {
+   "ptz": false,
+   "canales": 1
+  }
+ },
+ {
+  "id": "reolink_fija_con_clave",
+  "escenario": "con_clave",
+  "crudo": {
+   "ip": "192.168.1.33",
+   "puertos": [
+    80,
+    554
+   ],
+   "xaddr": "http://192.168.1.30/onvif/device_service",
+   "tipos": [
+    "NetworkVideoTransmitter"
+   ],
+   "onvif_info": {
+    "Manufacturer": "Reolink",
+    "Model": "RLC-810A",
+    "FirmwareVersion": "V1.0"
+   },
+   "mac": "EC:71:DB:00:00:15"
+  },
+  "esperado": {
+   "marca": "Reolink",
+   "modelo": "RLC-810A",
+   "categoria": "fija"
+  },
+  "fuente": "sintetico",
+  "perfil": {
+   "ptz": false,
+   "canales": 1
+  }
+ },
+ {
+  "id": "axis_ptz_con_clave",
+  "escenario": "con_clave",
+  "crudo": {
+   "ip": "192.168.1.34",
+   "puertos": [
+    80,
+    554
+   ],
+   "xaddr": "http://192.168.1.30/onvif/device_service",
+   "tipos": [
+    "NetworkVideoTransmitter"
+   ],
+   "onvif_info": {
+    "Manufacturer": "Axis",
+    "Model": "Q6135-LE",
+    "FirmwareVersion": "V1.0"
+   },
+   "mac": "B8:A4:4F:00:00:16"
+  },
+  "esperado": {
+   "marca": "Axis",
+   "modelo": "Q6135-LE",
+   "categoria": "ptz"
+  },
+  "fuente": "sintetico",
+  "perfil": {
+   "ptz": true,
+   "canales": 1
+  }
+ },
+ {
+  "id": "nvr_16_canales_con_clave",
+  "escenario": "con_clave",
+  "crudo": {
+   "ip": "192.168.1.35",
+   "puertos": [
+    80,
+    554
+   ],
+   "xaddr": "http://192.168.1.30/onvif/device_service",
+   "tipos": [
+    "NetworkVideoRecorder"
+   ],
+   "onvif_info": {
+    "Manufacturer": "Hikvision",
+    "Model": "DS-7616NI-K2",
+    "FirmwareVersion": "V1.0"
+   },
+   "mac": "0C:75:D2:00:00:17"
+  },
+  "esperado": {
+   "marca": "Hikvision",
+   "modelo": "DS-7616NI-K2",
+   "categoria": "nvr"
+  },
+  "fuente": "sintetico",
+  "perfil": {
+   "ptz": false,
+   "canales": 16
+  }
+ },
+ {
+  "id": "dvr_8_canales_se_ve_como_nvr_sin_regla_de_modelo",
+  "escenario": "con_clave",
+  "crudo": {
+   "ip": "192.168.1.36",
+   "puertos": [
+    80,
+    554
+   ],
+   "xaddr": "http://192.168.1.30/onvif/device_service",
+   "tipos": [
+    "NetworkVideoRecorder"
+   ],
+   "onvif_info": {
+    "Manufacturer": "Dahua",
+    "Model": "XVR5108HS",
+    "FirmwareVersion": "V1.0"
+   },
+   "mac": "74:C9:29:00:00:18"
+  },
+  "esperado": {
+   "marca": "Dahua",
+   "modelo": "XVR5108HS",
+   "categoria": "dvr"
+  },
+  "fuente": "sintetico",
+  "perfil": {
+   "ptz": false,
+   "canales": 8
+  }
+ },
+ {
+  "id": "hik_onvif_apagado",
+  "escenario": "onvif_apagado",
+  "crudo": {
+   "ip": "192.168.1.37",
+   "mac": "0C:75:D2:00:00:19",
+   "puertos": [
+    80,
+    554,
+    8000
+   ]
+  },
+  "esperado": {
+   "marca": "Hikvision",
+   "modelo": "DS-2CD2143G0-I",
+   "categoria": "fija"
+  },
+  "fuente": "https://www.hikvision.com/content/dam/hikvision/ca/bulletin/technical-bulletin/camera/port_forwarding.pdf"
+ },
+ {
+  "id": "dahua_onvif_apagado",
+  "escenario": "onvif_apagado",
+  "crudo": {
+   "ip": "192.168.1.38",
+   "mac": "74:C9:29:00:00:1A",
+   "puertos": [
+    554,
+    37777
+   ]
+  },
+  "esperado": {
+   "marca": "Dahua",
+   "modelo": "IPC-HDW1230T1",
+   "categoria": "fija"
+  },
+  "fuente": "https://alskyline.com/kb/configure-dahua-nvr-ip-cameras-rtsp"
+ },
+ {
+  "id": "tapo_onvif_apagado",
+  "escenario": "onvif_apagado",
+  "crudo": {
+   "ip": "192.168.1.39",
+   "mac": "34:F7:16:00:00:1B",
+   "puertos": [
+    554,
+    2020
+   ]
+  },
+  "esperado": {
+   "marca": "Tapo",
+   "modelo": "C200",
+   "categoria": "ptz"
+  },
+  "fuente": "https://www.tp-link.com/support/faq/2680/"
+ },
+ {
+  "id": "ezviz_onvif_apagado",
+  "escenario": "onvif_apagado",
+  "crudo": {
+   "ip": "192.168.1.40",
+   "mac": "64:F2:FB:00:00:1C",
+   "puertos": [
+    554
+   ]
+  },
+  "esperado": {
+   "marca": "EZVIZ",
+   "modelo": "C6N",
+   "categoria": "ptz"
+  },
+  "fuente": "https://standards-oui.ieee.org/oui/oui.csv"
+ },
+ {
+  "id": "imou_onvif_apagado_sin_ninguna_pista",
+  "escenario": "onvif_apagado",
+  "crudo": {
+   "ip": "192.168.1.41",
+   "puertos": [
+    554
+   ]
+  },
+  "esperado": {
+   "marca": "Imou",
+   "modelo": "Ranger 2",
+   "categoria": "ptz"
+  },
+  "fuente": "sintetico"
+ },
+ {
+  "id": "reolink_onvif_apagado",
+  "escenario": "onvif_apagado",
+  "crudo": {
+   "ip": "192.168.1.42",
+   "mac": "EC:71:DB:00:00:1D",
+   "puertos": [
+    554
+   ]
+  },
+  "esperado": {
+   "marca": "Reolink",
+   "modelo": "RLC-510A",
+   "categoria": "fija"
+  },
+  "fuente": "https://standards-oui.ieee.org/oui/oui.csv"
+ }
+]

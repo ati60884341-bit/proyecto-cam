@@ -38,6 +38,7 @@ class ZonaFrame(QFrame):
         layout = QVBoxLayout(self)
 
         self.titulo = QLabel(f"{nombre_zona}  —  {nombre_camara}")
+        self.titulo.setTextFormat(Qt.TextFormat.PlainText)       # el nombre puede venir de la red: nunca HTML
         self.titulo.setStyleSheet("color: white; font-weight: bold;")
         layout.addWidget(self.titulo)
 

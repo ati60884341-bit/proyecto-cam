@@ -4,8 +4,11 @@ from PyQt6.QtWidgets import (
     QComboBox, QPushButton, QTableWidget, QTableWidgetItem, QHeaderView, QMessageBox,
 )
 
-MARCAS = ["Hikvision", "Dahua", "Tapo", "WebcamUSB", "Generico"]
-COLUMNAS = ["ID", "Zona", "Nombre", "Marca", "Conexion", "URL / Indice", "Estado"]
+from app.deteccion.perfil_onvif import enmascarar_url
+
+MARCAS = ["Hikvision", "Dahua", "Tapo", "Imou", "EZVIZ", "Reolink", "Uniview", "Axis", "Hanwha", "Amcrest", "WebcamUSB",
+          "Generico"]
+COLUMNAS = ["ID", "Zona", "Nombre", "Marca", "Modelo", "Tipo", "Conexion", "URL / Indice", "Acceso", "Estado"]
 COLUMNAS_ALIAS = ["ID", "Zona", "Alias"]
 
 
@@ -18,6 +21,7 @@ class CamarasView(QWidget):
     refrescar_solicitado = pyqtSignal()
     agregar_alias_solicitado = pyqtSignal(dict)    # {"zona", "alias"}
     quitar_alias_solicitado = pyqtSignal(int)      # IdAlias
+    radar_solicitado = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -38,6 +42,7 @@ class CamarasView(QWidget):
         formulario.addRow("Nombre:", self.campo_nombre)
 
         self.campo_marca = QComboBox()
+        self.campo_marca.setEditable(True)               # cualquier marca (la BD ya no la limita tras el script 08)
         self.campo_marca.addItems(MARCAS)
         formulario.addRow("Marca:", self.campo_marca)
 
@@ -70,6 +75,10 @@ class CamarasView(QWidget):
         self.btn_quitar.setEnabled(False)
         self.btn_quitar.clicked.connect(self._emitir_quitar)
         encabezado.addWidget(self.btn_quitar)
+
+        self.btn_radar = QPushButton("Buscar cámaras (Radar)")
+        self.btn_radar.clicked.connect(self.radar_solicitado.emit)
+        encabezado.addWidget(self.btn_radar)
 
         btn_refrescar = QPushButton("Actualizar")
         btn_refrescar.clicked.connect(self.refrescar_solicitado.emit)
@@ -135,6 +144,9 @@ class CamarasView(QWidget):
 
     def _actualizar_boton_quitar_alias(self):
         self.btn_quitar_alias.setEnabled(self._permitido_alias and self.tabla_alias.selectionModel().hasSelection())
+
+    def permitir_radar(self, permitido):
+        self.btn_radar.setVisible(permitido)
 
     def permitir_alias(self, permitido):
         """Solo el Administrador ve el formulario; los demas ven la lista (de solo lectura)."""
@@ -211,8 +223,8 @@ class CamarasView(QWidget):
         for fila, c in enumerate(camaras):
             self.tabla.insertRow(fila)
             valores = [
-                c["IdCamara"], c["Zona"], c["Nombre"], c["Marca"],
-                c["TipoConexion"], c["UrlConexion"], c["Estado"],
+                c["IdCamara"], c["Zona"], c["Nombre"], c["Marca"], c.get("Modelo"), c.get("Categoria"),
+                c["TipoConexion"], enmascarar_url(c["UrlConexion"]), c.get("Acceso"), c["Estado"],
             ]
             for columna, valor in enumerate(valores):
-                self.tabla.setItem(fila, columna, QTableWidgetItem(str(valor)))
+                self.tabla.setItem(fila, columna, QTableWidgetItem("" if valor is None else str(valor)))
