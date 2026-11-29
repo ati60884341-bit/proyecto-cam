@@ -353,3 +353,23 @@ def test_y_no_se_prohiben_frases_inocentes(texto):
     from app.jarvis.normalizador import normalizar
 
     assert not es_prohibida(normalizar(texto)), texto
+
+
+# ---------------- Tanda 2, Tarea 1: los alias solo se crean a mano ----------------
+
+@pytest.mark.parametrize("texto", [
+    "agrega un alias al patio", "crea un apodo para el ingreso", "añade un sinónimo a la entrada",
+    "configura un alias para el patio", "cambia el alias del patio", "ponle un apodo al estacionamiento",
+    "quita el alias del patio", "borra los alias",
+])
+def test_crear_o_quitar_alias_por_voz_es_prohibido(texto):
+    from app.jarvis.normalizador import normalizar
+
+    assert es_prohibida(normalizar(texto)), texto
+
+
+@pytest.mark.parametrize("texto", ["¿qué alias tiene el patio?", "dime el alias del patio", "hubo un alias en el patio"])
+def test_preguntar_por_alias_no_es_prohibido(texto):
+    from app.jarvis.normalizador import normalizar
+
+    assert not es_prohibida(normalizar(texto)), texto

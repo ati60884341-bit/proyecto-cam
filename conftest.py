@@ -319,3 +319,13 @@ def construir_controlador(monkeypatch, tmp_path):
     for controlador in controladores:
         controlador.fatiga.detener()
         controlador._timer_confirmacion.stop()
+
+
+@pytest.fixture(autouse=True)
+def _alias_de_zona_limpios():
+    """Los alias de zona son estado global del asistente (Tanda 2): ningun test debe heredar los de otro."""
+    from app.services.asistente_reglas import configurar_alias
+
+    configurar_alias({})
+    yield
+    configurar_alias({})

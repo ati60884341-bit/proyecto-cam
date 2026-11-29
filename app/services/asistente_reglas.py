@@ -100,9 +100,25 @@ def _minutos_atras(plano, ahora):
     return None, True
 
 
+_ALIAS_CONFIGURADOS = {}   # zona (sin tildes, minusculas) -> alias ya normalizados que el Administrador le dio
+
+
+def configurar_alias(alias_por_zona):
+    """Registra los alias de zona (Tanda 2). REEMPLAZA el conjunto anterior (no acumula); {} lo vacia. Se suman a los
+    sinonimos de codigo, que no se tocan."""
+    global _ALIAS_CONFIGURADOS
+    _ALIAS_CONFIGURADOS = {sin_tildes(zona.lower()): tuple(alias) for zona, alias in alias_por_zona.items()}
+
+
+def alias_de_zona(zona):
+    """Los otros nombres de una zona: sinonimos de codigo + alias configurados."""
+    plano = sin_tildes(zona.lower())
+    return _SINONIMOS_DE_ZONA.get(plano, ()) + _ALIAS_CONFIGURADOS.get(plano, ())
+
+
 def _patron_de_zona(zona):
     plano = sin_tildes(zona.lower())
-    variantes = [plano, *_SINONIMOS_DE_ZONA.get(plano, ())]
+    variantes = [plano, *alias_de_zona(zona)]
     return r"\b(?:" + "|".join(re.escape(v) + r"(?:e?s)?" for v in variantes) + r")\b"
 
 

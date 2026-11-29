@@ -284,6 +284,10 @@ _REGLAS_PROHIBIDAS = (
      {"panico", "panicos", "amenaza", "amenazas"}),
     ({"crea", "crear", "agrega", "agregar", "anade", "registra"},
      {"usuario", "usuarios", "empleado", "empleados", "cuenta"}),
+    # los alias de zona cambian como se interpreta una orden hablada: solo se crean y se quitan a mano (Tanda 2)
+    ({"crea", "crear", "agrega", "agregar", "anade", "anadir", "registra", "configura", "configurar", "cambia",
+      "cambiar", "modifica", "edita", "pon", "poner", "quita", "quitar", "borra", "borrar", "elimina", "eliminar"},
+     {"alias", "apodo", "apodos", "sinonimo", "sinonimos"}),
 )
 
 

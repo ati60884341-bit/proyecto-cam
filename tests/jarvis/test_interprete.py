@@ -373,3 +373,31 @@ def test_ayuda_saludo_y_silencio_se_reconocen(texto, accion):
 ])
 def test_frases_parecidas_no_son_ayuda_saludo_ni_silencio(texto):
     assert interpretar(texto, ZONAS).accion not in ("silencio_on", "silencio_off", "ayuda", "saludo")
+
+
+# ---------------- Tanda 2, Tarea 1: alias de zona configurables ----------------
+
+def test_un_alias_configurado_se_entiende_como_la_zona():
+    from app.services.asistente_reglas import configurar_alias
+
+    configurar_alias({"Patio": ("deposito",)})
+
+    assert _t("acerca el deposito") == ("comando", "zoom_in", "Patio", None, False, ())
+    assert _t("acerca la camara del deposito") == ("comando", "zoom_in", "Patio", None, False, ())
+
+
+def test_dos_zonas_nombradas_siguen_siendo_ambiguas_aunque_una_sea_un_alias():
+    from app.services.asistente_reglas import configurar_alias
+
+    configurar_alias({"Patio": ("deposito",)})
+
+    assert _t("acerca el deposito y el ingreso") == ("comando", "zoom_in", None, None, False, ("zona",))
+
+
+def test_sin_alias_configurados_el_deposito_no_es_una_zona():
+    from app.services.asistente_reglas import configurar_alias
+
+    configurar_alias({"Patio": ("deposito",)})
+    configurar_alias({})
+
+    assert _t("acerca el deposito")[2] is None
