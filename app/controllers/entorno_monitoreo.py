@@ -11,7 +11,7 @@ from app.jarvis.acciones import LIMITE_ATENDER, MENSAJE_NADA_QUE_ATENDER, Rechaz
 from app.config import BASE_DIR
 from app.jarvis.ronda import SEGUNDOS_POR_RONDA
 from app.models import evidencia_model, incidencia_model
-from app.services import hash_service, reporte_service, telegram_service
+from app.services import hash_service, registro_camaras_service, reporte_service, telegram_service
 from app.services.asistente_herramientas import sin_tildes
 from app.services.asistente_sensibilidad import es_sensible
 
@@ -31,7 +31,22 @@ class EntornoMonitoreo:
     def zoom(self, zona, accion):
         return self._c._ajustar_zoom(zona, accion)
 
+    def _puede_moverse(self, zona):
+        """True/False segun lo que se sabe de la camara (capacidades leidas con sus credenciales, o su categoria); None si no
+        se sabe (camara anterior al radar): entonces se intenta como siempre."""
+        camara = self._c.camaras_por_zona.get(zona)
+        if not camara:
+            return None
+        capacidades = registro_camaras_service.capacidades_de(camara)
+        if capacidades is not None:
+            return capacidades.ptz
+        if camara.get("Categoria") in ("fija", "canal_dvr"):
+            return False
+        return True if camara.get("Categoria") == "ptz" else None
+
     def mover(self, zona, direccion):
+        if self._puede_moverse(zona) is False:
+            return f"La cámara de {zona} no se mueve (es fija)."
         return self._c._mover_camara(zona, direccion)
 
     def ampliar(self, zona):

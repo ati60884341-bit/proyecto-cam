@@ -147,6 +147,9 @@ personal" no se entienden.</li>
 <li><b>Alias de zona</b>: en la pestaña Cámaras, el administrador puede darle otro nombre a una zona (por ejemplo
 "depósito" para el Patio) y Jarvis lo entiende. <b>Se crean y se quitan siempre a mano</b>; por voz no se pueden.
 Requiere haber corrido <i>db/07_alias_zonas.sql</i>.</li>
+<li><b>Cada cámara, sus comandos</b>: los comandos se adaptan a cada cámara. Una cámara <b>fija</b> responde que no se mueve
+y solo una <b>PTZ</b> gira; lo sabe porque el radar leyó sus capacidades. <b>buscar o agregar cámaras</b> se hace siempre a
+mano en Cámaras &gt; Radar (por voz no: "eso se hace a mano").</li>
 </ul>
 
 <h3>Modo pánico silencioso</h3>

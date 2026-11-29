@@ -96,6 +96,8 @@ MENSAJE_AYUDA = (
     "confirmación; solo envía fotos íntegras).\n"
     "• Reporte: «genera el reporte de hoy» (o de la última hora) crea un PDF de incidencias en la carpeta reportes.\n"
     "• Ronda: «inicia la ronda» muestra cada cámara 10 s; «detén la ronda» la para.\n"
+    "• Cada cámara, sus comandos: los comandos se adaptan a cada cámara (una cámara fija no se mueve); buscar o agregar "
+    "cámaras se hace a mano en Cámaras > Radar.\n"
     "Eliminar, configurar (también Telegram) y crear usuarios o alias se hace a mano en pantalla; los alias de zona se "
     "crean a mano en Cámaras."
 )
@@ -360,6 +362,10 @@ _REGLAS_PROHIBIDAS = (
      {"panico", "panicos", "amenaza", "amenazas"}),
     ({"crea", "crear", "agrega", "agregar", "anade", "registra"},
      {"usuario", "usuarios", "empleado", "empleados", "cuenta"}),
+    # buscar o agregar camaras abre el radar y toca la red: solo a mano, en pantalla (Radar, Tarea 10)
+    ({"busca", "buscar", "escanea", "escanear", "detecta", "detectar", "descubre", "descubrir", "agrega", "agregar", "anade",
+      "anadir", "registra", "registrar", "conecta", "conectar", "encuentra", "encontrar"},
+     {"camara", "camaras", "red", "radar", "nvr", "dvr"}),
     # los alias de zona cambian como se interpreta una orden hablada: solo se crean y se quitan a mano (Tanda 2)
     ({"crea", "crear", "agrega", "agregar", "anade", "anadir", "registra", "configura", "configurar", "cambia",
       "cambiar", "modifica", "edita", "pon", "poner", "quita", "quitar", "borra", "borrar", "elimina", "eliminar"},

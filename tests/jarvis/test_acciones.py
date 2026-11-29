@@ -426,3 +426,32 @@ def test_las_acciones_de_ronda_delegan_en_el_entorno_sin_pedir_ranuras():
     assert entorno.llamadas == [("iniciar_ronda",), ("detener_ronda",)]
     assert all(REGISTRO[n].ranuras_obligatorias == () and REGISTRO[n].riesgo is Riesgo.MOSTRAR
                for n in ("ronda_iniciar", "ronda_detener"))
+
+
+# ---------------- Radar, Tarea 10: buscar o agregar camaras es a mano ----------------
+
+@pytest.mark.parametrize("texto", [
+    "busca cámaras", "escanea la red", "detecta las cámaras", "descubre cámaras en la red", "agrega la cámara del patio",
+    "registra un nvr", "conecta el dvr", "escanea el radar", "añade una cámara nueva", "busca las cámaras de la red",
+])
+def test_buscar_o_agregar_camaras_por_voz_es_prohibido(texto):
+    from app.jarvis.normalizador import normalizar
+
+    assert es_prohibida(normalizar(texto)), texto
+
+
+@pytest.mark.parametrize("texto", [
+    "reconecta la cámara del patio", "¿qué cámaras están caídas?", "cuántas cámaras hay", "muestra la cámara del patio",
+    "acerca la cámara del patio", "mueve la cámara del pasillo a la derecha", "cuántos dvr hay", "hubo una red caída",
+])
+def test_lo_que_no_es_buscar_o_agregar_camaras_no_se_bloquea(texto):
+    from app.jarvis.normalizador import normalizar
+
+    assert not es_prohibida(normalizar(texto)), texto
+
+
+def test_la_ayuda_dice_que_los_comandos_se_adaptan_a_cada_camara_y_donde_se_busca():
+    from app.jarvis.acciones import MENSAJE_AYUDA, MENSAJE_AYUDA_VOZ
+
+    assert "se adaptan a cada cámara" in MENSAJE_AYUDA and "Radar" in MENSAJE_AYUDA
+    assert "Radar" not in MENSAJE_AYUDA_VOZ

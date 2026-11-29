@@ -277,3 +277,16 @@ def test_una_pendiente_viva_solo_la_resuelven_si_no_o_el_boton_Review_Focus_5(fr
         if frase != "¿qué me recomiendas?":                                  # una sugerencia nueva la REEMPLAZA, nunca la ejecuta
             assert j.pendiente() is propuesta.pendiente, (origen, frase)
         assert entorno.llamadas[antes:] in ([], [("silenciar", True)]), (origen, frase)
+
+
+# ---------------- Radar, Tarea 10: ninguna orden de buscar/agregar camaras llega al entorno ----------------
+@pytest.mark.parametrize("frase", ["busca cámaras", "escanea la red", "descubre cámaras en la red", "agrega la cámara del patio",
+                                   "registra un nvr", "conecta el dvr"])
+def test_ninguna_orden_de_buscar_o_agregar_camaras_llega_al_entorno_ni_crea_pendiente(frase):
+    j, entorno = _jarvis()
+
+    texto = _texto(j, frase)
+    por_voz = _voz(j, "jarvis " + frase)
+
+    assert texto.tipo == por_voz.tipo == "prohibida"
+    assert entorno.llamadas == [] and entorno.lecturas == [] and j.pendiente() is None

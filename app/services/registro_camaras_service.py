@@ -23,7 +23,7 @@ def capacidades_de(camara: dict) -> Optional[Capacidades]:
             valor = json.loads(valor)
         except ValueError:
             return None
-    if not isinstance(valor, dict):
+    if not isinstance(valor, dict) or "ptz" not in valor:         # {} o algo ajeno: no se sabe nada
         return None
     try:
         return Capacidades.desde_dict(valor)

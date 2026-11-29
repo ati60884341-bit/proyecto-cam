@@ -246,3 +246,8 @@ def test_el_readme_describe_la_tanda_2_y_sus_limites():
     for punto in ("Tanda 2", "07_alias_zonas.sql", "reportes/", "ronda", "prueba_manual_jarvis_tanda2.md",
                   "no probado contra la red real"):
         assert punto in seccion, punto
+
+
+def test_el_manual_dice_que_los_comandos_se_adaptan_a_cada_camara_y_que_el_radar_es_a_mano():
+    assert "se adaptan a cada cámara" in MANUAL_COMANDOS_HTML and "Radar" in MANUAL_COMANDOS_HTML
+    assert "buscar o agregar cámaras" in MANUAL_COMANDOS_HTML
