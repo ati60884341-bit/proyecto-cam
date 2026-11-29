@@ -1,3 +1,5 @@
+import html
+
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
@@ -198,7 +200,7 @@ def html_manual_comandos(camaras, numeros_ptz):
     camaras: [(numero, nombre)]; numeros_ptz: numeros de las que tienen motor."""
     ejemplo = camaras[0][0] if camaras else 1
     filas_camaras = "".join(
-        f"<tr><td class='di'>camara {n}</td><td>{nombre}</td></tr>" for n, nombre in camaras
+        f"<tr><td class='di'>camara {n}</td><td>{html.escape(str(nombre))}</td></tr>" for n, nombre in camaras
     ) or "<tr><td class='gris'>(todavia no hay camaras)</td></tr>"
     acciones = [
         ("Verla en grande", f"camara {ejemplo} ampliar"),

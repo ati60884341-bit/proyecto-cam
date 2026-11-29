@@ -61,6 +61,7 @@ class CamarasView(QWidget):
         super().__init__(parent)
         self._permitido_quitar = False
         self._permitido_alias = False
+        self._ficha_radar = None         # lo que el radar supo del equipo elegido (sin usuario ni clave)
         layout = QVBoxLayout(self)
 
         grupo = QGroupBox("Agregar una camara suelta (para un DVR/NVR use la pestana \"NVR / DVR\")")
@@ -374,6 +375,7 @@ class CamarasView(QWidget):
         """Desde el "Radar de camaras" ("Usar en Camaras"): completa lo que ya
         se sabe (marca, IP y, si se escribieron en el Radar, usuario/clave)."""
         self.campo_tipo.setCurrentText(TIPO_IP)
+        self._ficha_radar = {k: v for k, v in info.items() if k not in ("usuario", "clave")}
         marca = info.get("marca_app", "Generico")
         self.campo_marca.setCurrentText(marca if marca in MARCAS_IP else "Generico")      # las marcas del catalogo estan en la lista
         self.campo_ip.setText(info.get("ip", ""))
@@ -401,9 +403,13 @@ class CamarasView(QWidget):
             "tipo_conexion": "USB" if usb else "RTSP",
             "url": url,
             "tiene_ptz": not usb and self.chk_ptz.isChecked(),
+            # lo que el radar descubrio (modelo, tipo, capacidades): solo si es la misma IP que se va a guardar
+            "perfil": self._ficha_radar if (not usb and self._ficha_radar
+                                            and self._ficha_radar.get("ip") == self.campo_ip.text().strip()) else None,
         })
 
     def limpiar_formulario(self):
+        self._ficha_radar = None
         self.campo_nombre.clear()
         self.campo_ip.clear()
         self.campo_clave.clear()

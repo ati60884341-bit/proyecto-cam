@@ -1,3 +1,4 @@
+import json
 import traceback
 
 from PySide6.QtWidgets import QMessageBox
@@ -105,11 +106,37 @@ class CamaraController:
             "TipoConexion": datos["tipo_conexion"], "UrlConexion": datos["url"], "Estado": "Activa",
             "TienePTZ": datos.get("tiene_ptz", False),
         }
+        camara_completa.update(self._guardar_ficha_radar(id_camara, datos.get("perfil")))
         self.view.limpiar_formulario()
         self.cargar()
         # la confirmacion se ve en la bitacora del Centro de Monitoreo (sin
         # dialogo modal, para no interrumpir el flujo de la demo)
         self.on_camara_agregada(camara_completa)
+
+    @staticmethod
+    def _guardar_ficha_radar(id_camara, ficha):
+        """Lo que el radar descubrio (modelo, tipo, si gira, canales) se guarda con la camara para que Jarvis se adapte a ella.
+        Devuelve las columnas que la camara nueva debe llevar al Centro de Monitoreo ({} si no hay ficha o la BD no tiene el
+        script 17). Una ficha sin credenciales no inventa capacidades."""
+        if not ficha:
+            return {}
+        capacidades = None
+        if ficha.get("acceso") == "completo":
+            capacidades = {"ptz": bool(ficha.get("tiene_ptz")), "ptz_zoom": bool(ficha.get("tiene_ptz")),
+                           "canales": int(ficha.get("canales_detectados") or 1), "firmware": ficha.get("firmware") or None,
+                           "hora_camara_utc": None, "perfiles": []}
+        modelo = None if ficha.get("modelo") in (None, "", "Desconocido") else ficha["modelo"]
+        columnas = {"Ip": ficha.get("ip"), "Mac": ficha.get("mac"), "Modelo": modelo, "Firmware": ficha.get("firmware") or None,
+                    "Categoria": ficha.get("categoria"), "Acceso": ficha.get("acceso"),
+                    "Capacidades": json.dumps(capacidades) if capacidades else None}
+        try:
+            guardada = camara_model.guardar_ficha_radar(
+                id_camara, columnas["Ip"], columnas["Mac"], columnas["Modelo"], columnas["Firmware"],
+                columnas["Categoria"], columnas["Acceso"], columnas["Capacidades"])
+        except Exception:
+            traceback.print_exc()
+            return {}
+        return columnas if guardada else {}
 
     def probar_conexion(self, datos):
         """Prueba la camara/canal del DVR antes de agregarla de verdad, para

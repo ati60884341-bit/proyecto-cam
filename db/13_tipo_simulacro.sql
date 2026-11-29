@@ -18,6 +18,7 @@ IF NOT EXISTS (
     WHERE cc.parent_object_id = OBJECT_ID(N'cam.Incidencias')
       AND col.name = N'Tipo'
       AND cc.definition LIKE N'%Simulacro%'
+      AND cc.definition LIKE N'%Amenaza%'
 )
 BEGIN
     DECLARE @nombre_restriccion NVARCHAR(128) = (

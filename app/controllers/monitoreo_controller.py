@@ -17,6 +17,8 @@ from app.services.camera_service import CamaraThread, SEGUNDOS_FOTO_ANTES
 from app.services.grabador_info import IdentificarGrabadoresThread
 from app.services.hash_service import firmar_archivo
 from app.services.fatiga_service import AuditorFatiga
+from app.jarvis.acciones import es_prohibida
+from app.jarvis.normalizador import normalizar
 from app.services.voice_service import AsistenteVozThread, GrabacionVozThread, buscar_camara
 from app.services.voz_salida import GestorDeVoz
 from app.services.panic_service import DetectorPanicoThread
@@ -1008,6 +1010,8 @@ class MonitoreoController:
         coincidencia = self._CAMARA_POR_NUMERO.search(texto)
         if not coincidencia:
             return texto
+        if es_prohibida(normalizar(texto)):
+            return texto             # "elimina la camara 1" se queda como se dijo: Jarvis la rechaza y la audita como prohibida
         try:
             nombre = buscar_camara(texto, self.view.camaras_para_voz())
         except Exception:
@@ -1016,8 +1020,20 @@ class MonitoreoController:
             return texto
         if texto[:coincidencia.start()].strip() == "":
             # «camara 3 acerca» (la camara primero, como en el manual anterior): la orden manda y la camara va al final
-            return f"{texto[coincidencia.end():].strip()} {nombre}".strip()
+            return self._orden_con_camara_primero(texto[coincidencia.end():].strip(), nombre)
         return texto[:coincidencia.start()] + nombre + texto[coincidencia.end():]
+
+    @staticmethod
+    def _orden_con_camara_primero(resto, nombre):
+        """Las frases cortas del manual anterior ("camara 3 foto", "camara 3 ronda") como Jarvis las entiende."""
+        palabras = normalizar(resto).split()
+        if palabras and palabras[0] in ("foto", "captura", "evidencia"):
+            return f"toma una foto de {nombre}"
+        if palabras[:2] in (["parar", "ronda"], ["para", "ronda"], ["detener", "ronda"]):
+            return f"deja de patrullar {nombre}"
+        if palabras == ["ronda"]:
+            return f"patrulla {nombre}"
+        return f"{resto} {nombre}".strip()
 
     def _procesar_comando_manual(self, texto):
         self._atender(Entrada(self._nombrar_camara_por_numero(texto), "texto"))
@@ -1674,7 +1690,7 @@ class MonitoreoController:
         camara = self.camaras_por_zona.get(zona)
         if not camara:
             return "Indique la camara, por ejemplo: imou sirena"
-        if camara["TipoConexion"] != "RTSP" or camara["Marca"] != "Dahua":
+        if camara["TipoConexion"] != "RTSP" or camara["Marca"] not in ("Dahua", "Imou"):
             return f"La camara de {zona} no es Imou/Dahua: esa funcion no esta disponible"
         if not imou_cloud.configurada():
             return "Falta configurar la nube Imou (CAM_IMOU_APP_ID y CAM_IMOU_APP_SECRET)"
@@ -1793,6 +1809,10 @@ class MonitoreoController:
         for hilo in self.hilos_camara.values():
             hilo.detener()
         for hilo in self._hilos_voz_terminando:
+            try:
+                hilo.texto_reconocido.disconnect()        # lo que se reconozca tras cerrar sesion no se ejecuta
+            except (TypeError, RuntimeError):
+                pass
             hilo.soltar()
         if self.hilo_voz:
             self.hilo_voz.detener()
@@ -1812,6 +1832,8 @@ class MonitoreoController:
             hilo.wait(max(100, int((limite - time.time()) * 1000)))
         for hilo in list(self._hilos_voz_terminando):
             hilo.wait(1500)
+        for hilo in list(self._hilos_ptz_activos):          # PTZ e Imou en vuelo: no se destruye un QThread vivo
+            hilo.wait(3000)
         if self.detector_panico:
             self.detector_panico.wait(1500)
         if self.detector_amenaza:
