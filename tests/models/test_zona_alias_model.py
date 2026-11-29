@@ -2,6 +2,9 @@ import pytest
 
 from app.models import zona_alias_model
 
+# el conftest sustituye `listar` en cada test (para que ninguno toque la BD): aqui se prueba la funcion REAL
+LISTAR_REAL = zona_alias_model.listar
+
 
 @pytest.fixture
 def llamadas(monkeypatch):
@@ -14,7 +17,7 @@ def llamadas(monkeypatch):
 
 
 def test_listar_trae_el_alias_con_el_nombre_de_su_zona(llamadas):
-    filas = zona_alias_model.listar()
+    filas = LISTAR_REAL()
 
     _, sql, params = llamadas[0]
     assert filas == [{"IdAlias": 1}] and params == ()

@@ -322,10 +322,12 @@ def construir_controlador(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
-def _alias_de_zona_limpios():
-    """Los alias de zona son estado global del asistente (Tanda 2): ningun test debe heredar los de otro."""
+def _alias_de_zona_limpios(monkeypatch):
+    """Los alias de zona son estado global del asistente (Tanda 2): ningun test debe heredar los de otro, y ninguno
+    toca la BD real al cargarlos (el test que los necesita sustituye `zona_alias_model.listar`)."""
     from app.services.asistente_reglas import configurar_alias
 
+    monkeypatch.setattr("app.models.zona_alias_model.listar", lambda: [])
     configurar_alias({})
     yield
     configurar_alias({})
