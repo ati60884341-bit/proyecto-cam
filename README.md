@@ -507,7 +507,7 @@ hallazgo es una tarjeta que muestra, con un icono por categoría (cámara fija, 
   erróneas** y un error conocido (un DVR se ve como NVR sin una regla de modelo verificada). **La precisión sobre equipos reales
   no está medida**: la guía `docs/resultados/prueba_manual_deteccion.md` queda lista para hacerlo.
 - **Límites:** ONVIF apagado o cámaras de nube sin ONVIF no dan modelo ni tipo (Imou y EZVIZ de consumo suelen necesitar activar ONVIF
-  y crear su usuario ONVIF); las cámaras en otra VLAN no aparecen; el cliente ONVIF real no se probó contra hardware; el script SQL 08
+  y crear su usuario ONVIF); las cámaras en otra VLAN no aparecen; el cliente ONVIF real no se probó contra hardware; el script SQL 17
   no se ejecutó contra SQL Server.
 
 ## 6. Alertas instantaneas a Telegram

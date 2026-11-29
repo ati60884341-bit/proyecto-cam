@@ -1,7 +1,7 @@
 # Prueba manual del radar de cámaras
 
 Lo que **no** se pudo verificar sin equipos: el descubrimiento en una red real, el cliente ONVIF contra cámaras de verdad, el
-script SQL 08 contra SQL Server y la interfaz con red. Los tests automáticos usan una red y cámaras simuladas. Marca cada paso
+script SQL 17 contra SQL Server y la interfaz con red. Los tests automáticos usan una red y cámaras simuladas. Marca cada paso
 (✔ / ✘) y anota lo que veas. Cuanto más variados sean los equipos (una Tapo, una Imou o EZVIZ, una Hikvision o Dahua, un DVR y
 un NVR) más valor tiene la prueba: **el resultado de esta guía es la única medición sobre equipos reales**.
 
@@ -17,16 +17,16 @@ cámaras. Anota la marca, el modelo y la IP reales de cada equipo (los ves en su
 
 ## 2. Escaneo
 
-1. Abre **Cámaras** y pulsa **Buscar cámaras (Radar)**. El rango por defecto debe ser la /24 de tu red.
-2. Pulsa **Escanear**: el barrido gira y, al terminar, aparecen los equipos en la tabla con su icono. Anota cuánto tarda.
+1. Abre la pestaña **Radar de cámaras** (el radar animado). Busca en tu /24 sola.
+2. Pulsa **Buscar cámaras**: el radar gira y, al terminar, aparecen los equipos como tarjetas con su icono. Anota cuánto tarda.
 3. Por cada equipo real comprueba: **IP**, **marca**, **modelo**, **tipo** (fija, PTZ, cámara por confirmar, NVR, DVR) e **icono**.
-   Anota los que salieron «Desconocido» y el **motivo** que muestra la última columna (¿es cierto?).
+   Anota los que salieron «Desconocido» y el **motivo** que muestra la tarjeta (¿es cierto?).
 4. Un equipo con **ONVIF apagado** (apágalo en su configuración) debe aparecer con su marca (por MAC) y «ONVIF no disponible».
 5. Un router, un teléfono o un televisor **no** deben aparecer como cámaras.
-6. Prueba un rango no permitido (`8.8.8.0/24`, `192.168.0.0/16`): debe rechazarlo con un mensaje y **sin escanear nada**.
-7. **Cancelar** a mitad de un escaneo: se detiene y dice «Escaneo cancelado».
-8. Lanza un escaneo y **cierra el diálogo** a la mitad: la app no debe quedarse colgada ni dejar el programa lento.
-9. Entra como **Operador**: el botón «Buscar cámaras (Radar)» no debe verse.
+6. El radar escanea solo tu red local (privada): no hay campo para otro rango, así que no se puede apuntar a internet.
+7. Lanza un escaneo y **cierra sesión** a la mitad: la app no debe quedarse colgada ni dejar el programa lento.
+8. Entra como **Operador**: el radar no debe escanear y dice que solo un administrador puede.
+9. Marca **Modo demostración** (Opciones): aparecen 15 equipos de prueba; con `admin` / `demo1234` se completan sus tarjetas.
 
 ## 3. Registro y credenciales
 
