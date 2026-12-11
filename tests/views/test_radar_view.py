@@ -83,3 +83,85 @@ def test_la_casilla_de_demostracion_existe_y_avisa_con_una_senal():
     vista.set_demo(False)                    # revertir sin emitir
 
     assert cambios == [True] and not vista.chk_demo.isChecked() and "demostración" in vista.chk_demo.text().lower()
+
+
+# ---------------- Fase 2A: hora y seguridad en la tarjeta ----------------
+from PySide6.QtWidgets import QMessageBox
+
+HORA_CUIDADO = {"hora_camara_utc": "x", "referencia_utc": "y", "fuente": "internet", "diferencia_seg": 12.0,
+                "desviada": True, "reloj_equipo_desviado": False}
+
+
+def cuidado(**k):
+    base = {"ip": "192.168.1.20", "hora": dict(HORA_CUIDADO), "mensaje_hora": None, "hallazgos": []}
+    base.update(k)
+    return base
+
+
+def tarjeta_con(info, c=None):
+    return TarjetaEquipo(info, lambda: None, lambda: None, lambda: None, al_revisar=lambda: None,
+                         al_corregir=lambda: None, cuidado=c)
+
+
+def botones(t):
+    return [b.text().strip() for b in t.findChildren(QPushButton)]
+
+
+def test_la_tarjeta_siempre_ofrece_revisar_hora_y_seguridad():
+    assert "Revisar hora y seguridad" in botones(tarjeta_con(ficha()))
+
+
+def test_el_boton_corregir_solo_aparece_con_hora_desviada_de_internet():
+    desviada = cuidado()
+    del_equipo = cuidado(hora=dict(HORA_CUIDADO, fuente="equipo"))
+    en_hora = cuidado(hora=dict(HORA_CUIDADO, desviada=False, diferencia_seg=1.0))
+    sin_hora = cuidado(hora=None, mensaje_hora="Falta usuario y clave para leer la hora.")
+
+    assert "Corregir hora" in botones(tarjeta_con(ficha(), desviada))
+    for c in (del_equipo, en_hora, sin_hora, None):
+        assert "Corregir hora" not in botones(tarjeta_con(ficha(), c))
+
+
+def test_la_tarjeta_dice_la_diferencia_de_hora_y_los_hallazgos():
+    hallazgo = {"codigo": "telnet_abierto", "gravedad": "alta", "titulo": "Telnet abierto", "explicacion": "e",
+                "recomendacion": "r"}
+
+    juntos = " | ".join(textos(tarjeta_con(ficha(), cuidado(hallazgos=[hallazgo]))))
+
+    assert "12 s" in juntos and "Telnet abierto" in juntos
+    assert "Sin hallazgos" in " | ".join(textos(tarjeta_con(ficha(), cuidado())))
+    assert "No se pudo auditar" in " | ".join(textos(tarjeta_con(ficha(), cuidado(hallazgos=None))))
+
+
+def test_un_resultado_con_html_o_control_se_muestra_como_texto_plano():
+    hostil = "<b>negrita</b>" + chr(27) + "[31m"
+    hallazgo = {"codigo": "x", "gravedad": "alta", "titulo": hostil, "explicacion": hostil, "recomendacion": hostil}
+
+    t = tarjeta_con(ficha(), cuidado(hallazgos=[hallazgo], hora=None, mensaje_hora=hostil))
+
+    etiquetas = [e for e in t.findChildren(QLabel) if "negrita" in e.text()]
+    assert etiquetas
+    for e in etiquetas:
+        assert e.textFormat() == Qt.TextFormat.PlainText and chr(27) not in e.text()
+
+
+def test_revisar_emite_ip_y_credenciales_y_corregir_pide_la_clave(monkeypatch):
+    avisos = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: avisos.append(a))
+    vista = RadarView()
+    vista.agregar_dispositivo(ficha())
+    vista.mostrar_cuidado("192.168.1.20", cuidado())
+    revisar, corregir = [], []
+    vista.revisar_solicitado.connect(revisar.append)
+    vista.corregir_hora_solicitado.connect(corregir.append)
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    tarjeta_real = vista.findChildren(QFrame, "tarjetaRadar")[0]
+    por_texto = {b.text().strip(): b for b in tarjeta_real.findChildren(QPushButton)}
+
+    por_texto["Revisar hora y seguridad"].click()
+    por_texto["Corregir hora"].click()
+    assert revisar == [{"ip": "192.168.1.20", "usuario": "admin", "clave": ""}] and corregir == [] and avisos
+
+    vista.campo_clave.setText("s3creta")
+    por_texto["Corregir hora"].click()
+    assert corregir == [{"ip": "192.168.1.20", "usuario": "admin", "clave": "s3creta"}]

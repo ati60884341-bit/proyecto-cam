@@ -1,5 +1,6 @@
 from app.deteccion import demo
 from app.services.radar_service import RadarEscaneoThread, ReintentoCredencialesThread
+from app.services.salud_service import CorregirHoraThread, RevisionThread
 
 MENSAJE_SOLO_ADMIN = "Solo un administrador puede escanear la red con el radar."
 ESPERA_AL_CERRAR_MS = 20000      # peor caso de un escaneo (WS-Discovery + banners) o de leer un perfil: nunca hilos colgados
@@ -17,7 +18,7 @@ class RadarController:
     MovimientoPTZThread/PresetPTZThread en ptz_service.py, que tampoco pasan por esa cola."""
 
     def __init__(self, view, camaras_view, dvr_view, mostrar_seccion, usuario=None, on_aviso=lambda texto: None,
-                 escanear=None, perfilar=None):
+                 escanear=None, perfilar=None, revisar_hora=None, auditar=None, corregir=None):
         self.view = view
         self.camaras_view = camaras_view
         self.dvr_view = dvr_view
@@ -26,15 +27,20 @@ class RadarController:
         self._on_aviso = on_aviso
         self._escanear_real, self._perfilar_real = escanear, perfilar
         self._escanear, self._perfilar = escanear, perfilar       # None = el motor de verdad
+        self._revisar_hora, self._auditar, self._corregir = revisar_hora, auditar, corregir     # None = los de verdad
         self._demo = False
         self._hilo = None
         self._hilo_reintento = None
+        self._hilo_cuidado = None                                  # revisar hora y seguridad / corregir hora (uno a la vez)
+        self._cuidados = {}                                        # ip -> ultimo resultado de la revision
         self._infos = {}                                           # ip -> ficha mostrada en su tarjeta
 
         self.view.escanear_solicitado.connect(self.escanear)
         self.view.reintentar_solicitado.connect(self.reintentar)
         self.view.usar_en_camaras_solicitado.connect(self.usar_en_camaras)
         self.view.usar_en_dvr_solicitado.connect(self.usar_en_dvr)
+        self.view.revisar_solicitado.connect(self.revisar)
+        self.view.corregir_hora_solicitado.connect(self.corregir_hora)
         self.view.demo_alternado.connect(self._on_demo)
         self.view.permitir_escanear(self._es_admin())
 
@@ -123,6 +129,60 @@ class RadarController:
         if self._demo:
             self._on_aviso(f"[DEMOSTRACIÓN] {info['ip']} leído con las credenciales de la demostración (simulado).")
 
+    # ---------------- hora y seguridad de un equipo (Fase 2A) ----------------
+    def _puede_cuidar(self):
+        """Solo el Administrador, de a uno, y nunca en la demostracion (sus equipos son simulados: no se toca la red)."""
+        if not self._es_admin():
+            self._denegar()
+            return False
+        if self._demo:
+            self.view.actualizar_progreso("Modo demostración: la revisión de hora y seguridad no se simula (no se toca la red).")
+            return False
+        return self._hilo_cuidado is None or not self._hilo_cuidado.isRunning()
+
+    def _puerto_onvif(self, ip):
+        return (self._infos.get(ip) or {}).get("puerto_onvif") or 80
+
+    def revisar(self, datos):
+        if not self._puede_cuidar():
+            return
+        ip = datos["ip"]
+        self.view.actualizar_progreso(f"Revisando la hora y la seguridad de {ip}...")
+        self._hilo_cuidado = RevisionThread(ip, self._puerto_onvif(ip), datos["usuario"], datos["clave"],
+                                            revisar_hora=self._revisar_hora, auditar=self._auditar)
+        self._hilo_cuidado.resultado.connect(self._al_revisar)
+        self._hilo_cuidado.start()
+
+    def _al_revisar(self, resultado):
+        ip, hora = resultado["ip"], resultado.get("hora")
+        self._cuidados[ip] = resultado
+        self.view.mostrar_cuidado(ip, resultado)
+        self.view.actualizar_progreso(f"{ip}: revisión terminada.")
+        if hora and hora.get("desviada"):
+            origen = "de internet" if hora.get("fuente") == "internet" else "del reloj de esta PC"
+            self._on_aviso(f"[RADAR] {ip}: la hora de la cámara difiere {abs(hora['diferencia_seg']):.0f} s {origen}")
+        if hora and hora.get("reloj_equipo_desviado"):
+            self._on_aviso(f"[RADAR] {ip}: el reloj de este equipo difiere de internet")
+
+    def corregir_hora(self, datos):
+        if not self._puede_cuidar():
+            return
+        ip = datos["ip"]
+        self.view.actualizar_progreso(f"Corrigiendo la hora de {ip}...")
+        self._hilo_cuidado = CorregirHoraThread(ip, self._puerto_onvif(ip), datos["usuario"], datos["clave"],
+                                                corregir=self._corregir)
+        self._hilo_cuidado.corregida.connect(self._al_corregir)
+        self._hilo_cuidado.fallo.connect(lambda mensaje, i=ip: self.view.actualizar_progreso(f"{i}: {mensaje}"))
+        self._hilo_cuidado.start()
+
+    def _al_corregir(self, hora):
+        ip = hora["ip"]
+        resultado = dict(self._cuidados.get(ip, {"ip": ip}), hora=hora, mensaje_hora=None)
+        self._cuidados[ip] = resultado
+        self.view.mostrar_cuidado(ip, resultado)
+        self.view.actualizar_progreso(f"{ip}: hora corregida.")
+        self._on_aviso(f"[RADAR] {ip}: hora corregida")
+
     # ---------------- llevar el hallazgo a las pestanas de alta ----------------
     def usar_en_camaras(self, info):
         self.camaras_view.prellenar_desde_radar(info)
@@ -140,3 +200,5 @@ class RadarController:
             self._hilo.wait(ESPERA_AL_CERRAR_MS)
         if self._hilo_reintento is not None and self._hilo_reintento.isRunning():
             self._hilo_reintento.wait(ESPERA_AL_CERRAR_MS)
+        if self._hilo_cuidado is not None and self._hilo_cuidado.isRunning():
+            self._hilo_cuidado.wait(ESPERA_AL_CERRAR_MS)

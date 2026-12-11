@@ -509,6 +509,18 @@ hallazgo es una tarjeta que muestra, con un icono por categoría (cámara fija, 
 - **Límites:** ONVIF apagado o cámaras de nube sin ONVIF no dan modelo ni tipo (Imou y EZVIZ de consumo suelen necesitar activar ONVIF
   y crear su usuario ONVIF); las cámaras en otra VLAN no aparecen; el cliente ONVIF real no se probó contra hardware; el script SQL 17
   no se ejecutó contra SQL Server.
+- **Cuidado de la instalación (Fase 2A, sin internet obligatorio):**
+  - **Cambio de IP:** una cámara con MAC conocida que cae a «sin señal» se busca por MAC en la red local (como máximo una vez por
+    minuto por cámara, una a la vez). Si apareció en otra IP, se actualizan su dirección y su URL, se reconecta y la bitácora dice
+    «[CAMARA] Patio cambió de IP: a → b» (sin la clave). Si sigue en la misma IP, no se toca nada.
+  - **Revisar hora y seguridad:** botón en cada tarjeta del radar. La **hora** exige usuario y clave (los de «Opciones») y se compara con
+    internet (SNTP) o, sin internet, con el reloj de esta PC (indicándolo); se avisa en la bitácora si difiere más de 5 s. La **auditoría
+    pasiva** no necesita clave ni envía ninguna: marca RTSP que entrega video sin clave, Telnet o FTP abiertos, administración web solo por
+    HTTP y ONVIF que responde sin clave. Son sugerencias con su recomendación, no un pentest.
+  - **Corregir hora:** solo el Administrador, solo si la hora está desviada **y** hay internet (sin internet no hay una referencia verificada).
+    Nunca es automático. Jarvis no corrige la hora ni audita por voz: «eso se hace a mano».
+  - **Pendiente de probar con equipos reales:** nada de esto se probó contra hardware (guía: `docs/resultados/prueba_manual_cuidado.md`).
+    El catálogo firmado y los avisos de firmware son la entrega 2B.
 
 ## 6. Alertas instantaneas a Telegram
 
