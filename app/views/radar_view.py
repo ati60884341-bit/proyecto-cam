@@ -4,6 +4,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QScrollArea, QFrame,
 )
 
+from app.deteccion.modelos import limpiar_texto
 from app.deteccion.adaptador import ACCESOS, TIPOS, es_grabador as _es_grabador_info
 from app.views.UI.desplegable import Desplegable
 from app.views.UI.iconos import icono, pixmap_icono
@@ -25,6 +26,30 @@ def _es_grabador(info):
     return _es_grabador_info(info)
 
 
+def texto_cuidado(c):
+    """El resultado de «Revisar hora y seguridad» como lineas de texto. Todo se limpia: nada de lo que dijo la red llega crudo."""
+    lineas = []
+    hora = c.get("hora")
+    if hora:
+        origen = "internet" if hora.get("fuente") == "internet" else "el reloj de esta PC"
+        d = abs(hora.get("diferencia_seg") or 0)
+        lineas.append(f"Hora de la cámara: difiere {d:.0f} s de {origen}." if hora.get("desviada")
+                      else f"Hora de la cámara: en hora (±{d:.0f} s de {origen}).")
+        if hora.get("reloj_equipo_desviado"):
+            lineas.append("El reloj de esta PC difiere de internet.")
+    elif c.get("mensaje_hora"):
+        lineas.append(c["mensaje_hora"])
+    if "hallazgos" in c:
+        if c["hallazgos"] is None:
+            lineas.append("No se pudo auditar este equipo.")
+        elif not c["hallazgos"]:
+            lineas.append("Sin hallazgos de seguridad.")
+        for h in c["hallazgos"] or []:
+            lineas.append(f"[{str(h.get('gravedad', '')).upper()}] {h.get('titulo', '')}: {h.get('explicacion', '')} "
+                          f"{h.get('recomendacion', '')}")
+    return "\n".join(limpiar_texto(linea, 300) for linea in lineas)
+
+
 def _texto_plano(texto):
     """Lo que llega de la red (marca, modelo, motivos) es hostil: se muestra SIEMPRE como texto, nunca como HTML."""
     etiqueta = QLabel(texto)
@@ -35,7 +60,8 @@ def _texto_plano(texto):
 class TarjetaEquipo(QFrame):
     """Un equipo encontrado: icono, que es, su IP y botones directos."""
 
-    def __init__(self, info, al_usar_camara, al_usar_grabador, al_reintentar, parent=None):
+    def __init__(self, info, al_usar_camara, al_usar_grabador, al_reintentar, parent=None, al_revisar=None,
+                 al_corregir=None, cuidado=None):
         super().__init__(parent)
         self.setObjectName("tarjetaRadar")
         self.setStyleSheet(ESTILO_TARJETA)
@@ -79,6 +105,11 @@ class TarjetaEquipo(QFrame):
             lbl_motivo.setWordWrap(True)
             lbl_motivo.setStyleSheet("color: #d6b35a; font-size: 11px; border: none;")
             textos.addWidget(lbl_motivo)
+        if cuidado:
+            lbl_cuidado = _texto_plano(texto_cuidado(cuidado))      # hora y seguridad: texto plano, venga de donde venga
+            lbl_cuidado.setWordWrap(True)
+            lbl_cuidado.setStyleSheet("color: #c9d1d9; font-size: 11px; border: none;")
+            textos.addWidget(lbl_cuidado)
         self.setToolTip(
             f"Encontrado por: {info.get('metodo')}\nPuerto ONVIF: {info.get('puerto_onvif') or '-'}\n"
             f"Confianza: {info.get('confianza') or '-'}\nMAC: {info.get('mac') or '-'}\n"
@@ -91,6 +122,17 @@ class TarjetaEquipo(QFrame):
             btn_reintentar.setToolTip("Usa el usuario y la clave de \"Opciones\" (arriba) solo para este equipo")
             btn_reintentar.clicked.connect(al_reintentar)
             fila.addWidget(btn_reintentar)
+        if al_revisar is not None:
+            btn_revisar = QPushButton(" Revisar hora y seguridad")
+            btn_revisar.setToolTip("Compara la hora de la camara y revisa, sin probar claves, lo que el equipo deja ver")
+            btn_revisar.clicked.connect(al_revisar)
+            fila.addWidget(btn_revisar)
+        hora = (cuidado or {}).get("hora") or {}
+        if al_corregir is not None and hora.get("desviada") and hora.get("fuente") == "internet":
+            btn_corregir = QPushButton(" Corregir hora")
+            btn_corregir.setToolTip("Pone la hora de la camara con la de internet (pide la clave de Opciones)")
+            btn_corregir.clicked.connect(al_corregir)
+            fila.addWidget(btn_corregir)
         btn_camara = QPushButton(" Agregar como camara")
         btn_camara.setIcon(icono("camaras", "#e7e9ee", 16))
         btn_camara.setIconSize(QSize(16, 16))
@@ -116,11 +158,14 @@ class RadarView(QWidget):
     reintentar_solicitado = Signal(dict)  # {ip, usuario, clave}
     usar_en_camaras_solicitado = Signal(dict)
     usar_en_dvr_solicitado = Signal(dict)
+    revisar_solicitado = Signal(dict)  # {ip, usuario, clave}: hora y seguridad de un equipo
+    corregir_hora_solicitado = Signal(dict)  # {ip, usuario, clave}
     demo_alternado = Signal(bool)  # modo demostracion (equipos de prueba simulados)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._dispositivos = {}  # ip -> info, en orden de llegada
+        self._cuidado = {}  # ip -> resultado de revisar hora y seguridad
         self._escaneando = False
 
         externo = QVBoxLayout(self)
@@ -235,6 +280,7 @@ class RadarView(QWidget):
 
     def limpiar(self):
         self._dispositivos = {}
+        self._cuidado = {}
         self._limpiar_tarjetas()
         self.lbl_resultados.setText("")
 
@@ -279,6 +325,9 @@ class RadarView(QWidget):
                 al_usar_camara=lambda _=False, i=ip: self._emitir_usar_en_camaras(i),
                 al_usar_grabador=lambda _=False, i=ip: self._emitir_usar_en_dvr(i),
                 al_reintentar=lambda _=False, i=ip: self._emitir_reintentar(i),
+                al_revisar=lambda _=False, i=ip: self._emitir_revisar(i),
+                al_corregir=lambda _=False, i=ip: self._emitir_corregir(i),
+                cuidado=self._cuidado.get(ip),
             ))
 
     # ---------------- acciones ----------------
@@ -303,6 +352,27 @@ class RadarView(QWidget):
                 return
         usuario, clave = self._credenciales_escritas()
         self.usar_en_dvr_solicitado.emit(dict(info, usuario=usuario, clave=clave))
+
+    def mostrar_cuidado(self, ip, resultado):
+        """El resultado de revisar la hora y la seguridad de `ip`: se muestra en su tarjeta."""
+        self._cuidado[ip] = resultado
+        if not self._escaneando:
+            self._mostrar_resultados()
+
+    def _credenciales_de_cuidado(self, ip):
+        return {"ip": ip, "usuario": self.campo_usuario.text().strip() or "admin", "clave": self.campo_clave.text()}
+
+    def _emitir_revisar(self, ip):
+        self.revisar_solicitado.emit(self._credenciales_de_cuidado(ip))      # sin clave igual audita (no la necesita)
+
+    def _emitir_corregir(self, ip):
+        if not self.campo_clave.text():
+            QMessageBox.information(
+                self, "Falta la clave",
+                "Abra \"Opciones\" (arriba), escriba el usuario y la clave de la camara y vuelva a pulsar \"Corregir hora\".",
+            )
+            return
+        self.corregir_hora_solicitado.emit(self._credenciales_de_cuidado(ip))
 
     def _emitir_reintentar(self, ip):
         if not self.campo_clave.text():
