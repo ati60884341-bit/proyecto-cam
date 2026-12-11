@@ -4,6 +4,7 @@ import os
 import re
 import threading
 import time
+import warnings
 from datetime import datetime, timedelta
 
 from PySide6.QtCore import QTimer, QThread, QObject, QSettings, Signal
@@ -1226,7 +1227,9 @@ class MonitoreoController:
         for hilo in hilos:
             for senal in (hilo.respuesta_lista, hilo.no_disponible):
                 try:
-                    senal.disconnect()
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore", RuntimeWarning)   # PySide avisa ademas de lanzar
+                        senal.disconnect()
                 except TypeError:                # una senal sin conexiones (el hilo de la sugerencia no usa no_disponible)
                     pass
             if not hilo.wait(1500):
