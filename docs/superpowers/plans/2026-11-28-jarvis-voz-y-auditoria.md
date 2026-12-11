@@ -1,5 +1,7 @@
 # Jarvis — voz, auditoría y componentes de soporte (Fase 1B) Implementation Plan
 
+> Estado: **implementado** (commits y merges en `main`; la suite de tests pasa). Las casillas `[ ]` de abajo no se marcaron retroactivamente: sirven como guia del proceso, no como lista de pendientes.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Construir y probar, sin tocar todavía el cableado de la ventana ni el despacho del controlador, los componentes de soporte de Jarvis: auditoría en BD, `keep_alive` y calentamiento del LLM, gestor de voz de salida, reconocimiento con hipótesis alternativas, calibración de la palabra de activación y la bandera de sensibilidad a través del hilo del asistente.

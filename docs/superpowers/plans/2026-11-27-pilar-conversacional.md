@@ -1,5 +1,7 @@
 # Pilar 2 — Asistente Conversacional Implementation Plan
 
+> Estado: **implementado** (commits y merges en `main`; la suite de tests pasa). Las casillas `[ ]` de abajo no se marcaron retroactivamente: sirven como guia del proceso, no como lista de pendientes.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Un asistente local (Ollama) que responde preguntas en lenguaje natural sobre incidencias/evidencias/turnos y genera un resumen narrado del turno (botón y cierre automático), hablado por TTS.

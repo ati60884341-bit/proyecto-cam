@@ -1,5 +1,7 @@
 # Rediseño app Android CAM: video en vivo, ícono, animaciones — Implementation Plan
 
+> Estado: **implementado** (commits y merges en `main`; la suite de tests pasa). Las casillas `[ ]` de abajo no se marcaron retroactivamente: sirven como guia del proceso, no como lista de pendientes.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Dar a la app Android de CAM video en vivo real por cámara, el ícono correcto (ojo con halo doble), la misma paleta que el escritorio, y animaciones de apertura/login — sin tocar la lógica MVC del escritorio.

@@ -1,5 +1,7 @@
 # Pilar 1 — Detección de Amenazas por Visión — Implementation Plan
 
+> Estado: **implementado** (commits y merges en `main`; la suite de tests pasa). Las casillas `[ ]` de abajo no se marcaron retroactivamente: sirven como guia del proceso, no como lista de pendientes.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add a trained-model (YOLO) weapon/threat detector to CAM's live camera feed, wired into the existing incident/evidence/Telegram pipeline, with a live bounding-box overlay and a formal precision/recall/F1 evaluation.

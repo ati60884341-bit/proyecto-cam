@@ -1,5 +1,7 @@
 # Detección de cámaras — Fase 1 («Radar») Implementation Plan
 
+> Estado: **implementado** (commits y merges en `main`; la suite de tests pasa). Las casillas `[ ]` de abajo no se marcaron retroactivamente: sirven como guia del proceso, no como lista de pendientes. Pendiente: probar el radar con equipos reales (`docs/resultados/prueba_manual_deteccion.md`) y la Fase 2 del catalogo.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Que el administrador pulse «Buscar cámaras» y vea en un radar, con un icono por categoría, los equipos de video de su red (IP, marca, modelo, tipo, acceso), registre cada uno en una zona, le dé usuario y clave si los pide, y que Jarvis se adapte a lo que cada cámara puede hacer.

@@ -1,5 +1,7 @@
 # Funciones de impacto para la expo-feria — Implementation Plan
 
+> Estado: **implementado** (commits y merges en `main`; la suite de tests pasa). Las casillas `[ ]` de abajo no se marcaron retroactivamente: sirven como guia del proceso, no como lista de pendientes.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Agregar cuatro funciones de impacto a la app Android de CAM — máquina del tiempo, comandos de voz, botón de simulación de incidente y login por QR — con íconos propios y animaciones detalladas, sin romper nada de lo ya construido.

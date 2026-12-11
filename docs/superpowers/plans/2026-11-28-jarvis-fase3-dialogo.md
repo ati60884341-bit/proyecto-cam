@@ -1,5 +1,7 @@
 # Jarvis — contexto, aclaraciones, sugerencias y evaluación con audio (Fase 3) Implementation Plan
 
+> Estado: **implementado** (commits y merges en `main`; la suite de tests pasa). Las casillas `[ ]` de abajo no se marcaron retroactivamente: sirven como guia del proceso, no como lista de pendientes.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Que Jarvis converse de verdad: recuerde de qué se estaba hablando (zona, última acción, incidencias nombradas), entienda "acércalo más", "¿y en el ingreso?", "regrésalo", "otra vez" y "atiende esa", pregunte lo que falta en vez de rendirse, sugiera qué revisar cuando se lo piden, responda a saludos, ayuda y "silencio", y se mida de extremo a extremo con audio y con un conjunto ciego.
