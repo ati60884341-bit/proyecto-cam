@@ -65,3 +65,117 @@ def test_limite_una_busqueda_por_minuto_por_camara():
     assert limite.permitir("b") is True
     ahora[0] += salud.INTERVALO_BUSQUEDA_IP_SEG
     assert limite.permitir("a") is True
+
+
+# ---------------- hora de la camara ----------------
+import socket
+import struct
+from datetime import datetime, timedelta
+
+from app.deteccion import perfil_onvif
+
+T0 = datetime(2026, 12, 11, 12, 0, 0)
+
+
+class SocketFalso:
+    def __init__(self, respuesta=None, error=None):
+        self.respuesta, self.error, self.enviado = respuesta, error, None
+
+    def settimeout(self, _):
+        pass
+
+    def sendto(self, datos, direccion):
+        self.enviado = (datos, direccion)
+
+    def recvfrom(self, _):
+        if self.error:
+            raise self.error
+        return self.respuesta, ("1.2.3.4", 123)
+
+    def close(self):
+        pass
+
+
+class ClienteFalso:
+    def __init__(self, hora=T0, error=None):
+        self.hora, self.error, self.fijada = hora, error, None
+
+    def fecha_hora(self):
+        if self.error:
+            raise self.error
+        return self.hora
+
+    def fijar_hora(self, utc):
+        if self.error:
+            raise self.error
+        self.fijada = utc
+
+
+def revisar(camara_mas, sntp_dt=T0, reloj_dt=T0, cliente=None):
+    cliente = cliente or ClienteFalso(T0 + timedelta(seconds=camara_mas))
+    return salud.revisar_hora_camara("10.0.0.5", 80, "admin", "s3creta", cliente_fabrica=lambda *a: cliente,
+                                     sntp=lambda: sntp_dt, reloj=lambda: reloj_dt)
+
+
+def test_sntp_decodifica_el_segundo_de_transmision():
+    paquete = bytes(40) + struct.pack(">II", 3_900_000_000, 0)
+    conexion = SocketFalso(respuesta=paquete)
+
+    hora = salud.consultar_sntp(fabrica_socket=lambda *a: conexion)
+
+    assert hora == datetime(1970, 1, 1) + timedelta(seconds=3_900_000_000 - 2_208_988_800)
+    assert conexion.enviado[0] == b"\x1b" + 47 * b"\0" and conexion.enviado[1][1] == 123
+
+
+@pytest.mark.parametrize("conexion", [SocketFalso(respuesta=b"corto" * 2), SocketFalso(error=socket.timeout()),
+                                      SocketFalso(error=OSError("sin red"))])
+def test_sntp_con_basura_corta_o_timeout_devuelve_none(conexion):
+    assert salud.consultar_sntp(fabrica_socket=lambda *a: conexion) is None
+
+
+def test_sin_internet_la_referencia_es_el_reloj_del_equipo():
+    assert salud.hora_de_referencia(sntp=lambda: None, reloj=lambda: T0) == (T0, "equipo", None)
+
+
+@pytest.mark.parametrize("desfase,esperado", [(30, True), (2, False)])
+def test_con_internet_avisa_si_el_reloj_del_equipo_esta_desviado(desfase, esperado):
+    referencia = salud.hora_de_referencia(sntp=lambda: T0, reloj=lambda: T0 + timedelta(seconds=desfase))
+
+    assert referencia == (T0, "internet", esperado)
+
+
+@pytest.mark.parametrize("dif,desviada", [(4, False), (6, True), (-6, True)])
+def test_revisar_hora_marca_desviada_solo_sobre_el_umbral(dif, desviada):
+    r = revisar(dif)
+
+    assert r["diferencia_seg"] == float(dif) and r["desviada"] is desviada and r["fuente"] == "internet"
+
+
+def test_corregir_fija_la_hora_de_internet():
+    cliente = ClienteFalso(T0 + timedelta(seconds=40))
+
+    r = salud.corregir_hora_camara("10.0.0.5", 80, "admin", "s3creta", cliente_fabrica=lambda *a: cliente,
+                                   sntp=lambda: T0, reloj=lambda: T0)
+
+    assert cliente.fijada == T0 and r["desviada"] is False and r["diferencia_seg"] == 0.0
+
+
+def test_corregir_sin_internet_no_toca_la_camara():
+    cliente = ClienteFalso()
+
+    with pytest.raises(salud.ErrorHora):
+        salud.corregir_hora_camara("10.0.0.5", 80, "admin", "s3creta", cliente_fabrica=lambda *a: cliente,
+                                   sntp=lambda: None, reloj=lambda: T0)
+
+    assert cliente.fijada is None
+
+
+@pytest.mark.parametrize("funcion", ["revisar_hora_camara", "corregir_hora_camara"])
+def test_errores_de_onvif_no_filtran_la_clave(funcion):
+    cliente = ClienteFalso(error=perfil_onvif.ErrorAutenticacion("clave s3creta incorrecta"))
+
+    with pytest.raises(salud.ErrorHora) as error:
+        getattr(salud, funcion)("10.0.0.5", 80, "admin", "s3creta", cliente_fabrica=lambda *a: cliente,
+                                sntp=lambda: T0, reloj=lambda: T0)
+
+    assert "s3creta" not in str(error.value)

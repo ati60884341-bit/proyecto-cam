@@ -196,6 +196,13 @@ class ClienteOnvifReal:
         f, h = r.UTCDateTime.Date, r.UTCDateTime.Time
         return datetime(f.Year, f.Month, f.Day, h.Hour, h.Minute, h.Second)
 
+    def fijar_hora(self, utc: datetime) -> None:
+        """Pone la hora de la camara (UTC) a mano. Solo se llama cuando el Administrador lo pide."""
+        self._llamar(lambda: self._cam.devicemgmt.SetSystemDateAndTime({
+            "DateTimeType": "Manual", "DaylightSavings": False,
+            "UTCDateTime": {"Date": {"Year": utc.year, "Month": utc.month, "Day": utc.day},
+                            "Time": {"Hour": utc.hour, "Minute": utc.minute, "Second": utc.second}}}))
+
 
 def perfilar(ip: str, puerto: int, usuario: str, clave: str, cliente_fabrica=None) -> PerfilOnvif:
     """Lee el perfil del equipo con las credenciales dadas. Nunca prueba otras: un fallo de autenticacion se informa."""
