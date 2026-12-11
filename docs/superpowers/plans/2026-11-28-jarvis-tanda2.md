@@ -1,5 +1,7 @@
 # Jarvis — Tanda 2: Telegram, reportes, modo ronda y alias de zona configurables Implementation Plan
 
+> Estado: **implementado** (commits y merges en `main`; la suite de tests pasa). Las casillas `[ ]` de abajo no se marcaron retroactivamente: sirven como guia del proceso, no como lista de pendientes.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Que Jarvis pueda, además de lo de la Tanda 1: mandar una prueba o una evidencia a Telegram (siempre con confirmación), generar un reporte PDF de incidencias, hacer una ronda por las cámaras ampliando cada zona unos segundos, y entender los nombres que el administrador le dé a cada zona ("la entrada", "el parqueo", "el depósito").

@@ -1,5 +1,7 @@
 # Jarvis — barrido de menores pendientes (1A, 1B, 1C) Implementation Plan
 
+> Estado: **implementado** (commits y merges en `main`; la suite de tests pasa). Las casillas `[ ]` de abajo no se marcaron retroactivamente: sirven como guia del proceso, no como lista de pendientes.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Resolver **todos** los hallazgos menores que quedaron anotados al cerrar los planes 1A, 1B y 1C, cada uno con un test que primero falla.

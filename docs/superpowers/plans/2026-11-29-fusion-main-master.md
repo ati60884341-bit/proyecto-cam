@@ -1,5 +1,7 @@
 # Fusión de `main` (interfaz animada, Imou, IA de personas, app móvil) con `master` (pilar 1, Jarvis, radar) — Plan
 
+> Estado: **implementado** (commits y merges en `main`; la suite de tests pasa). Las casillas `[ ]` de abajo no se marcaron retroactivamente: sirven como guia del proceso, no como lista de pendientes. Pendiente solo la verificacion manual con hardware: `docs/resultados/prueba_manual_fusion.md`.
+
 > **Para quien ejecute:** usar superpowers:executing-plans (modo nativo). Los pasos usan casillas `- [ ]`.
 
 **Meta:** una sola base de código con TODO lo de `main` (15–17 nov) y TODO lo de `master` (24–29 nov), sin perder la interfaz animada del usuario.

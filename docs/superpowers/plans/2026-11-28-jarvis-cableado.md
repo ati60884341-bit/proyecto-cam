@@ -1,5 +1,7 @@
 # Jarvis — cableado en la aplicación (Fase 1C) Implementation Plan
 
+> Estado: **implementado** (commits y merges en `main`; la suite de tests pasa). Las casillas `[ ]` de abajo no se marcaron retroactivamente: sirven como guia del proceso, no como lista de pendientes.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Que el programa real use a Jarvis: el controlador de monitoreo despacha toda frase (escrita o hablada) por `Jarvis.procesar`, las respuestas se dicen por el gestor de voz, la confirmación se ve en una tarjeta global con cuenta regresiva y botones, el reconocimiento entrega hipótesis, la palabra de activación se calibra con un botón y el manual describe cómo hablarle.

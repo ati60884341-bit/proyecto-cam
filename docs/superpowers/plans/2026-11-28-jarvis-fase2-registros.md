@@ -1,5 +1,7 @@
 # Jarvis — navegar, registros y evidencia (Fase 2) Implementation Plan
 
+> Estado: **implementado** (commits y merges en `main`; la suite de tests pasa). Las casillas `[ ]` de abajo no se marcaron retroactivamente: sirven como guia del proceso, no como lista de pendientes.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Que Jarvis pueda abrir las pantallas con filtros, atender incidencias (menos Pánico y Amenaza), abrir y cerrar turno, confirmar la fatiga con "sigo atento", informar el estado de cámaras y turno, reconectar una cámara y verificar la integridad de una evidencia, todo por el mismo despachador y con la regla de riesgo de la spec.

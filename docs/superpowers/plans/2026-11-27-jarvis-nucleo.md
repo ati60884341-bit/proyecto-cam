@@ -1,5 +1,7 @@
 # Jarvis — núcleo puro (Fase 1A) Implementation Plan
 
+> Estado: **implementado** (commits y merges en `main`; la suite de tests pasa). Las casillas `[ ]` de abajo no se marcaron retroactivamente: sirven como guia del proceso, no como lista de pendientes.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Construir y probar el núcleo de Jarvis sin Qt ni voz (normalizador, palabra de activación, registro de acciones con riesgo, intérprete, confirmación pendiente, sensibilidad, despachador) y demostrar con el conjunto conversacional que desaparecen las ejecuciones erróneas.
