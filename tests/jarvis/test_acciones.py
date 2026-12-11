@@ -457,3 +457,31 @@ def test_la_ayuda_dice_que_los_comandos_se_adaptan_a_cada_camara_y_donde_se_busc
 
     assert "se adaptan a cada cámara" in MENSAJE_AYUDA and "Radar" in MENSAJE_AYUDA
     assert "Radar" not in MENSAJE_AYUDA_VOZ
+
+
+# ---------------- Radar Fase 2A: corregir la hora y auditar la red es a mano ----------------
+
+@pytest.mark.parametrize("texto", [
+    "corrige la hora de la cámara", "ajusta el reloj del patio", "sincroniza la hora", "pon la hora de la cámara",
+    "audita la red", "audita las cámaras", "revisa la seguridad de la cámara", "analiza las vulnerabilidades",
+])
+def test_corregir_la_hora_y_auditar_la_red_por_voz_es_prohibido(texto):
+    from app.jarvis.normalizador import normalizar
+
+    assert es_prohibida(normalizar(texto)), texto
+
+
+@pytest.mark.parametrize("texto", [
+    "¿qué hora es?", "revisa las cámaras", "acerca el patio", "cambia a la cámara 1", "revisa el patio",
+    "muestra la cámara del patio",
+])
+def test_lo_que_no_es_corregir_la_hora_ni_auditar_no_se_bloquea(texto):
+    from app.jarvis.normalizador import normalizar
+
+    assert not es_prohibida(normalizar(texto)), texto
+
+
+def test_la_ayuda_dice_que_la_hora_y_la_auditoria_se_hacen_a_mano():
+    from app.jarvis.acciones import MENSAJE_AYUDA
+
+    assert "corregir la hora" in MENSAJE_AYUDA and "auditar" in MENSAJE_AYUDA
