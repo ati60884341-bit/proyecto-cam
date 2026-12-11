@@ -16,8 +16,11 @@ def camara(**cambios):
 class HiloIpFalso:
     creados = []
 
+    termina = True                       # lo que devuelve wait(): False = sigue vivo tras la espera
+
     def __init__(self, zona, mac, rango, *a, **k):
         self.zona, self.mac, self.rango, self.corriendo = zona, mac, rango, True
+        self.finished = types.SimpleNamespace(connect=lambda f: None)
         self.encontrada = types.SimpleNamespace(connect=lambda f: None, disconnect=lambda *a: None)
         HiloIpFalso.creados.append(self)
 
@@ -31,12 +34,12 @@ class HiloIpFalso:
         pass
 
     def wait(self, *_):
-        return True
+        return HiloIpFalso.termina
 
 
 @pytest.fixture
 def ctl(construir_controlador, monkeypatch):
-    HiloIpFalso.creados = []
+    HiloIpFalso.creados, HiloIpFalso.termina = [], True
     monkeypatch.setattr("app.controllers.monitoreo_controller.BusquedaIpThread", HiloIpFalso)
     monkeypatch.setattr("app.controllers.monitoreo_controller.rango_local", lambda: "192.168.1.0/24")
     controlador, vista = construir_controlador()
@@ -85,12 +88,14 @@ def test_otros_estados_no_buscan(ctl):
 
 @pytest.fixture
 def con_cambio(ctl, monkeypatch):
-    actualizaciones, retirados, iniciados = [], [], []
+    actualizaciones, retirados, iniciados, programados = [], [], [], []
     monkeypatch.setattr("app.models.camara_model.actualizar_ip", lambda *a: actualizaciones.append(a))
     ctl.c.hilos_camara = {"Patio": "hilo-viejo"}
     ctl.c._retirar_hilo = retirados.append
     ctl.c._iniciar_hilo_camara = iniciados.append
-    return types.SimpleNamespace(ctl=ctl, actualizaciones=actualizaciones, retirados=retirados, iniciados=iniciados)
+    ctl.c._programar_arranque_nativo = programados.append
+    return types.SimpleNamespace(ctl=ctl, actualizaciones=actualizaciones, retirados=retirados, iniciados=iniciados,
+                                 programados=programados)
 
 
 def test_al_encontrar_otra_ip_actualiza_bd_url_y_reinicia_la_camara(con_cambio):
@@ -101,7 +106,10 @@ def test_al_encontrar_otra_ip_actualiza_bd_url_y_reinicia_la_camara(con_cambio):
     nueva = "rtsp://admin:s3creta@192.168.1.77:554/stream"
     assert con_cambio.actualizaciones == [(7, "192.168.1.77", nueva)]
     assert c.camaras_por_zona["Patio"]["UrlConexion"] == nueva and c.camaras_por_zona["Patio"]["Ip"] == "192.168.1.77"
-    assert con_cambio.retirados == ["hilo-viejo"] and con_cambio.iniciados == [c.camaras_por_zona["Patio"]]
+    assert con_cambio.retirados == ["hilo-viejo"]
+    assert con_cambio.iniciados == [] and len(con_cambio.programados) == 1       # va por la cola de arranque nativo
+    con_cambio.programados[0]()
+    assert con_cambio.iniciados == [c.camaras_por_zona["Patio"]]
 
 
 def test_la_bitacora_dice_el_cambio_sin_la_clave(con_cambio):
@@ -118,3 +126,21 @@ def test_si_reaparece_en_la_misma_ip_no_toca_nada(con_cambio):
 
     assert con_cambio.actualizaciones == [] and con_cambio.retirados == [] and con_cambio.iniciados == []
     assert con_cambio.ctl.v.eventos == []
+
+
+def test_al_cerrar_con_una_busqueda_que_no_termino_se_guarda_el_hilo_vivo(ctl):
+    HiloIpFalso.termina = False
+    ctl.c._on_estado("Patio", "sin_senal")
+    hilo = HiloIpFalso.creados[0]
+
+    ctl.c._cortar_busqueda_ip()
+
+    assert ctl.c._hilo_ip is None and hilo in ctl.c._hilos_retirados      # no se suelta un QThread vivo
+
+
+def test_al_cerrar_con_una_busqueda_terminada_no_guarda_nada(ctl):
+    ctl.c._on_estado("Patio", "sin_senal")
+
+    ctl.c._cortar_busqueda_ip()
+
+    assert not getattr(ctl.c, "_hilos_retirados", [])

@@ -113,14 +113,15 @@ class ClienteOnvifReal:
     """Adaptador sobre `onvif-zeep`. Traduce sus fallos a ErrorAutenticacion / ErrorSinOnvif / ErrorPerfil. SIN PROBAR en
     hardware real."""
 
-    def __init__(self, ip, puerto, usuario, clave):
+    def __init__(self, ip, puerto, usuario, clave, ajustar_hora=False):
         self._clave = clave
         try:
             camara = _camara_onvif()
         except ImportError:
             raise ErrorPerfil("onvif-zeep no esta instalado") from None
         # el constructor de onvif-zeep YA autentica (GetCapabilities): sus fallos tambien se traducen
-        self._cam = self._llamar(lambda: camara(ip, puerto, usuario, clave, transport=_transporte()))
+        extra = {"adjust_time": True} if ajustar_hora else {}       # camaras con la hora desfasada rechazan la autenticacion
+        self._cam = self._llamar(lambda: camara(ip, puerto, usuario, clave, transport=_transporte(), **extra))
         self._forzar_xaddrs(ip)
         self._media = None
 
