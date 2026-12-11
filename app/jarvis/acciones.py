@@ -99,7 +99,7 @@ MENSAJE_AYUDA = (
     "• Reporte: «genera el reporte de hoy» (o de la última hora) crea un PDF de incidencias en la carpeta reportes.\n"
     "• Ronda: «inicia la ronda» muestra cada cámara 10 s; «detén la ronda» la para.\n"
     "• Cada cámara, sus comandos: los comandos se adaptan a cada cámara (una cámara fija no se mueve); buscar o agregar "
-    "cámaras se hace a mano en Cámaras > Radar.\n"
+    "cámaras, corregir la hora de una cámara y auditar su seguridad se hace a mano en Cámaras > Radar.\n"
     "Eliminar, configurar (también Telegram) y crear usuarios o alias se hace a mano en pantalla; los alias de zona se "
     "crean a mano en Cámaras."
 )
@@ -402,6 +402,11 @@ _REGLAS_PROHIBIDAS = (
     ({"busca", "buscar", "escanea", "escanear", "detecta", "detectar", "descubre", "descubrir", "agrega", "agregar", "anade",
       "anadir", "registra", "registrar", "conecta", "conectar", "encuentra", "encontrar"},
      {"camara", "camaras", "red", "radar", "nvr", "dvr"}, {"zoom"}),     # 'agrega zoom a la camara' no es agregar una camara
+    # corregir la hora de una camara y auditar la seguridad tocan el equipo o la red: solo a mano, en el radar (Fase 2A)
+    ({"corrige", "corregir", "ajusta", "ajustar", "sincroniza", "sincronizar", "actualiza", "actualizar", "cambia",
+      "cambiar", "pon", "poner", "fija", "fijar"}, {"hora", "reloj"}),
+    ({"audita", "auditar", "analiza", "analizar", "revisa", "revisar"}, {"seguridad", "vulnerabilidades", "auditoria"}),
+    ({"audita", "auditar"}, {"red", "camara", "camaras"}),
     # los alias de zona cambian como se interpreta una orden hablada: solo se crean y se quitan a mano (Tanda 2)
     ({"crea", "crear", "agrega", "agregar", "anade", "anadir", "registra", "configura", "configurar", "cambia",
       "cambiar", "modifica", "edita", "pon", "poner", "quita", "quitar", "borra", "borrar", "elimina", "eliminar"},
