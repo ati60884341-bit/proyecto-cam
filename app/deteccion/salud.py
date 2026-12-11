@@ -16,6 +16,7 @@ INTERVALO_BUSQUEDA_IP_SEG = 60
 UMBRAL_HORA_SEG = 5.0
 SERVIDOR_NTP = "pool.ntp.org"
 _NTP_1900_A_1970 = 2_208_988_800
+_SNTP_MINIMA, _SNTP_MAXIMA = datetime(2020, 1, 1), datetime(2035, 1, 1)     # fuera de este rango es basura
 
 
 class ErrorHora(Exception):
@@ -65,8 +66,14 @@ def consultar_sntp(servidor: str = SERVIDOR_NTP, timeout: float = 2.0, fabrica_s
         datos, _ = conexion.recvfrom(512)
         if len(datos) < 48:
             return None
+        cabecera, estrato = datos[0], datos[1]
+        if cabecera >> 6 == 3 or cabecera & 7 != 4 or estrato == 0:      # sin sincronizar, no es un servidor o Kiss-o'-Death
+            return None
         segundos = int.from_bytes(datos[40:44], "big")
-        return datetime(1970, 1, 1) + timedelta(seconds=segundos - _NTP_1900_A_1970)
+        if segundos == 0:
+            return None
+        hora = datetime(1970, 1, 1) + timedelta(seconds=segundos - _NTP_1900_A_1970)
+        return hora if _SNTP_MINIMA <= hora <= _SNTP_MAXIMA else None
     except Exception:
         return None
     finally:
@@ -89,27 +96,49 @@ def _estado_hora(hora_camara, referencia, fuente, equipo_desviado) -> dict:
             "reloj_equipo_desviado": equipo_desviado}
 
 
+def _cliente_de_hora(ip, puerto, usuario, clave):
+    """El cliente ONVIF para leer o fijar la hora: ajusta su marca de tiempo, porque una camara con el reloj muy desfasado
+    rechaza la autenticacion (justo las que mas necesitan corregir la hora)."""
+    return perfil_onvif.ClienteOnvifReal(ip, puerto, usuario, clave, ajustar_hora=True)
+
+
+def _referencia_viva(sntp, reloj, monotonico):
+    """La referencia de hora y una funcion que la devuelve ya avanzada por el tiempo transcurrido desde que se tomo
+    (conectar a la camara y leerla tarda segundos: sin esto la diferencia incluiria esa demora)."""
+    referencia, fuente, equipo_desviado = hora_de_referencia(sntp, reloj)
+    inicio = monotonico()
+    return (lambda: referencia + timedelta(seconds=monotonico() - inicio)), fuente, equipo_desviado
+
+
 def _con_cliente(ip, puerto, usuario, clave, cliente_fabrica, accion):
     try:
-        return accion((cliente_fabrica or perfil_onvif.ClienteOnvifReal)(ip, puerto, usuario, clave))
+        return accion((cliente_fabrica or _cliente_de_hora)(ip, puerto, usuario, clave))
     except Exception as error:
         raise ErrorHora(perfil_onvif._sin_clave(str(error), clave)) from None
 
 
-def revisar_hora_camara(ip, puerto, usuario, clave, cliente_fabrica=None, sntp=consultar_sntp, reloj=_ahora_utc) -> dict:
+def revisar_hora_camara(ip, puerto, usuario, clave, cliente_fabrica=None, sntp=consultar_sntp, reloj=_ahora_utc,
+                        monotonico=time.monotonic) -> dict:
     """Compara la hora de la camara (ONVIF) con la referencia. Nunca modifica nada."""
-    referencia, fuente, equipo_desviado = hora_de_referencia(sntp, reloj)
+    referencia, fuente, equipo_desviado = _referencia_viva(sntp, reloj, monotonico)
     hora = _con_cliente(ip, puerto, usuario, clave, cliente_fabrica, lambda c: c.fecha_hora())
-    return _estado_hora(hora, referencia, fuente, equipo_desviado)
+    return _estado_hora(hora, referencia(), fuente, equipo_desviado)
 
 
-def corregir_hora_camara(ip, puerto, usuario, clave, cliente_fabrica=None, sntp=consultar_sntp, reloj=_ahora_utc) -> dict:
+def corregir_hora_camara(ip, puerto, usuario, clave, cliente_fabrica=None, sntp=consultar_sntp, reloj=_ahora_utc,
+                         monotonico=time.monotonic) -> dict:
     """Fija la hora de la camara con la de internet. Sin internet no hay referencia verificada: no toca la camara."""
-    referencia, fuente, equipo_desviado = hora_de_referencia(sntp, reloj)
+    referencia, fuente, equipo_desviado = _referencia_viva(sntp, reloj, monotonico)
     if fuente != "internet":
         raise ErrorHora("Sin internet no hay una hora de referencia verificada: corrija la hora de la camara a mano.")
-    _con_cliente(ip, puerto, usuario, clave, cliente_fabrica, lambda c: c.fijar_hora(referencia))
-    return _estado_hora(referencia, referencia, fuente, equipo_desviado)
+    fijada = []
+
+    def fijar(cliente):
+        fijada.append(referencia())                  # la referencia ya avanzada hasta justo antes de fijarla
+        cliente.fijar_hora(fijada[0])
+
+    _con_cliente(ip, puerto, usuario, clave, cliente_fabrica, fijar)
+    return _estado_hora(fijada[0], fijada[0], fuente, equipo_desviado)
 
 
 def url_con_nueva_ip(url: str, ip: str) -> str:

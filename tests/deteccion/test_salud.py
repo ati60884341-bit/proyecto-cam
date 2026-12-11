@@ -117,9 +117,13 @@ def revisar(camara_mas, sntp_dt=T0, reloj_dt=T0, cliente=None):
                                      sntp=lambda: sntp_dt, reloj=lambda: reloj_dt)
 
 
+def paquete_sntp(segundos, cabecera=0x24, estrato=2):
+    """Respuesta SNTP valida: LI 0, version 4, modo 4 (servidor), estrato 2 y el segundo de transmision en los bytes 40-43."""
+    return bytes([cabecera, estrato]) + bytes(38) + struct.pack(">II", segundos, 0)
+
+
 def test_sntp_decodifica_el_segundo_de_transmision():
-    paquete = bytes(40) + struct.pack(">II", 3_900_000_000, 0)
-    conexion = SocketFalso(respuesta=paquete)
+    conexion = SocketFalso(respuesta=paquete_sntp(3_900_000_000))
 
     hora = salud.consultar_sntp(fabrica_socket=lambda *a: conexion)
 
@@ -188,3 +192,59 @@ def test_errores_de_onvif_no_filtran_la_clave(funcion):
 ])
 def test_url_con_nueva_ip_conserva_usuario_clave_puerto_y_ruta(url, esperada):
     assert salud.url_con_nueva_ip(url, "192.168.1.77") == esperada
+
+
+# ---------------- revision independiente: SNTP basura, referencia vieja, cliente ----------------
+@pytest.mark.parametrize("paquete", [
+    bytes(48),                                    # todo en cero: 1900
+    bytes([0xFF]) * 48,                           # todo en uno: 2036 y modo/estrato invalidos
+    paquete_sntp(3_900_000_000, estrato=0),       # estrato 0: Kiss-o'-Death (el servidor pide que no se le consulte)
+    paquete_sntp(3_900_000_000, cabecera=0x23),   # modo 3 (cliente), no 4 (servidor)
+    paquete_sntp(3_900_000_000, cabecera=0xE4),   # LI 3: el servidor no esta sincronizado
+    paquete_sntp(0),                              # transmit en cero
+    paquete_sntp(4_290_000_000),                  # fecha fuera de rango (ano 2036)
+])
+def test_sntp_con_una_respuesta_invalida_devuelve_none(paquete):
+    assert salud.consultar_sntp(fabrica_socket=lambda *a: SocketFalso(respuesta=paquete)) is None
+
+
+def test_la_referencia_avanza_con_el_tiempo_que_tarda_la_camara_en_responder():
+    mono = [0.0]
+
+    class ClienteLento(ClienteFalso):
+        def fecha_hora(self):
+            mono[0] += 8                          # conectar y leer tardo 8 s; la camara esta en hora
+            return T0 + timedelta(seconds=8)
+
+    r = salud.revisar_hora_camara("10.0.0.5", 80, "admin", "x", cliente_fabrica=lambda *a: ClienteLento(),
+                                  sntp=lambda: T0, reloj=lambda: T0, monotonico=lambda: mono[0])
+
+    assert r["diferencia_seg"] == 0.0 and r["desviada"] is False
+
+
+def test_corregir_fija_la_hora_de_internet_ya_avanzada_por_lo_que_tardo_en_conectar():
+    mono, cliente = [0.0], ClienteFalso()
+
+    def fabrica(*a):
+        mono[0] += 8                              # construir el cliente autentica y tarda 8 s
+        return cliente
+
+    salud.corregir_hora_camara("10.0.0.5", 80, "admin", "x", cliente_fabrica=fabrica, sntp=lambda: T0,
+                               reloj=lambda: T0, monotonico=lambda: mono[0])
+
+    assert cliente.fijada == T0 + timedelta(seconds=8)
+
+
+def test_sin_fabrica_el_cliente_de_hora_pide_ajustar_la_hora_de_la_camara(monkeypatch):
+    creados = []
+
+    class Registro(ClienteFalso):
+        def __init__(self, *a, **k):
+            super().__init__()
+            creados.append(k)
+
+    monkeypatch.setattr(salud.perfil_onvif, "ClienteOnvifReal", Registro)
+
+    salud.revisar_hora_camara("10.0.0.5", 80, "admin", "x", sntp=lambda: T0, reloj=lambda: T0)
+
+    assert creados == [{"ajustar_hora": True}]

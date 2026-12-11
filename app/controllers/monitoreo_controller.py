@@ -808,7 +808,7 @@ class MonitoreoController:
         hilo = self.hilos_camara.pop(zona, None)
         if hilo is not None:
             self._retirar_hilo(hilo)
-        self._iniciar_hilo_camara(camara)
+        self._programar_arranque_nativo(lambda c=camara: self._iniciar_hilo_camara(c))      # igual que las demas altas: de a una
         self.view.registrar_evento(f"[CAMARA] {zona} cambió de IP: {anterior} → {ip}")
 
     def _cortar_busqueda_ip(self):
@@ -819,7 +819,10 @@ class MonitoreoController:
             except (TypeError, RuntimeError):
                 pass
             hilo.cancelar()
-            hilo.wait(3000)
+            if not hilo.wait(3000):                     # sigue en `arp -a`: no se suelta un QThread vivo (cerraria la app)
+                retirados = self.__dict__.setdefault("_hilos_retirados", [])
+                retirados.append(hilo)
+                hilo.finished.connect(lambda h=hilo: h in retirados and retirados.remove(h))
 
     # ---------------- sirena de camara tapada ----------------
     DURACION_MAXIMA_ALARMA_MS = 60_000
