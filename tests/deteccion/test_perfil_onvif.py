@@ -221,3 +221,13 @@ def test_si_onvif_zeep_no_esta_instalado_es_un_error_de_perfil(monkeypatch):
 ])
 def test_la_url_de_un_canal_se_deduce_solo_de_las_plantillas_documentadas(url, n, esperado):
     assert po.url_de_canal(url, n) == esperado
+
+
+def test_el_cliente_real_pide_adjust_time_solo_cuando_se_le_indica(monkeypatch):
+    kwargs = []
+    monkeypatch.setattr(po, "_camara_onvif", lambda: (lambda *a, **k: kwargs.append(k) or _CamaraFalsa(*a)))
+
+    po.ClienteOnvifReal("10.0.0.5", 80, "u", "p")
+    po.ClienteOnvifReal("10.0.0.5", 80, "u", "p", ajustar_hora=True)
+
+    assert not kwargs[0].get("adjust_time") and kwargs[1]["adjust_time"] is True

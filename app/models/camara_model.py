@@ -91,3 +91,13 @@ def guardar_ficha_radar(id_camara, ip, mac, modelo, firmware, categoria, acceso,
         if "invalid column name" in str(error).lower():
             return False
         raise
+
+
+def actualizar_ip(id_camara, ip, url_conexion):
+    """Guarda la IP nueva de una camara y su URL. Si la BD aun no tiene la columna Ip (script 17), actualiza solo la URL."""
+    try:
+        execute("UPDATE cam.Camaras SET Ip = ?, UrlConexion = ? WHERE IdCamara = ?", (ip, url_conexion, id_camara))
+    except Exception as error:
+        if "invalid column name" not in str(error).lower():
+            raise
+        execute("UPDATE cam.Camaras SET UrlConexion = ? WHERE IdCamara = ?", (url_conexion, id_camara))
