@@ -91,3 +91,15 @@ def test_detener_antes_del_arranque_diferido_lo_cancela(arranque_diferido):
     arranque_diferido.diferidos[0]()                       # el temporizador corre DESPUES de cerrar la sesion
 
     assert arranque_diferido.c.detector_amenaza is None and _Detector.instancias == []
+
+
+def test_amenaza_no_disponible_desconecta_las_camaras_del_detector(construir_controlador):
+    controlador, _ = construir_controlador()
+    camara = CamaraFalsa()
+    controlador._conectar_camara_al_detector("Ingreso", camara)
+
+    controlador._on_amenaza_no_disponible("sin modelo")
+    camara.frame_listo.emit(object())            # antes del arreglo esto llamaba al detector ya en None
+
+    assert controlador.detector_amenaza is None
+    assert controlador._conexiones_amenaza == {}
