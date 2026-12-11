@@ -22,3 +22,6 @@ installer_output/
 # que installer.iss empaqueta en el instalador: pesan ~35 MB juntos y se
 # vuelven a bajar solos (ver el comentario al principio de installer.iss)
 prereqs/
+
+err.log
+out.log

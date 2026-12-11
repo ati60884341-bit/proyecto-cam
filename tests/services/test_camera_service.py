@@ -22,3 +22,13 @@ def test_exportar_evidencia_devuelve_none_sin_buffer():
     hilo = CamaraThread(1, "Ingreso", "cam1", "USB", "0")
 
     assert hilo.exportar_evidencia("prueba") == (None, None)
+
+
+def test_poner_ganancia_no_muere_si_el_driver_lanza_cv2_error():
+    class CapturaQueLanza:
+        def set(self, prop, valor):
+            raise cv2.error("driver")
+
+    hilo = CamaraThread(1, "Ingreso", "cam1", "USB", "0")
+
+    assert hilo._poner_ganancia(CapturaQueLanza(), 10) is False
