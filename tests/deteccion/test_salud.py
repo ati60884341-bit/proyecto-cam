@@ -179,3 +179,12 @@ def test_errores_de_onvif_no_filtran_la_clave(funcion):
                                 sntp=lambda: T0, reloj=lambda: T0)
 
     assert "s3creta" not in str(error.value)
+
+
+# ---------------- reescribir el host de la URL de la camara ----------------
+@pytest.mark.parametrize("url,esperada", [
+    ("rtsp://admin:s3creta@192.168.1.10:554/stream", "rtsp://admin:s3creta@192.168.1.77:554/stream"),
+    ("rtsp://192.168.1.10/stream?canal=1", "rtsp://192.168.1.77/stream?canal=1"),
+])
+def test_url_con_nueva_ip_conserva_usuario_clave_puerto_y_ruta(url, esperada):
+    assert salud.url_con_nueva_ip(url, "192.168.1.77") == esperada

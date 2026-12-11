@@ -5,6 +5,7 @@ import re
 import threading
 import time
 import warnings
+from urllib.parse import urlparse
 from datetime import datetime, timedelta
 
 from PySide6.QtCore import QTimer, QThread, QObject, QSettings, Signal
@@ -12,9 +13,12 @@ from PySide6.QtWidgets import QApplication
 
 from app.config import EVIDENCIAS_DIR, VENCIMIENTO_RECUADRO_SEG, RESUMEN_HORAS_SIN_TURNO, RUTA_CONFIG_JARVIS
 from app.models import (
-    zona_model, incidencia_model, evidencia_model, fatiga_model, comando_model, turno_model, dispositivo_dvr_model,
+    camara_model, zona_model, incidencia_model, evidencia_model, fatiga_model, comando_model, turno_model, dispositivo_dvr_model,
 )
 from app.services.camera_service import CamaraThread, SEGUNDOS_FOTO_ANTES
+from app.services.salud_service import BusquedaIpThread
+from app.deteccion.red import rango_local
+from app.deteccion.salud import LimiteBusqueda, url_con_nueva_ip
 from app.services.grabador_info import IdentificarGrabadoresThread
 from app.services.hash_service import firmar_archivo
 from app.services.fatiga_service import AuditorFatiga
@@ -207,6 +211,8 @@ class MonitoreoController:
         if tarjeta is not None:
             tarjeta.aceptada.connect(self._aceptar_por_boton)
             tarjeta.cancelada.connect(self._cancelar_por_boton)
+        self._limite_ip = LimiteBusqueda()      # una busqueda de IP por minuto por camara
+        self._hilo_ip = None
         self.estado_por_zona = self._estados   # 'conectada' | 'sin_senal' | 'sabotaje', segun lo ultimo que informo cada camara
         self.entorno = EntornoMonitoreo(self, ir_a_dashboard or (lambda: None), navegador=navegador, turnos=turnos,
                                         ahora=ahora)
@@ -756,6 +762,8 @@ class MonitoreoController:
         if zona in self._zonas_ocultas:
             return  # aviso rezagado de un hilo ya suspendido
         self._estados[zona] = estado
+        if estado == "sin_senal":
+            self._buscar_nueva_ip(zona)
         zf = self.view.zona_widget(zona)
         if zf:
             zf.actualizar_estado(estado)
@@ -770,6 +778,48 @@ class MonitoreoController:
                 self._silenciar_alarma(motivo="la camara volvio a verse normal")
             elif self._alarma_sonando:
                 self.view.set_alarma_sonando(True, sorted(self._zonas_en_sabotaje))
+
+    # ---------------- cambio de IP de una camara ----------------
+    def _buscar_nueva_ip(self, zona):
+        """Una camara con MAC conocida que cae a sin_senal puede haber cambiado de IP: se la busca por MAC en la red
+        local. Una a la vez y una por minuto por camara (sin_senal se repite en cada reintento)."""
+        camara = self.camaras_por_zona.get(zona)
+        if not camara or camara.get("TipoConexion") == "USB" or not camara.get("Mac"):
+            return
+        if self._hilo_ip is not None and self._hilo_ip.isRunning():
+            return
+        rango = rango_local()
+        if not rango or not self._limite_ip.permitir(zona):
+            return
+        self._hilo_ip = BusquedaIpThread(zona, camara["Mac"], rango)
+        self._hilo_ip.encontrada.connect(self._al_encontrar_ip)
+        self._hilo_ip.start()
+
+    def _al_encontrar_ip(self, zona, ip):
+        camara = self.camaras_por_zona.get(zona)
+        if not camara:
+            return
+        anterior = urlparse(camara["UrlConexion"]).hostname
+        if ip == anterior:
+            return                          # solo estaba caida: la IP es la misma
+        nueva_url = url_con_nueva_ip(camara["UrlConexion"], ip)
+        camara_model.actualizar_ip(camara["IdCamara"], ip, nueva_url)
+        camara["UrlConexion"], camara["Ip"] = nueva_url, ip
+        hilo = self.hilos_camara.pop(zona, None)
+        if hilo is not None:
+            self._retirar_hilo(hilo)
+        self._iniciar_hilo_camara(camara)
+        self.view.registrar_evento(f"[CAMARA] {zona} cambió de IP: {anterior} → {ip}")
+
+    def _cortar_busqueda_ip(self):
+        hilo, self._hilo_ip = self._hilo_ip, None
+        if hilo is not None:
+            try:
+                hilo.encontrada.disconnect()
+            except (TypeError, RuntimeError):
+                pass
+            hilo.cancelar()
+            hilo.wait(3000)
 
     # ---------------- sirena de camara tapada ----------------
     DURACION_MAXIMA_ALARMA_MS = 60_000
@@ -1800,6 +1850,7 @@ class MonitoreoController:
     # ---------------- apagado ----------------
     def detener(self):
         self._cortar_asistente()
+        self._cortar_busqueda_ip()
         self._arranque_amenaza_pendiente = False     # un arranque diferido no debe correr despues de cerrar la sesion
         self._desconectar_hilo_voz()
         self._timer_confirmacion.stop()
