@@ -6,6 +6,7 @@ import socket
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Optional
+from urllib.parse import urlparse
 
 from app.deteccion import perfil_onvif
 from app.deteccion.escaneo import PUERTOS_BASE, RedReal
@@ -109,3 +110,12 @@ def corregir_hora_camara(ip, puerto, usuario, clave, cliente_fabrica=None, sntp=
         raise ErrorHora("Sin internet no hay una hora de referencia verificada: corrija la hora de la camara a mano.")
     _con_cliente(ip, puerto, usuario, clave, cliente_fabrica, lambda c: c.fijar_hora(referencia))
     return _estado_hora(referencia, referencia, fuente, equipo_desviado)
+
+
+def url_con_nueva_ip(url: str, ip: str) -> str:
+    """La misma URL de la camara apuntando a `ip`: conserva usuario, clave, puerto y ruta (a diferencia de
+    `perfil_onvif._con_host`, que descarta las credenciales a proposito)."""
+    partes = urlparse(url)
+    usuario = partes.netloc.rpartition("@")[0]
+    netloc = (usuario + "@" if usuario else "") + ip + (f":{partes.port}" if partes.port else "")
+    return partes._replace(netloc=netloc).geturl()
