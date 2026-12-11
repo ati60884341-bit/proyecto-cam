@@ -421,6 +421,8 @@ class MonitoreoController:
     def _on_amenaza_no_disponible(self, mensaje):
         self.view.registrar_evento(f"[AMENAZA] {mensaje}")
         self.view.lbl_estado_amenaza.setText(f"Deteccion de amenazas: {mensaje}")
+        # sin esto, cada frame de cada camara seguia llamando al detector ya en None
+        self._desconectar_camaras_del_detector()
         self.detector_amenaza = None
 
     @property
