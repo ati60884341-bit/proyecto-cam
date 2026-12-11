@@ -451,7 +451,14 @@ class CamaraThread(QThread):
         self._iniciar_aprendizaje()
 
     def _poner_ganancia(self, captura, ganancia):
-        if ganancia < 0 or not captura.set(cv2.CAP_PROP_GAIN, ganancia):
+        if ganancia < 0:
+            return False
+        try:
+            if not captura.set(cv2.CAP_PROP_GAIN, ganancia):
+                return False
+        except cv2.error:
+            # algunos drivers lanzan una excepcion de C++ en vez de devolver False;
+            # sin esto el hilo de la camara muere y se queda sin transmitir
             return False
         self._ganancia = ganancia
         return True
