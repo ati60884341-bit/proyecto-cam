@@ -4,7 +4,7 @@ import time
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent
-from PySide6.QtWidgets import QApplication, QFrame, QMessageBox
+from PySide6.QtWidgets import QApplication, QFrame, QLabel, QMessageBox, QPushButton
 
 from app.controllers.radar_controller import MENSAJE_SOLO_ADMIN, RadarController
 from app.deteccion import demo
@@ -191,3 +191,157 @@ def test_cerrar_la_sesion_cancela_y_espera_el_escaneo(montar, monkeypatch):
     c.detener()
 
     assert not c.escaneando
+
+
+# ---------------- Fase 2A: hora y seguridad (revisar y corregir) ----------------
+import threading
+
+from app.deteccion import salud
+from app.deteccion.adaptador import info_desde_dispositivo
+from app.deteccion.auditoria import Hallazgo
+
+IP_C = "192.168.1.20"
+HORA_C = {"hora_camara_utc": "x", "referencia_utc": "y", "fuente": "internet", "diferencia_seg": 12.0,
+          "desviada": True, "reloj_equipo_desviado": False}
+HALLAZGO_C = Hallazgo("telnet_abierto", "alta", "Telnet abierto", "e", "r")
+DATOS = {"ip": IP_C, "usuario": "admin", "clave": "s3creta"}
+
+
+def esperar_cuidado(c, segundos=10):
+    fin = time.time() + segundos
+    while time.time() < fin and c._hilo_cuidado is not None and c._hilo_cuidado.isRunning():
+        QApplication.processEvents()
+        time.sleep(0.01)
+    for _ in range(3):
+        QApplication.processEvents()
+
+
+def con_equipo(c):
+    ficha = info_desde_dispositivo({"ip": IP_C, "marca": "Hikvision", "categoria": "fija", "xaddr": f"http://{IP_C}:2020/x"})
+    c._infos[IP_C] = ficha
+    c.view.agregar_dispositivo(ficha)
+    return c
+
+
+def textos_visibles(c):
+    return [e.text() for t in tarjetas(c) for e in t.findChildren(QLabel)] + [c.view.lbl_progreso.text()] + c.avisos
+
+
+def revision(c, hora=None, hallazgos=None, error_hora=None):
+    def revisar_hora(ip, puerto, usuario, clave):
+        if error_hora:
+            raise error_hora
+        return hora or HORA_C
+
+    return dict(revisar_hora=revisar_hora, auditar=lambda ip, puerto: [HALLAZGO_C] if hallazgos is None else hallazgos)
+
+
+def test_solo_el_administrador_revisa_y_corrige(montar):
+    c = con_equipo(montar(rol="Vigilante", **revision(None)))
+
+    c.revisar(DATOS)
+    c.corregir_hora(DATOS)
+
+    assert c._hilo_cuidado is None and c.view.lbl_progreso.text() == MENSAJE_SOLO_ADMIN
+
+
+def test_un_solo_hilo_a_la_vez(montar):
+    compuerta, llamadas = threading.Event(), []
+
+    def lenta(ip, puerto, usuario, clave):
+        llamadas.append(ip)
+        compuerta.wait(5)
+        return HORA_C
+
+    c = con_equipo(montar(revisar_hora=lenta, auditar=lambda ip, puerto: []))
+    c.revisar(DATOS)
+    primero = c._hilo_cuidado
+
+    c.revisar(DATOS)
+    c.corregir_hora(DATOS)
+    compuerta.set()
+    esperar_cuidado(c)
+
+    assert c._hilo_cuidado is primero and llamadas == [IP_C]
+
+
+def test_la_revision_usa_el_puerto_onvif_de_la_ficha_y_pinta_la_tarjeta(montar):
+    vistos = []
+    c = con_equipo(montar(revisar_hora=lambda ip, puerto, u, cl: vistos.append(puerto) or HORA_C,
+                          auditar=lambda ip, puerto: [HALLAZGO_C]))
+
+    c.revisar(DATOS)
+    esperar_cuidado(c)
+
+    assert vistos == [2020]
+    juntos = " | ".join(textos_visibles(c))
+    assert "Telnet abierto" in juntos and "12 s" in juntos
+
+
+def test_hora_desviada_se_avisa_en_la_bitacora(montar):
+    c = con_equipo(montar(**revision(None)))
+
+    c.revisar(DATOS)
+    esperar_cuidado(c)
+
+    assert f"[RADAR] {IP_C}: la hora de la cámara difiere 12 s de internet" in c.avisos
+
+
+def test_reloj_del_equipo_desviado_se_avisa(montar):
+    c = con_equipo(montar(**revision(None, hora=dict(HORA_C, desviada=False, reloj_equipo_desviado=True))))
+
+    c.revisar(DATOS)
+    esperar_cuidado(c)
+
+    assert f"[RADAR] {IP_C}: el reloj de este equipo difiere de internet" in c.avisos
+    assert not any("la hora de la cámara difiere" in a for a in c.avisos)
+
+
+def test_corregir_sin_internet_muestra_por_que_no_y_no_dice_que_corrigio(montar):
+    def sin_internet(ip, puerto, usuario, clave):
+        raise salud.ErrorHora("Sin internet no hay una hora de referencia verificada.")
+
+    c = con_equipo(montar(corregir=sin_internet, **revision(None)))
+
+    c.corregir_hora(DATOS)
+    esperar_cuidado(c)
+
+    assert "Sin internet no hay una hora de referencia verificada." in c.view.lbl_progreso.text()
+    assert not any("corregida" in a for a in c.avisos)
+
+
+def test_corregir_avisa_y_deja_la_hora_en_orden_en_la_tarjeta(montar):
+    c = con_equipo(montar(corregir=lambda *a: dict(HORA_C, diferencia_seg=0.0, desviada=False), **revision(None)))
+    c.revisar(DATOS)
+    esperar_cuidado(c)
+
+    c.corregir_hora(DATOS)
+    esperar_cuidado(c)
+
+    assert f"[RADAR] {IP_C}: hora corregida" in c.avisos
+    assert "Corregir hora" not in [b.text().strip() for t in tarjetas(c) for b in t.findChildren(QPushButton)]
+
+
+def test_la_clave_no_aparece_en_nada_de_lo_emitido(montar):
+    c = con_equipo(montar(**revision(None, error_hora=salud.ErrorHora("Usuario o clave incorrectos."))))
+
+    c.revisar(DATOS)
+    esperar_cuidado(c)
+    c.corregir_hora(DATOS)
+    esperar_cuidado(c)
+
+    assert not any("s3creta" in texto for texto in textos_visibles(c))
+
+
+def test_en_demostracion_no_revisa_ni_corrige_ni_toca_la_red(montar):
+    def prohibido(*a):
+        raise AssertionError("la demostracion no debe tocar la red")
+
+    c = con_equipo(montar(revisar_hora=prohibido, auditar=prohibido, corregir=prohibido))
+    c.view.chk_demo.setChecked(True)
+
+    c.revisar(DATOS)
+    c.corregir_hora(DATOS)
+
+    assert c._hilo_cuidado is None and "demostración" in c.view.lbl_progreso.text()
+    tarjetas(c)         # vacia los deleteLater de las tarjetas que limpio la demostracion (si no, caen en el test siguiente)
