@@ -129,3 +129,13 @@ def test_con_los_limites_nuevos_sin_firmware_sigue_siendo_no_evaluable(firmware)
 
 def test_el_limite_inferior_no_cambia_el_modelo_que_no_coincide():
     assert estado(con_limites(firmware_antes_de="1.4.6"), "1.4.0", modelo="DS-2DE7") == "sin_avisos"
+
+
+def test_dos_avisos_iguales_por_series_que_se_solapan_salen_una_sola_vez_en_la_tarjeta():
+    """Las series de un fabricante pueden solaparse (DS-2CD4x2xFWD y DS-2CD4xx5): el mismo aviso no debe repetirse."""
+    a = con_limites(patron_modelo="^DS-2CD4", firmware_desde="5.2.0", firmware_hasta="5.4.0")
+    b = con_limites(patron_modelo="^DS-2CD41", firmware_desde="5.2.0", firmware_hasta="5.4.0")
+
+    texto = avisos.texto_para_tarjeta(avisos.evaluar(catalogo(a, b), "Hikvision", "DS-2CD4125FWD", "5.3.0"))
+
+    assert len(texto.split("\n")) == 1 and "CVE-2021-36260" in texto

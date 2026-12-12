@@ -43,6 +43,7 @@ def texto_para_tarjeta(resultado: dict) -> str:
         return MENSAJE_NO_EVALUABLE
     if estado != "aviso":
         return ""
-    return "\n".join(limpiar_texto(
+    lineas = (limpiar_texto(
         f"Posible vulnerabilidad conocida (sugerencia, no certeza): {a['id_publico']} — {a['resumen']} "
         f"Fuente: {a['fuente_url']}", 400) for a in resultado["avisos"])
+    return "\n".join(dict.fromkeys(lineas))          # series que se solapan pueden dar el mismo aviso dos veces
