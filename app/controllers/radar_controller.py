@@ -181,7 +181,10 @@ class RadarController:
         if self._demo:
             self.view.actualizar_progreso("Modo demostración: la revisión de hora y seguridad no se simula (no se toca la red).")
             return False
-        return self._hilo_cuidado is None or not self._hilo_cuidado.isRunning()
+        if self._hilo_cuidado is not None and self._hilo_cuidado.isRunning():
+            self.view.actualizar_progreso("Ya hay una revisión en curso.")
+            return False
+        return True
 
     def _puerto_onvif(self, ip):
         return (self._infos.get(ip) or {}).get("puerto_onvif") or 80
@@ -197,6 +200,8 @@ class RadarController:
         self._hilo_cuidado.start()
 
     def _al_revisar(self, resultado):
+        if self._demo:
+            return                          # llego tarde: la demostracion ya se activo y no muestra datos de la red
         ip, hora = resultado["ip"], resultado.get("hora")
         self._cuidados[ip] = resultado
         self.view.mostrar_cuidado(ip, resultado)
@@ -219,6 +224,8 @@ class RadarController:
         self._hilo_cuidado.start()
 
     def _al_corregir(self, hora):
+        if self._demo:
+            return
         ip = hora["ip"]
         resultado = dict(self._cuidados.get(ip, {"ip": ip}), hora=hora, mensaje_hora=None)
         self._cuidados[ip] = resultado

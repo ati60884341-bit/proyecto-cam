@@ -20,6 +20,7 @@ class HiloIpFalso:
 
     def __init__(self, zona, mac, rango, *a, **k):
         self.zona, self.mac, self.rango, self.corriendo = zona, mac, rango, True
+        self.ip_actual = k.get("ip_actual")
         self.finished = types.SimpleNamespace(connect=lambda f: None)
         self.encontrada = types.SimpleNamespace(connect=lambda f: None, disconnect=lambda *a: None)
         HiloIpFalso.creados.append(self)
@@ -91,6 +92,7 @@ def con_cambio(ctl, monkeypatch):
     actualizaciones, retirados, iniciados, programados = [], [], [], []
     monkeypatch.setattr("app.models.camara_model.actualizar_ip", lambda *a: actualizaciones.append(a))
     ctl.c.hilos_camara = {"Patio": "hilo-viejo"}
+    ctl.c._on_estado("Patio", "sin_senal")                         # la busqueda en curso a la que responde _al_encontrar_ip
     ctl.c._retirar_hilo = retirados.append
     ctl.c._iniciar_hilo_camara = iniciados.append
     ctl.c._programar_arranque_nativo = programados.append
@@ -144,3 +146,19 @@ def test_al_cerrar_con_una_busqueda_terminada_no_guarda_nada(ctl):
     ctl.c._cortar_busqueda_ip()
 
     assert not getattr(ctl.c, "_hilos_retirados", [])
+
+
+def test_la_busqueda_recibe_la_ip_actual_de_la_camara(ctl):
+    ctl.c._on_estado("Patio", "sin_senal")
+
+    assert HiloIpFalso.creados[0].ip_actual == "192.168.1.10"
+
+
+def test_si_la_camara_de_la_zona_cambio_durante_la_busqueda_no_se_toca_nada(con_cambio):
+    c = con_cambio.ctl.c
+    c.camaras_por_zona["Patio"] = camara(IdCamara=99)            # la reemplazaron mientras se buscaba
+
+    c._al_encontrar_ip("Patio", "192.168.1.77")
+
+    assert con_cambio.actualizaciones == [] and con_cambio.retirados == [] and con_cambio.programados == []
+    assert c.camaras_por_zona["Patio"]["UrlConexion"] == URL

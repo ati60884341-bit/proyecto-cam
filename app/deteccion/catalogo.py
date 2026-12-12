@@ -89,7 +89,7 @@ def _texto(valor, maximo, donde):
 
 def _aviso(aviso, marcas):
     """Un aviso de firmware: {marca, patron_modelo, firmware_hasta, id_publico, resumen, fuente_url}."""
-    if not isinstance(aviso, dict) or aviso.get("marca") not in marcas:
+    if not isinstance(aviso, dict) or not isinstance(aviso.get("marca"), str) or aviso["marca"] not in marcas:
         raise CatalogoInvalido("avisos: cada aviso debe ser un objeto con una marca del catalogo")
     _patron(aviso.get("patron_modelo"), "avisos.patron_modelo")
     _texto(aviso.get("firmware_hasta"), 40, "avisos.firmware_hasta")

@@ -213,6 +213,7 @@ class MonitoreoController:
             tarjeta.cancelada.connect(self._cancelar_por_boton)
         self._limite_ip = LimiteBusqueda()      # una busqueda de IP por minuto por camara
         self._hilo_ip = None
+        self._busqueda_id = None                # IdCamara de la camara por la que se busca la IP nueva
         self.estado_por_zona = self._estados   # 'conectada' | 'sin_senal' | 'sabotaje', segun lo ultimo que informo cada camara
         self.entorno = EntornoMonitoreo(self, ir_a_dashboard or (lambda: None), navegador=navegador, turnos=turnos,
                                         ahora=ahora)
@@ -791,14 +792,15 @@ class MonitoreoController:
         rango = rango_local()
         if not rango or not self._limite_ip.permitir(zona):
             return
-        self._hilo_ip = BusquedaIpThread(zona, camara["Mac"], rango)
+        self._busqueda_id = camara["IdCamara"]
+        self._hilo_ip = BusquedaIpThread(zona, camara["Mac"], rango, ip_actual=urlparse(camara["UrlConexion"]).hostname)
         self._hilo_ip.encontrada.connect(self._al_encontrar_ip)
         self._hilo_ip.start()
 
     def _al_encontrar_ip(self, zona, ip):
         camara = self.camaras_por_zona.get(zona)
-        if not camara:
-            return
+        if not camara or camara["IdCamara"] != self._busqueda_id:
+            return                          # la camara de la zona se edito o reemplazo mientras se buscaba
         anterior = urlparse(camara["UrlConexion"]).hostname
         if ip == anterior:
             return                          # solo estaba caida: la IP es la misma
