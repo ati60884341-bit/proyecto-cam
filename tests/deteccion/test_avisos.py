@@ -66,3 +66,17 @@ def test_el_texto_de_la_tarjeta_trae_la_fuente_y_limpia_los_caracteres_de_contro
 
     assert "Posible vulnerabilidad conocida" in texto and "CVE-2021-36260" in texto and AVISO["fuente_url"] in texto
     assert chr(27) not in texto
+
+
+def test_el_patron_de_modelo_no_distingue_mayusculas_como_las_reglas_de_huella():
+    minusculas = dict(AVISO, patron_modelo="^ds-2cd")
+
+    assert avisos.evaluar(catalogo(minusculas), "Hikvision", "DS-2CD2042", "5.4.0")["estado"] == "aviso"
+
+
+def test_varios_avisos_se_separan_en_lineas():
+    otro = dict(AVISO, id_publico="CVE-2099-0001")
+
+    texto = avisos.texto_para_tarjeta(avisos.evaluar(catalogo(AVISO, otro), "Hikvision", "DS-2CD2042", "5.4.0"))
+
+    assert texto.count("\n") == 1 and "CVE-2021-36260" in texto.split("\n")[0] and "CVE-2099-0001" in texto.split("\n")[1]

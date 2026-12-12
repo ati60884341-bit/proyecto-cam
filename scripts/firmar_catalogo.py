@@ -8,12 +8,14 @@
   verificar CATALOGO --firma RUTA --publica BASE64"""
 import argparse
 import base64
+import json
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.deteccion import firma  # noqa: E402
+from app.deteccion.catalogo import validar  # noqa: E402
 
 
 def generar_clave(salida: str) -> str:
@@ -25,11 +27,14 @@ def generar_clave(salida: str) -> str:
 
 
 def firmar_archivo(catalogo: str, ruta_clave: str, carpeta_salida=None) -> str:
-    """Firma los bytes exactos del catalogo; devuelve la ruta del .sig."""
+    """Firma los bytes exactos del catalogo; devuelve la ruta del .sig. Lanza CatalogoInvalido (y no firma nada) si el
+    catalogo no cumple el formato: la app lo rechazaria en silencio."""
     with open(ruta_clave, encoding="ascii") as f:
         privada = base64.b64decode(f.read().strip(), validate=True)
     with open(catalogo, "rb") as f:
-        sello = firma.firmar(f.read(), privada)
+        contenido = f.read()
+    validar(json.loads(contenido))
+    sello = firma.firmar(contenido, privada)
     carpeta = carpeta_salida or os.path.dirname(os.path.abspath(catalogo))
     os.makedirs(carpeta, exist_ok=True)
     ruta = os.path.join(carpeta, os.path.basename(catalogo) + ".sig")
