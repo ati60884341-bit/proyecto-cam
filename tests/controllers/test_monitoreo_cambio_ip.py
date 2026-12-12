@@ -114,6 +114,26 @@ def test_al_encontrar_otra_ip_actualiza_bd_url_y_reinicia_la_camara(con_cambio):
     assert con_cambio.iniciados == [c.camaras_por_zona["Patio"]]
 
 
+def test_pregunta_antes_de_cambiar_la_ip_y_sin_clave(con_cambio):
+    con_cambio.ctl.c._al_encontrar_ip("Patio", "192.168.1.77")
+
+    assert con_cambio.ctl.v.preguntas == [("Patio", "192.168.1.10", "192.168.1.77")]
+
+
+def test_si_el_usuario_dice_no_no_se_toca_nada_ni_se_vuelve_a_preguntar(con_cambio):
+    c = con_cambio.ctl.c
+    con_cambio.ctl.v.acepta_cambio_ip = False
+
+    c._al_encontrar_ip("Patio", "192.168.1.77")
+    c._al_encontrar_ip("Patio", "192.168.1.77")                    # la busqueda se repite cada minuto
+
+    assert len(con_cambio.ctl.v.preguntas) == 1
+    assert con_cambio.actualizaciones == [] and con_cambio.retirados == [] and con_cambio.programados == []
+    assert c.camaras_por_zona["Patio"]["UrlConexion"] == URL
+    c._al_encontrar_ip("Patio", "192.168.1.88")                    # otra IP distinta si se pregunta
+    assert len(con_cambio.ctl.v.preguntas) == 2
+
+
 def test_la_bitacora_dice_el_cambio_sin_la_clave(con_cambio):
     con_cambio.ctl.c._al_encontrar_ip("Patio", "192.168.1.77")
 
