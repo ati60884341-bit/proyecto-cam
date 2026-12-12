@@ -1,5 +1,5 @@
 {
- "version": 2,
+ "version": 3,
  "generado": "2026-12-12",
  "oui": {
   "000AEB": "Tapo",
@@ -546,5 +546,86 @@
    "puertos": []
   }
  },
- "avisos": []
+ "avisos": [
+    {
+      "marca": "Tapo",
+      "patron_modelo": "(?<![A-Za-z0-9])C200(?![A-Za-z0-9])",
+      "firmware_hasta": "1.1.15",
+      "id_publico": "CVE-2021-4045",
+      "resumen": "Ejecucion remota de codigo sin autenticacion en el servidor web uhttpd, que corre como root: permite tomar el control total de la camara. Afecta al firmware 1.1.15 y anteriores.",
+      "fuente_url": "https://www.cve.org/CVERecord?id=CVE-2021-4045"
+    },
+    {
+      "marca": "EZVIZ",
+      "patron_modelo": "^CS-C6N-B0-1G2WF",
+      "firmware_hasta": "5.3.0 build 230214",
+      "id_publico": "CVE-2023-34551, CVE-2023-34552",
+      "resumen": "Dos desbordamientos de bufer en pila (comandos del SDK y protocolo SADP multicast) permiten ejecucion remota de codigo a quien este en la misma red local; CVE-2023-34552 no exige autenticacion. Corregido por el fabricante en el firmware indicado en su aviso.",
+      "fuente_url": "https://www.ezviz.com/trust-center/security/security-notice/827"
+    },
+    {
+      "marca": "EZVIZ",
+      "patron_modelo": "^CS-C6N-R101-1G2WF",
+      "firmware_hasta": "5.3.0 build 230214",
+      "id_publico": "CVE-2023-34551, CVE-2023-34552",
+      "resumen": "Dos desbordamientos de bufer en pila (comandos del SDK y protocolo SADP multicast) permiten ejecucion remota de codigo a quien este en la misma red local; CVE-2023-34552 no exige autenticacion. Corregido por el fabricante en el firmware indicado en su aviso.",
+      "fuente_url": "https://www.ezviz.com/trust-center/security/security-notice/827"
+    },
+    {
+      "marca": "EZVIZ",
+      "patron_modelo": "^CS-CV310-A0-1B2WFR",
+      "firmware_hasta": "5.3.0 build 230220",
+      "id_publico": "CVE-2023-34551, CVE-2023-34552",
+      "resumen": "Dos desbordamientos de bufer en pila (comandos del SDK y protocolo SADP multicast) permiten ejecucion remota de codigo a quien este en la misma red local; CVE-2023-34552 no exige autenticacion. Corregido por el fabricante en el firmware indicado en su aviso.",
+      "fuente_url": "https://www.ezviz.com/trust-center/security/security-notice/827"
+    },
+    {
+      "marca": "EZVIZ",
+      "patron_modelo": "^CS-CV310-A0-1C2WFR-C",
+      "firmware_hasta": "5.3.2 build 230220",
+      "id_publico": "CVE-2023-34551, CVE-2023-34552",
+      "resumen": "Dos desbordamientos de bufer en pila (comandos del SDK y protocolo SADP multicast) permiten ejecucion remota de codigo a quien este en la misma red local; CVE-2023-34552 no exige autenticacion. Corregido por el fabricante en el firmware indicado en su aviso.",
+      "fuente_url": "https://www.ezviz.com/trust-center/security/security-notice/827"
+    },
+    {
+      "marca": "EZVIZ",
+      "patron_modelo": "^CS-C6N-A0-1C2WFR-MUL",
+      "firmware_hasta": "5.3.2 build 230217",
+      "id_publico": "CVE-2023-34551, CVE-2023-34552",
+      "resumen": "Dos desbordamientos de bufer en pila (comandos del SDK y protocolo SADP multicast) permiten ejecucion remota de codigo a quien este en la misma red local; CVE-2023-34552 no exige autenticacion. Corregido por el fabricante en el firmware indicado en su aviso.",
+      "fuente_url": "https://www.ezviz.com/trust-center/security/security-notice/827"
+    },
+    {
+      "marca": "EZVIZ",
+      "patron_modelo": "^CS-CV310-A0-3C2WFRL",
+      "firmware_hasta": "5.2.7 build 230301",
+      "id_publico": "CVE-2023-34551, CVE-2023-34552",
+      "resumen": "Dos desbordamientos de bufer en pila (comandos del SDK y protocolo SADP multicast) permiten ejecucion remota de codigo a quien este en la misma red local; CVE-2023-34552 no exige autenticacion. Corregido por el fabricante en el firmware indicado en su aviso.",
+      "fuente_url": "https://www.ezviz.com/trust-center/security/security-notice/827"
+    },
+    {
+      "marca": "EZVIZ",
+      "patron_modelo": "^CS-CV310-A0-1C2WFR(?!-)",
+      "firmware_hasta": "5.3.2 build 230213",
+      "id_publico": "CVE-2023-34551, CVE-2023-34552",
+      "resumen": "Dos desbordamientos de bufer en pila (comandos del SDK y protocolo SADP multicast) permiten ejecucion remota de codigo a quien este en la misma red local; CVE-2023-34552 no exige autenticacion. Corregido por el fabricante en el firmware indicado en su aviso.",
+      "fuente_url": "https://www.ezviz.com/trust-center/security/security-notice/827"
+    },
+    {
+      "marca": "EZVIZ",
+      "patron_modelo": "^CS-CV248-A0-32WMFR",
+      "firmware_hasta": "5.2.3 build 230216",
+      "id_publico": "CVE-2023-34551, CVE-2023-34552",
+      "resumen": "Dos desbordamientos de bufer en pila (comandos del SDK y protocolo SADP multicast) permiten ejecucion remota de codigo a quien este en la misma red local; CVE-2023-34552 no exige autenticacion. Corregido por el fabricante en el firmware indicado en su aviso.",
+      "fuente_url": "https://www.ezviz.com/trust-center/security/security-notice/827"
+    },
+    {
+      "marca": "EZVIZ",
+      "patron_modelo": "LC1C",
+      "firmware_hasta": "5.3.4 build 230213",
+      "id_publico": "CVE-2023-34551, CVE-2023-34552",
+      "resumen": "Dos desbordamientos de bufer en pila (comandos del SDK y protocolo SADP multicast) permiten ejecucion remota de codigo a quien este en la misma red local; CVE-2023-34552 no exige autenticacion. Corregido por el fabricante en el firmware indicado en su aviso.",
+      "fuente_url": "https://www.ezviz.com/trust-center/security/security-notice/827"
+    }
+  ]
 }
