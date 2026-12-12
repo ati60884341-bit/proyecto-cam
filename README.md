@@ -535,8 +535,16 @@ hallazgo es una tarjeta que muestra, con un icono por categoría (cámara fija, 
     `app/deteccion/datos/clave_publica_catalogo.txt` y publicar el catálogo con
     `python scripts/firmar_catalogo.py firmar app/deteccion/datos/catalogo_huellas.json --clave C:\ruta\privada.key --salida catalogo`
     (sube `catalogo/catalogo_huellas.json` y `catalogo/catalogo_huellas.json.sig` a `main`). Para publicar una versión nueva: sube el
-    número `version`, agrega avisos a `avisos` (cada uno con `marca`, `patron_modelo`, `firmware_hasta`, `id_publico`, `resumen` y su
-    `fuente_url` https tomada de listas públicas como CISA KEV o NVD), vuelve a firmar y sube ambos archivos.
+    número `version`, agrega avisos a `avisos` (cada uno con `marca`, `patron_modelo`, `id_publico`, `resumen` y su `fuente_url` https
+    tomada de listas públicas como CISA KEV o NVD, más los límites del firmware afectado), vuelve a firmar y sube ambos archivos.
+    El firmware afectado se delimita con **exactamente uno** de `firmware_hasta` («igual o menor que», inclusivo) o `firmware_antes_de`
+    («estrictamente menor que»: la versión corregida **no** se marca) y, opcional, `firmware_desde` («igual o mayor que»). Se comparan los
+    números de la versión, solo tantos como tenga el límite (`V5.5.82 build 190121` es igual a `5.5.82`). Usa el límite tal como lo
+    dice el **aviso del fabricante**, no el de NVD: NVD a veces pone «hasta X» inclusive cuando el fabricante dice «por debajo de X», y
+    eso marcaría como vulnerables las cámaras ya parcheadas. Si el fabricante da un número de build (`por debajo de V5.3.0 build 230215`),
+    ponlo en el límite (`"firmware_antes_de": "5.3.0 build 230215"`). `catalogo_huellas.json` firmado con una versión del programa anterior
+    a esta ampliación rechaza un aviso que use `firmware_antes_de` o `firmware_desde`: esas instalaciones siguen con su último catálogo bueno
+    hasta que se actualice el programa; `scripts/firmar_catalogo.py firmar` ya valida el catálogo antes de firmarlo.
   - **Instalador:** `CAM.spec` ahora incluye `catalogo_huellas.json` y la clave pública (antes faltaban y el radar no habría encontrado
     su catálogo en el `.exe`). Nada de esto se probó contra GitHub real ni con un instalador construido (guía de prueba manual).
 

@@ -176,3 +176,35 @@ def test_los_patrones_normales_siguen_pasando(patron):
 def test_un_aviso_con_una_marca_que_no_es_texto_se_rechaza_como_catalogo_invalido(marca):
     with pytest.raises(CatalogoInvalido):
         validar(con(lambda d: d.update(avisos=[dict(AVISO, marca=marca)])))
+
+
+# ---------------- avisos: firmware_antes_de y firmware_desde ----------------
+def sin_hasta(**nuevos):
+    a = {k: v for k, v in AVISO.items() if k != "firmware_hasta"}
+    a.update(nuevos)
+    return a
+
+
+@pytest.mark.parametrize("aviso", [
+    sin_hasta(firmware_antes_de="1.4.6"),
+    sin_hasta(firmware_desde="5.2.0 build 140721", firmware_hasta="5.4.0 build 160530"),
+    sin_hasta(firmware_desde="1.2.0", firmware_antes_de="1.4.6"),
+    dict(AVISO, firmware_desde="5.0.0"),                          # el aviso de siempre con un limite inferior
+])
+def test_los_limites_nuevos_validos_pasan(aviso):
+    assert validar(con(lambda d: d.update(avisos=[aviso]))).avisos == [aviso]
+
+
+@pytest.mark.parametrize("aviso", [
+    dict(AVISO, firmware_antes_de="1.4.6"),                       # hasta y antes_de a la vez
+    sin_hasta(),                                                  # ninguno de los dos
+    sin_hasta(firmware_antes_de="N/A"), sin_hasta(firmware_antes_de=""), sin_hasta(firmware_antes_de=5),
+    sin_hasta(firmware_antes_de="x" * 41 + "1"),
+    dict(AVISO, firmware_desde="N/A"), dict(AVISO, firmware_desde=5), dict(AVISO, firmware_desde=""),
+    dict(AVISO, firmware_desde="5.5.83"),                         # desde mayor que hasta: el rango no tiene firmware
+    sin_hasta(firmware_desde="1.4.6", firmware_antes_de="1.4.6"), # desde igual a antes_de: rango vacio
+    sin_hasta(firmware_desde="2.0.0", firmware_antes_de="1.4.6"),
+])
+def test_los_limites_nuevos_mal_formados_rechazan_el_catalogo_entero(aviso):
+    with pytest.raises(CatalogoInvalido):
+        validar(con(lambda d: d.update(avisos=[aviso])))

@@ -80,3 +80,62 @@ def test_varios_avisos_se_separan_en_lineas():
     texto = avisos.texto_para_tarjeta(avisos.evaluar(catalogo(AVISO, otro), "Hikvision", "DS-2CD2042", "5.4.0"))
 
     assert texto.count("\n") == 1 and "CVE-2021-36260" in texto.split("\n")[0] and "CVE-2099-0001" in texto.split("\n")[1]
+
+
+# ---------------- limites exclusivo («antes de X») e inferior («desde X») ----------------
+def con_limites(**limites):
+    """Un aviso de Hikvision sin firmware_hasta y con los limites dados."""
+    a = {k: v for k, v in AVISO.items() if k != "firmware_hasta"}
+    a.update(limites)
+    return a
+
+
+def estado(aviso, firmware, modelo="DS-2CD2042"):
+    return avisos.evaluar(catalogo(aviso), "Hikvision", modelo, firmware)["estado"]
+
+
+@pytest.mark.parametrize("firmware,esperado", [
+    ("1.3.9", "aviso"), ("1.4.5", "aviso"), ("1.4.5 Build 260101 Rel.1n", "aviso"),
+    ("1.4.6", "sin_avisos"),                                      # la version corregida NO se marca
+    ("1.4.6 Build 260709 Rel.27675n", "sin_avisos"), ("1.5.0", "sin_avisos"),
+])
+def test_antes_de_es_estrictamente_menor_y_no_marca_la_version_corregida(firmware, esperado):
+    assert estado(con_limites(firmware_antes_de="1.4.6"), firmware) == esperado
+
+
+@pytest.mark.parametrize("firmware,esperado", [
+    ("V5.1.9 build 130101", "sin_avisos"),                         # anterior al rango
+    ("V5.2.0 build 140720", "sin_avisos"),                         # un build antes del inicio
+    ("V5.2.0 build 140721", "aviso"), ("V5.3.0 build 150101", "aviso"), ("V5.4.0 build 160530", "aviso"),
+    ("V5.4.0 build 160531", "sin_avisos"), ("V5.5.0 build 170101", "sin_avisos"),
+])
+def test_desde_y_hasta_marcan_solo_el_rango_cerrado(firmware, esperado):
+    aviso = con_limites(firmware_desde="5.2.0 build 140721", firmware_hasta="5.4.0 build 160530")
+
+    assert estado(aviso, firmware) == esperado
+
+
+@pytest.mark.parametrize("firmware,esperado", [("1.1.9", "sin_avisos"), ("1.2.0", "aviso"), ("1.4.5", "aviso"),
+                                               ("1.4.6", "sin_avisos")])
+def test_desde_y_antes_de_se_combinan(firmware, esperado):
+    assert estado(con_limites(firmware_desde="1.2.0", firmware_antes_de="1.4.6"), firmware) == esperado
+
+
+@pytest.mark.parametrize("firmware", ["", None, "N/A"])
+def test_con_los_limites_nuevos_sin_firmware_sigue_siendo_no_evaluable(firmware):
+    assert estado(con_limites(firmware_antes_de="1.4.6"), firmware) == "no_evaluable"
+    assert estado(con_limites(firmware_desde="1.2.0", firmware_hasta="1.4.6"), firmware) == "no_evaluable"
+
+
+def test_el_limite_inferior_no_cambia_el_modelo_que_no_coincide():
+    assert estado(con_limites(firmware_antes_de="1.4.6"), "1.4.0", modelo="DS-2DE7") == "sin_avisos"
+
+
+def test_dos_avisos_iguales_por_series_que_se_solapan_salen_una_sola_vez_en_la_tarjeta():
+    """Las series de un fabricante pueden solaparse (DS-2CD4x2xFWD y DS-2CD4xx5): el mismo aviso no debe repetirse."""
+    a = con_limites(patron_modelo="^DS-2CD4", firmware_desde="5.2.0", firmware_hasta="5.4.0")
+    b = con_limites(patron_modelo="^DS-2CD41", firmware_desde="5.2.0", firmware_hasta="5.4.0")
+
+    texto = avisos.texto_para_tarjeta(avisos.evaluar(catalogo(a, b), "Hikvision", "DS-2CD4125FWD", "5.3.0"))
+
+    assert len(texto.split("\n")) == 1 and "CVE-2021-36260" in texto
