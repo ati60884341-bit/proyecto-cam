@@ -115,9 +115,14 @@ class VistaFalsa(QObject):
         self.lbl_estado_amenaza = types.SimpleNamespace(setText=lambda texto: None)
         self.deteccion_amenaza_marcada = []
         self.silencio_marcado = []
+        self.preguntas, self.acepta_cambio_ip = [], True
 
     def registrar_evento(self, texto):
         self.eventos.append(texto)
+
+    def confirmar_cambio_ip(self, zona, anterior, nueva):
+        self.preguntas.append((zona, anterior, nueva))
+        return self.acepta_cambio_ip
 
     def set_deteccion_amenaza(self, activo):
         self.deteccion_amenaza_marcada.append(activo)
