@@ -12,16 +12,15 @@ from app.models import camara_model, zona_model
 
 MAXIMO_CANALES = 64
 MAXIMO_MARCA = 60            # tamano de Marca en cam.Camaras
-_CATALOGO = []
 
 
 def _catalogo():
-    if not _CATALOGO:
-        try:
-            _CATALOGO.append(cargar_catalogo())
-        except Exception:
-            return None
-    return _CATALOGO[0]
+    """El catalogo vigente (cache firmada o incluido) en este momento: no se guarda, para que una actualizacion se note sin
+    reiniciar."""
+    try:
+        return cargar_catalogo()
+    except Exception:
+        return None
 
 
 def _marca_normalizada(cruda: str) -> str:

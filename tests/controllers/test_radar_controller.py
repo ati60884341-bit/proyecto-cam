@@ -468,3 +468,39 @@ def test_con_el_catalogo_incluido_sin_avisos_la_tarjeta_no_dice_nada(montar):
 
     juntos = " | ".join(t.text() for card in tarjetas(c) for t in card.findChildren(QLabel)).lower()
     assert "vulnerabilidad" not in juntos and "no se pudo evaluar" not in juntos
+
+
+# ---------------- minors 2A: revision en curso y demostracion ----------------
+def test_un_segundo_clic_en_revisar_avisa_que_ya_hay_una_revision_en_curso(montar):
+    compuerta = threading.Event()
+
+    def lenta(ip, puerto, usuario, clave):
+        compuerta.wait(5)
+        return HORA_C
+
+    c = con_equipo(montar(revisar_hora=lenta, auditar=lambda ip, puerto: []))
+    c.revisar(DATOS)
+
+    c.revisar(DATOS)
+    texto = c.view.lbl_progreso.text()
+    compuerta.set()
+    esperar_cuidado(c)
+
+    assert texto == "Ya hay una revisión en curso."
+
+
+def test_un_resultado_que_llega_con_la_demostracion_activa_se_ignora(montar):
+    compuerta = threading.Event()
+
+    def lenta(ip, puerto, usuario, clave):
+        compuerta.wait(5)
+        return HORA_C
+
+    c = con_equipo(montar(revisar_hora=lenta, auditar=lambda ip, puerto: [HALLAZGO_C]))
+    c.revisar(DATOS)
+    c.view.chk_demo.setChecked(True)                               # se activa la demostracion mientras se revisa
+    compuerta.set()
+    esperar_cuidado(c)
+
+    assert c._cuidados == {} and not any("la hora de la cámara difiere" in a for a in c.avisos)
+    tarjetas(c)

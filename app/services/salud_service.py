@@ -9,9 +9,9 @@ class BusquedaIpThread(QThread):
 
     encontrada = Signal(str, str)           # (zona, ip nueva)
 
-    def __init__(self, zona, mac, rango, buscar=None, parent=None):
+    def __init__(self, zona, mac, rango, ip_actual=None, buscar=None, parent=None):
         super().__init__(parent)
-        self.zona, self.mac, self.rango = zona, mac, rango
+        self.zona, self.mac, self.rango, self.ip_actual = zona, mac, rango, ip_actual
         self._buscar = buscar
         self._cancelado = False
 
@@ -21,7 +21,7 @@ class BusquedaIpThread(QThread):
     def run(self):
         buscar = self._buscar or salud.buscar_ip_por_mac
         try:
-            ip = buscar(self.mac, self.rango, cancelar=lambda: self._cancelado)
+            ip = buscar(self.mac, self.rango, cancelar=lambda: self._cancelado, ip_actual=self.ip_actual)
         except Exception:
             return                          # sin red o rango no permitido: no hay nada que reconectar
         if ip:

@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 
 from app.deteccion import perfil_onvif
 from app.deteccion.escaneo import PUERTOS_BASE, RedReal
-from app.deteccion.red import hosts_del_rango
+from app.deteccion.red import es_privada, hosts_del_rango
 
 INTERVALO_BUSQUEDA_IP_SEG = 60
 UMBRAL_HORA_SEG = 5.0
@@ -46,14 +46,16 @@ class LimiteBusqueda:
         return True
 
 
-def buscar_ip_por_mac(mac: str, rango: str, red=None, cancelar=lambda: False) -> Optional[str]:
+def buscar_ip_por_mac(mac: str, rango: str, red=None, cancelar=lambda: False, ip_actual: Optional[str] = None) -> Optional[str]:
     """La IP actual de la camara con esa MAC en `rango` (solo redes privadas), o None. Barre los puertos de video para
     que la tabla ARP del equipo conozca a los hosts y la lee. Lanza RangoNoPermitido antes de tocar la red."""
     hosts = hosts_del_rango(rango)
     red = red or RedReal()
     red.barrer(hosts, list(PUERTOS_BASE), cancelar, lambda *_: None)
     buscada = _mac_plana(mac)
-    return next((ip for ip, m in red.tabla_arp().items() if _mac_plana(m) == buscada), None)
+    coinciden = [ip for ip, m in red.tabla_arp().items() if _mac_plana(m) == buscada]
+    # la tabla ARP puede traer la entrada vieja y la nueva con la misma MAC: se prefiere la que no es la IP actual
+    return next((ip for ip in coinciden if ip != ip_actual), coinciden[0] if coinciden else None)
 
 
 def consultar_sntp(servidor: str = SERVIDOR_NTP, timeout: float = 2.0, fabrica_socket=socket.socket) -> Optional[datetime]:
@@ -117,9 +119,16 @@ def _con_cliente(ip, puerto, usuario, clave, cliente_fabrica, accion):
         raise ErrorHora(perfil_onvif._sin_clave(str(error), clave)) from None
 
 
+def _exigir_red_privada(ip):
+    """Defensa en profundidad: la clave de la camara solo se envia a equipos de la red privada."""
+    if not es_privada(ip):
+        raise ErrorHora("La hora solo se revisa en equipos de la red privada.")
+
+
 def revisar_hora_camara(ip, puerto, usuario, clave, cliente_fabrica=None, sntp=consultar_sntp, reloj=_ahora_utc,
                         monotonico=time.monotonic) -> dict:
     """Compara la hora de la camara (ONVIF) con la referencia. Nunca modifica nada."""
+    _exigir_red_privada(ip)
     referencia, fuente, equipo_desviado = _referencia_viva(sntp, reloj, monotonico)
     hora = _con_cliente(ip, puerto, usuario, clave, cliente_fabrica, lambda c: c.fecha_hora())
     return _estado_hora(hora, referencia(), fuente, equipo_desviado)
@@ -128,6 +137,7 @@ def revisar_hora_camara(ip, puerto, usuario, clave, cliente_fabrica=None, sntp=c
 def corregir_hora_camara(ip, puerto, usuario, clave, cliente_fabrica=None, sntp=consultar_sntp, reloj=_ahora_utc,
                          monotonico=time.monotonic) -> dict:
     """Fija la hora de la camara con la de internet. Sin internet no hay referencia verificada: no toca la camara."""
+    _exigir_red_privada(ip)
     referencia, fuente, equipo_desviado = _referencia_viva(sntp, reloj, monotonico)
     if fuente != "internet":
         raise ErrorHora("Sin internet no hay una hora de referencia verificada: corrija la hora de la camara a mano.")
