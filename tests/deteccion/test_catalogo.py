@@ -169,3 +169,10 @@ def test_un_patron_con_grupos_que_se_repiten_y_pueden_explotar_se_rechaza(patron
 @pytest.mark.parametrize("patron", ["^DS-2CD", "^(DS-2CD|DS-2DE)", "Hikvision-Webs", "^DS-2DE.*PT?Z", "(?:IPC|NVR)-\d{4}"])
 def test_los_patrones_normales_siguen_pasando(patron):
     validar(con(lambda d: d.update(avisos=[dict(AVISO, patron_modelo=patron)])))
+
+
+# ---------------- minors 2B: una marca que no es texto no debe lanzar TypeError ----------------
+@pytest.mark.parametrize("marca", [[], {}, 5, None])
+def test_un_aviso_con_una_marca_que_no_es_texto_se_rechaza_como_catalogo_invalido(marca):
+    with pytest.raises(CatalogoInvalido):
+        validar(con(lambda d: d.update(avisos=[dict(AVISO, marca=marca)])))

@@ -3,7 +3,7 @@ from app.services.salud_service import BusquedaIpThread
 
 
 def test_el_hilo_emite_la_ip_si_aparece():
-    hilo = BusquedaIpThread("Patio", "AA:BB:CC:DD:EE:01", "192.168.1.0/24", buscar=lambda mac, rango, cancelar: "192.168.1.77")
+    hilo = BusquedaIpThread("Patio", "AA:BB:CC:DD:EE:01", "192.168.1.0/24", buscar=lambda mac, rango, cancelar, ip_actual=None: "192.168.1.77")
     recibidas = []
     hilo.encontrada.connect(lambda zona, ip: recibidas.append((zona, ip)))
 
@@ -13,7 +13,7 @@ def test_el_hilo_emite_la_ip_si_aparece():
 
 
 def test_el_hilo_no_emite_nada_si_no_aparece_o_la_busqueda_falla():
-    def falla(mac, rango, cancelar):
+    def falla(mac, rango, cancelar, ip_actual=None):
         raise OSError("sin red")
 
     recibidas = []
@@ -28,7 +28,7 @@ def test_el_hilo_no_emite_nada_si_no_aparece_o_la_busqueda_falla():
 def test_cancelar_se_le_pasa_a_la_busqueda():
     visto = []
     hilo = BusquedaIpThread("Patio", "AA:BB:CC:DD:EE:01", "192.168.1.0/24",
-                            buscar=lambda mac, rango, cancelar: visto.append(cancelar()))
+                            buscar=lambda mac, rango, cancelar, ip_actual=None: visto.append(cancelar()))
 
     hilo.run()
     hilo.cancelar()
@@ -143,3 +143,13 @@ def test_una_excepcion_al_actualizar_se_vuelve_sin_internet():
     hilo.run()
 
     assert salida[0]["estado"] == "sin_internet" and "No se pudo" in salida[0]["mensaje"]
+
+
+def test_el_hilo_le_pasa_a_la_busqueda_la_ip_actual_de_la_camara():
+    visto = []
+    hilo = BusquedaIpThread("Patio", "AA:BB:CC:DD:EE:01", "192.168.1.0/24", ip_actual="192.168.1.10",
+                            buscar=lambda mac, rango, cancelar, ip_actual=None: visto.append(ip_actual))
+
+    hilo.run()
+
+    assert visto == ["192.168.1.10"]

@@ -6,6 +6,7 @@ parametros, solo https, sin seguir redirecciones, con tiempo limite y tope de ta
 Sin clave publica configurada la actualizacion esta desactivada y no descarga nada."""
 import json
 import os
+import time
 from dataclasses import dataclass
 from typing import Optional
 
@@ -19,7 +20,8 @@ URL_CATALOGO = "https://raw.githubusercontent.com/ati60884341-bit/proyecto-cam/m
 URL_FIRMA = URL_CATALOGO + ".sig"
 RUTA_CACHE = os.path.join(BASE_DIR, "catalogo_huellas_cache.json")      # la firma va en RUTA_CACHE + ".sig"
 MAXIMO_BYTES = 2 * 1024 * 1024
-TIMEOUT_SEG = 5
+TIMEOUT_SEG = 5                      # por lectura: un servidor que goteaba podia alargar la descarga sin limite
+PLAZO_TOTAL_SEG = 15                 # tope de TODA la descarga
 
 
 @dataclass
@@ -29,8 +31,10 @@ class ResultadoActualizacion:
     mensaje: str         # en español, para la pantalla
 
 
-def descargar_https(url: str, maximo: int = MAXIMO_BYTES, timeout: float = TIMEOUT_SEG) -> Optional[bytes]:
-    """Los bytes de `url` o None ante cualquier fallo (no https, estado distinto de 200, redireccion, mas de `maximo`, red)."""
+def descargar_https(url: str, maximo: int = MAXIMO_BYTES, timeout: float = TIMEOUT_SEG,
+                    plazo: float = PLAZO_TOTAL_SEG) -> Optional[bytes]:
+    """Los bytes de `url` o None ante cualquier fallo (no https, estado distinto de 200, redireccion, mas de `maximo` bytes o
+    de `plazo` segundos en total, red)."""
     if not str(url).startswith("https://"):
         return None
     try:
@@ -39,10 +43,10 @@ def descargar_https(url: str, maximo: int = MAXIMO_BYTES, timeout: float = TIMEO
         try:
             if respuesta.status_code != 200:
                 return None
-            datos = bytearray()
+            inicio, datos = time.monotonic(), bytearray()
             for trozo in respuesta.iter_content(chunk_size=65536):
                 datos += trozo
-                if len(datos) > maximo:
+                if len(datos) > maximo or time.monotonic() - inicio > plazo:
                     return None
             return bytes(datos)
         finally:
