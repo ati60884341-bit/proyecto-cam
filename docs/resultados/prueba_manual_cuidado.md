@@ -5,8 +5,8 @@ al probarla y anota lo que veas distinto.
 
 ## Cambio de IP
 - [ ] Cámara IP real registrada **desde el radar** (así guarda su MAC). Apágala o desconéctala: la zona pasa a «sin señal».
-- [ ] Reconéctala con **otra IP** (cámbiala en el router por DHCP o a mano). En menos de ~1–2 minutos la bitácora dice
-      «[CAMARA] … cambió de IP: a → b» y el video vuelve solo. La bitácora **no** muestra la clave.
+- [ ] Reconéctala con **otra IP** (cámbiala en el router por DHCP o a mano). En menos de ~1–2 minutos aparece la pregunta «Cambio de IP»; al aceptar, la bitácora dice
+      «[CAMARA] … cambió de IP: a → b» y el video vuelve solo. Si dices que no, no cambia nada y no vuelve a preguntar por esa IP. La bitácora **no** muestra la clave.
 - [ ] Apágala y enciéndela **con la misma IP**: no aparece ningún aviso de cambio y no se reinicia nada.
 - [ ] Con varias cámaras caídas a la vez: se busca de a una y nunca más de una vez por minuto por cámara.
 - [ ] Una webcam USB que se desconecta no dispara ninguna búsqueda.

@@ -804,6 +804,12 @@ class MonitoreoController:
         anterior = urlparse(camara["UrlConexion"]).hostname
         if ip == anterior:
             return                          # solo estaba caida: la IP es la misma
+        rechazadas = self.__dict__.setdefault("_ips_rechazadas", set())
+        if (zona, ip) in rechazadas:
+            return                          # ya dijo que no: la busqueda se repite cada minuto y no se le vuelve a preguntar
+        if not self.view.confirmar_cambio_ip(zona, anterior, ip):
+            rechazadas.add((zona, ip))
+            return
         nueva_url = url_con_nueva_ip(camara["UrlConexion"], ip)
         camara_model.actualizar_ip(camara["IdCamara"], ip, nueva_url)
         camara["UrlConexion"], camara["Ip"] = nueva_url, ip

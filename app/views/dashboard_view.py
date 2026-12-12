@@ -4,7 +4,7 @@ from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGroupBox, QPushButton,
-    QLabel, QLineEdit, QTextEdit, QCheckBox, QComboBox, QDialog, QScrollArea,
+    QLabel, QLineEdit, QTextEdit, QCheckBox, QComboBox, QDialog, QScrollArea, QMessageBox,
 )
 
 from app.views.UI.zona_frame import ZonaFrame
@@ -597,6 +597,12 @@ class DashboardView(QWidget):
         texto.setHtml(html)
         layout.addWidget(texto)
         dialogo.exec()
+
+    def confirmar_cambio_ip(self, zona, anterior, nueva):
+        """El radar encontro la camara (misma MAC) en otra IP: se cambia la direccion guardada solo si el usuario acepta."""
+        return QMessageBox.question(
+            self, "Cambio de IP", f"La cámara «{zona}» ya no responde en {anterior}, pero se encontró (misma MAC) en {nueva}.\n\n"
+            "¿Actualizar su dirección y reconectar?") == QMessageBox.StandardButton.Yes
 
     def registrar_evento(self, texto):
         # el texto puede traer datos de la red (modelo, nombre...): se inserta como TEXTO PLANO, nunca se interpreta como HTML
