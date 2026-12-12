@@ -256,7 +256,7 @@ class RadarEscaneoThread(QThread):
     def run(self):
         from app.deteccion import escaneo, perfil_onvif
         from app.deteccion.adaptador import info_desde_dispositivo, info_desde_perfil
-        from app.deteccion.catalogo import cargar_incluido
+        from app.deteccion.actualizacion import cargar_catalogo
         from app.deteccion.red import RangoNoPermitido
 
         escanear = self._escanear or escaneo.escanear
@@ -264,7 +264,7 @@ class RadarEscaneoThread(QThread):
         rango = self._rango or red_local_cidr()
         self.progreso.emit(f"Buscando equipos de video en {rango} (WS-Discovery, puertos y banners)...")
         try:
-            dispositivos = escanear(rango, cargar_incluido(), progreso=self._avance, cancelar=lambda: self.cancelado)
+            dispositivos = escanear(rango, cargar_catalogo(), progreso=self._avance, cancelar=lambda: self.cancelado)
         except RangoNoPermitido as error:
             self.progreso.emit(f"No se puede escanear: {error}")
             self.terminado.emit(0)

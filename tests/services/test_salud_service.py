@@ -115,3 +115,31 @@ def test_corregir_emite_el_resultado_con_la_ip_o_el_motivo_del_fallo():
 
     assert ok[0]["ip"] == "10.0.0.5" and ok[0]["desviada"] is False
     assert mal == ["Sin internet no hay una hora de referencia verificada."]
+
+
+# ---------------- actualizar el catalogo (Fase 2B) ----------------
+from app.deteccion.actualizacion import ResultadoActualizacion
+from app.services.salud_service import ActualizarCatalogoThread
+
+
+def test_el_hilo_del_catalogo_emite_el_resultado():
+    hilo = ActualizarCatalogoThread(actualizar=lambda: ResultadoActualizacion("actualizado", 5, "Catálogo actualizado a la versión 5."))
+    salida = []
+    hilo.resultado.connect(salida.append)
+
+    hilo.run()
+
+    assert salida == [{"estado": "actualizado", "version": 5, "mensaje": "Catálogo actualizado a la versión 5."}]
+
+
+def test_una_excepcion_al_actualizar_se_vuelve_sin_internet():
+    def falla():
+        raise OSError("disco lleno")
+
+    salida = []
+    hilo = ActualizarCatalogoThread(actualizar=falla)
+    hilo.resultado.connect(salida.append)
+
+    hilo.run()
+
+    assert salida[0]["estado"] == "sin_internet" and "No se pudo" in salida[0]["mensaje"]
