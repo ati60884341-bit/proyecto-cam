@@ -156,9 +156,8 @@ class CamarasView(QWidget):
         ayuda_modelo = QLabel("Cambie USUARIO, CLAVE e IP por los de su camara. Para el canal 2 de un grabador: 201 / channel=2.")
         ayuda_modelo.setStyleSheet("color: #9aa6b3; font-size: 11px;")
         v_modelos.addWidget(ayuda_modelo)
-        self.combo_modelo.currentIndexChanged.connect(
-            lambda _i: self.campo_modelo.setText(self.combo_modelo.currentData())
-        )
+        # un metodo, no una lambda: una lambda que captura `self` crea un ciclo y la vista se destruye tras la QApplication
+        self.combo_modelo.currentIndexChanged.connect(self._mostrar_modelo)
         self.campo_modelo.setText(self.combo_modelo.currentData())
         formulario.addRow("Enlaces modelo:", self.bloque_modelos)
 
@@ -310,6 +309,9 @@ class CamarasView(QWidget):
         )
         if url:
             self.campo_url.setText(url)
+
+    def _mostrar_modelo(self, _indice=None):
+        self.campo_modelo.setText(self.combo_modelo.currentData())
 
     def _usar_enlace_modelo(self):
         enlace = self.combo_modelo.currentData()

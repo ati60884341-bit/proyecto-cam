@@ -101,3 +101,21 @@ def test_limpiar_alias_vacia_el_campo(vista):
     vista.limpiar_alias()
 
     assert vista.campo_alias.text() == ""
+
+
+def test_la_vista_se_libera_al_soltarla_sin_esperar_al_recolector_de_basura():
+    """Una lambda que capture `self` y se conecte a una senal de un hijo crea un ciclo: la vista sobrevive hasta el cierre del
+    proceso y se destruye DESPUES de la QApplication, y Qt aborta al azar (pytest terminaba con codigo 127 aunque pasaran
+    todos los tests). Con conexiones a metodos no hay ciclo y la vista se libera al soltarla."""
+    import gc
+    import weakref
+
+    gc.disable()                                   # sin esto el recolector podria romper el ciclo y ocultar el defecto
+    try:
+        v = CamarasView()
+        referencia = weakref.ref(v)
+        del v
+        assert referencia() is None
+    finally:
+        gc.enable()
+        gc.collect()
