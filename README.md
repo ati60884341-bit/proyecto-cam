@@ -512,8 +512,8 @@ hallazgo es una tarjeta que muestra, con un icono por categoría (cámara fija, 
   servidor) corre desde cero en una base descartable y el 13 y el 17 se pueden re-ejecutar sin error; la base real ya los tenía aplicados.
 - **Cuidado de la instalación (Fase 2A, sin internet obligatorio):**
   - **Cambio de IP:** una cámara con MAC conocida que cae a «sin señal» se busca por MAC en la red local (como máximo una vez por
-    minuto por cámara, una a la vez). Si apareció en otra IP, se actualizan su dirección y su URL, se reconecta y la bitácora dice
-    «[CAMARA] Patio cambió de IP: a → b» (sin la clave). Si sigue en la misma IP, no se toca nada.
+    minuto por cámara, una a la vez). Si apareció en otra IP, la app **pregunta** si actualizarla; si aceptas, se actualizan su dirección y su URL, se reconecta y la bitácora dice
+    «[CAMARA] Patio cambió de IP: a → b» (sin la clave). Si dices que no, no se toca nada ni se vuelve a preguntar por esa IP. Si sigue en la misma IP, no se toca nada.
   - **Revisar hora y seguridad:** botón en cada tarjeta del radar. La **hora** exige usuario y clave (los de «Opciones») y se compara con
     internet (SNTP) o, sin internet, con el reloj de esta PC (indicándolo); se avisa en la bitácora si difiere más de 5 s. La **auditoría
     pasiva** no necesita clave ni envía ninguna: marca RTSP que entrega video sin clave, Telnet o FTP abiertos, administración web solo por
