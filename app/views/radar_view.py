@@ -123,22 +123,28 @@ class TarjetaEquipo(QFrame):
         )
         fila.addLayout(textos, stretch=1)
 
+        # los botones secundarios van en una segunda fila bajo el texto: en la fila de la derecha solo caben los de «Agregar»
+        # (con todos juntos, «Agregar como DVR/NVR» quedaba cortado por el borde de la ventana)
+        secundarios = QHBoxLayout()
         if desconocida or info.get("acceso") == "sin_credenciales":
             btn_reintentar = QPushButton(" Probar con usuario/clave")
             btn_reintentar.setToolTip("Usa el usuario y la clave de \"Opciones\" (arriba) solo para este equipo")
             btn_reintentar.clicked.connect(al_reintentar)
-            fila.addWidget(btn_reintentar)
+            secundarios.addWidget(btn_reintentar)
         if al_revisar is not None:
             btn_revisar = QPushButton(" Revisar hora y seguridad")
             btn_revisar.setToolTip("Compara la hora de la camara y revisa, sin probar claves, lo que el equipo deja ver")
             btn_revisar.clicked.connect(al_revisar)
-            fila.addWidget(btn_revisar)
+            secundarios.addWidget(btn_revisar)
         hora = (cuidado or {}).get("hora") or {}
         if al_corregir is not None and hora.get("desviada") and hora.get("fuente") == "internet":
             btn_corregir = QPushButton(" Corregir hora")
             btn_corregir.setToolTip("Pone la hora de la camara con la de internet (pide la clave de Opciones)")
             btn_corregir.clicked.connect(al_corregir)
-            fila.addWidget(btn_corregir)
+            secundarios.addWidget(btn_corregir)
+        if secundarios.count():
+            secundarios.addStretch()
+            textos.addLayout(secundarios)
         btn_camara = QPushButton(" Agregar como camara")
         btn_camara.setIcon(icono("camaras", "#e7e9ee", 16))
         btn_camara.setIconSize(QSize(16, 16))
