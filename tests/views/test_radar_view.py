@@ -165,3 +165,41 @@ def test_revisar_emite_ip_y_credenciales_y_corregir_pide_la_clave(monkeypatch):
     vista.campo_clave.setText("s3creta")
     por_texto["Corregir hora"].click()
     assert corregir == [{"ip": "192.168.1.20", "usuario": "admin", "clave": "s3creta"}]
+
+
+# ---------------- Fase 2B: catalogo y aviso de firmware ----------------
+def test_abierto_se_emite_una_sola_vez_por_sesion():
+    vista = RadarView()
+    emisiones = []
+    vista.abierto.connect(lambda: emisiones.append(1))
+
+    vista.show()
+    vista.hide()
+    vista.show()
+    vista.close()
+
+    assert emisiones == [1]
+
+
+def test_el_boton_actualizar_catalogo_emite_la_senal():
+    vista = RadarView()
+    pedidos = []
+    vista.actualizar_catalogo_solicitado.connect(lambda: pedidos.append(1))
+
+    vista.btn_catalogo.click()
+
+    assert pedidos == [1] and "catálogo" in vista.btn_catalogo.text().lower()
+
+
+def test_la_tarjeta_muestra_el_aviso_de_firmware_como_texto_plano():
+    info = ficha()
+    info["aviso_firmware"] = "Posible vulnerabilidad conocida: <b>CVE-1</b>" + chr(27) + "[31m"
+
+    t = tarjeta(info)                                      # se guarda: si no, sus etiquetas se destruyen antes de mirarlas
+    etiquetas = [e for e in t.findChildren(QLabel) if "vulnerabilidad" in e.text()]
+
+    assert etiquetas and all(e.textFormat() == Qt.TextFormat.PlainText and chr(27) not in e.text() for e in etiquetas)
+
+
+def test_sin_aviso_de_firmware_la_tarjeta_no_dice_nada_de_vulnerabilidades():
+    assert not any("vulnerabilidad" in x.lower() for x in textos(tarjeta(ficha())))
