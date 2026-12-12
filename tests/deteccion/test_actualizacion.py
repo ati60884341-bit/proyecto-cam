@@ -189,3 +189,21 @@ def test_descargar_ok_devuelve_los_bytes_sin_redirecciones_ni_parametros(monkeyp
     url, kwargs = get.llamadas[0]
     assert url == "https://ejemplo.org/x" and kwargs["allow_redirects"] is False and kwargs["stream"] is True
     assert kwargs["timeout"] == actualizacion.TIMEOUT_SEG and "params" not in kwargs and "data" not in kwargs
+
+
+def test_descargar_corta_si_la_descarga_tarda_mas_que_el_plazo_total(monkeypatch):
+    reloj = [0.0]
+
+    class Lenta(Respuesta):
+        def iter_content(self, chunk_size=1):
+            for trozo in self._trozos:
+                self.leidos += 1
+                reloj[0] += 10                    # cada trozo tarda 10 s: un servidor que gotea
+                yield trozo
+
+    respuesta = Lenta(trozos=[b"x"] * 100)
+    monkeypatch.setattr("app.deteccion.actualizacion.time.monotonic", lambda: reloj[0])
+    con_get(monkeypatch, Get(respuesta))
+
+    assert actualizacion.descargar_https("https://ejemplo.org/x", plazo=25) is None
+    assert respuesta.leidos <= 4 and respuesta.cerrada

@@ -248,3 +248,29 @@ def test_sin_fabrica_el_cliente_de_hora_pide_ajustar_la_hora_de_la_camara(monkey
     salud.revisar_hora_camara("10.0.0.5", 80, "admin", "x", sntp=lambda: T0, reloj=lambda: T0)
 
     assert creados == [{"ajustar_hora": True}]
+
+
+# ---------------- minors 2A ----------------
+MAC_A = "AA:BB:CC:DD:EE:01"
+
+
+def test_con_la_misma_mac_en_dos_ips_prefiere_la_distinta_de_la_actual():
+    arp = {"192.168.1.10": MAC_A, "192.168.1.50": MAC_A}          # la entrada vieja y la nueva
+
+    assert salud.buscar_ip_por_mac(MAC_A, "192.168.1.0/24", red=RedFalsa(arp), ip_actual="192.168.1.10") == "192.168.1.50"
+    assert salud.buscar_ip_por_mac(MAC_A, "192.168.1.0/24", red=RedFalsa(arp)) == "192.168.1.10"
+
+
+def test_si_la_unica_coincidencia_es_la_ip_actual_la_devuelve():
+    red = RedFalsa({"192.168.1.10": MAC_A})
+
+    assert salud.buscar_ip_por_mac(MAC_A, "192.168.1.0/24", red=red, ip_actual="192.168.1.10") == "192.168.1.10"
+
+
+@pytest.mark.parametrize("funcion", ["revisar_hora_camara", "corregir_hora_camara"])
+def test_la_hora_no_se_toca_fuera_de_la_red_privada_ni_se_envia_la_clave(funcion):
+    def no_debe_llamarse(*a):
+        raise AssertionError("no debia conectar ni consultar nada")
+
+    with pytest.raises(salud.ErrorHora):
+        getattr(salud, funcion)("8.8.8.8", 80, "admin", "s3creta", cliente_fabrica=no_debe_llamarse, sntp=no_debe_llamarse)
