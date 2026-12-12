@@ -77,6 +77,24 @@ def _puerto(valor, donde):
         raise CatalogoInvalido(f"{donde}: puerto fuera de 1-65535")
 
 
+def _texto(valor, maximo, donde):
+    if not isinstance(valor, str) or not 0 < len(valor) <= maximo:
+        raise CatalogoInvalido(f"{donde}: texto vacio o de mas de {maximo} caracteres")
+
+
+def _aviso(aviso, marcas):
+    """Un aviso de firmware: {marca, patron_modelo, firmware_hasta, id_publico, resumen, fuente_url}."""
+    if not isinstance(aviso, dict) or aviso.get("marca") not in marcas:
+        raise CatalogoInvalido("avisos: cada aviso debe ser un objeto con una marca del catalogo")
+    _patron(aviso.get("patron_modelo"), "avisos.patron_modelo")
+    _texto(aviso.get("firmware_hasta"), 40, "avisos.firmware_hasta")
+    if not re.search(r"\d", aviso["firmware_hasta"]):
+        raise CatalogoInvalido("avisos.firmware_hasta: debe llevar numeros")
+    _texto(aviso.get("id_publico"), 40, "avisos.id_publico")
+    _texto(aviso.get("resumen"), 300, "avisos.resumen")
+    _fuente({"fuente": aviso.get("fuente_url")}, "avisos")
+
+
 def validar(datos) -> Catalogo:
     if not isinstance(datos, dict):
         raise CatalogoInvalido("el catalogo debe ser un objeto")
@@ -119,6 +137,8 @@ def validar(datos) -> Catalogo:
     avisos = datos.get("avisos", [])
     if not isinstance(avisos, list):
         raise CatalogoInvalido("avisos debe ser una lista")
+    for aviso in avisos:
+        _aviso(aviso, marcas)
     return Catalogo(version=version, generado=str(datos.get("generado", "")), oui=dict(oui), marcas=dict(marcas),
                     avisos=list(avisos))
 

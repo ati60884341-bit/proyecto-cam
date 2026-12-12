@@ -130,3 +130,28 @@ def test_tapo_usa_el_puerto_onvif_2020_y_su_oui_es_generico():
 def test_el_catalogo_se_carga_desde_el_modulo_sin_estado_global():
     assert cargar_incluido() is not cargar_incluido() or cargar_incluido() == cargar_incluido()
     assert catalogo.RUTA_INCLUIDO.endswith("catalogo_huellas.json")
+
+
+# ---------------- Fase 2B: avisos de firmware ----------------
+AVISO = {"marca": "Hikvision", "patron_modelo": "^DS-2CD", "firmware_hasta": "5.5.82", "id_publico": "CVE-2021-36260",
+         "resumen": "Ejecucion remota de comandos.", "fuente_url": "https://nvd.nist.gov/vuln/detail/CVE-2021-36260"}
+
+
+def test_un_aviso_valido_pasa_la_validacion():
+    c = validar(con(lambda d: d.update(avisos=[dict(AVISO)])))
+
+    assert c.avisos == [AVISO]
+
+
+@pytest.mark.parametrize("cambio", [
+    {"fuente_url": "http://nvd.nist.gov/x"}, {"fuente_url": None}, {"patron_modelo": "([a-z"}, {"marca": "NoExiste"},
+    {"firmware_hasta": "N/A"}, {"firmware_hasta": ""}, {"id_publico": ""}, {"resumen": "x" * 301}, {"resumen": ""},
+])
+def test_un_aviso_mal_formado_rechaza_el_catalogo_entero(cambio):
+    with pytest.raises(CatalogoInvalido):
+        validar(con(lambda d: d.update(avisos=[dict(AVISO, **cambio)])))
+
+
+def test_un_aviso_que_no_es_diccionario_rechaza_el_catalogo():
+    with pytest.raises(CatalogoInvalido):
+        validar(con(lambda d: d.update(avisos=["cualquier cosa"])))
