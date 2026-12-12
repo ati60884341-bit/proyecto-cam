@@ -87,14 +87,46 @@ def _texto(valor, maximo, donde):
         raise CatalogoInvalido(f"{donde}: texto vacio o de mas de {maximo} caracteres")
 
 
+def numeros_de_version(texto) -> list:
+    """Los numeros de una version o de un texto de firmware ('V5.5.82 build 190121' -> [5, 5, 82, 190121])."""
+    return [int(n[:12]) for n in re.findall(r"\d+", str(texto or ""))]
+
+
+def comparar_version(actual: list, limite: list) -> int:
+    """-1, 0 o 1: se comparan solo los primeros N numeros de `actual` (N = cuantos tiene `limite`, rellenando con ceros), asi
+    'V5.5.82 build 190121' es igual a '5.5.82' y no mayor."""
+    n = len(limite)
+    recortado = (list(actual) + [0] * n)[:n]
+    return (recortado > limite) - (recortado < limite)
+
+
+def _limite_de_firmware(aviso, campo):
+    """Los numeros del limite `campo` del aviso, o None si no viene; lanza CatalogoInvalido si viene mal."""
+    if aviso.get(campo) is None:
+        return None
+    _texto(aviso[campo], 40, f"avisos.{campo}")
+    numeros = numeros_de_version(aviso[campo])
+    if not numeros:
+        raise CatalogoInvalido(f"avisos.{campo}: debe llevar numeros")
+    return numeros
+
+
 def _aviso(aviso, marcas):
-    """Un aviso de firmware: {marca, patron_modelo, firmware_hasta, id_publico, resumen, fuente_url}."""
+    """Un aviso de firmware: {marca, patron_modelo, id_publico, resumen, fuente_url} y los limites del firmware afectado:
+    exactamente UNO de `firmware_hasta` (igual o menor que, inclusivo) o `firmware_antes_de` (estrictamente menor que), y
+    opcionalmente `firmware_desde` (igual o mayor que)."""
     if not isinstance(aviso, dict) or not isinstance(aviso.get("marca"), str) or aviso["marca"] not in marcas:
         raise CatalogoInvalido("avisos: cada aviso debe ser un objeto con una marca del catalogo")
     _patron(aviso.get("patron_modelo"), "avisos.patron_modelo")
-    _texto(aviso.get("firmware_hasta"), 40, "avisos.firmware_hasta")
-    if not re.search(r"\d", aviso["firmware_hasta"]):
-        raise CatalogoInvalido("avisos.firmware_hasta: debe llevar numeros")
+    hasta = _limite_de_firmware(aviso, "firmware_hasta")
+    antes_de = _limite_de_firmware(aviso, "firmware_antes_de")
+    desde = _limite_de_firmware(aviso, "firmware_desde")
+    if (hasta is None) == (antes_de is None):
+        raise CatalogoInvalido("avisos: debe llevar firmware_hasta o firmware_antes_de, uno solo")
+    if desde is not None:
+        orden = comparar_version(desde, hasta if hasta is not None else antes_de)
+        if orden > 0 or (antes_de is not None and orden == 0):
+            raise CatalogoInvalido("avisos.firmware_desde: el rango de firmware afectado queda vacio")
     _texto(aviso.get("id_publico"), 40, "avisos.id_publico")
     _texto(aviso.get("resumen"), 300, "avisos.resumen")
     _fuente({"fuente": aviso.get("fuente_url")}, "avisos")
