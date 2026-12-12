@@ -1,5 +1,5 @@
 {
- "version": 3,
+ "version": 4,
  "generado": "2026-12-12",
  "oui": {
   "000AEB": "Tapo",
@@ -626,6 +626,77 @@
       "id_publico": "CVE-2023-34551, CVE-2023-34552",
       "resumen": "Dos desbordamientos de bufer en pila (comandos del SDK y protocolo SADP multicast) permiten ejecucion remota de codigo a quien este en la misma red local; CVE-2023-34552 no exige autenticacion. Corregido por el fabricante en el firmware indicado en su aviso.",
       "fuente_url": "https://www.ezviz.com/trust-center/security/security-notice/827"
+    },
+    {
+      "marca": "Hikvision",
+      "patron_modelo": "^DS-2CD2[0-9]{2}2F-I",
+      "firmware_desde": "5.2.0 build 140721",
+      "firmware_hasta": "5.4.0 build 160530",
+      "id_publico": "CVE-2017-7921",
+      "resumen": "Una falla de autenticacion permite a un atacante obtener privilegios de usuario no autorizados y leer o modificar la informacion del dispositivo. El fabricante la corrigio en V5.4.41 y posteriores.",
+      "fuente_url": "https://www.hikvision.com/en/support/cybersecurity/security-advisory/security-notification--privilege-escalating-vulnerability-in-cer/"
+    },
+    {
+      "marca": "Hikvision",
+      "patron_modelo": "^DS-2CD2[0-9]{2}0",
+      "firmware_desde": "5.2.0 build 140721",
+      "firmware_hasta": "5.4.4 build 161107",
+      "id_publico": "CVE-2017-7921",
+      "resumen": "Una falla de autenticacion permite a un atacante obtener privilegios de usuario no autorizados y leer o modificar la informacion del dispositivo. El fabricante la corrigio en V5.4.41 y posteriores.",
+      "fuente_url": "https://www.hikvision.com/en/support/cybersecurity/security-advisory/security-notification--privilege-escalating-vulnerability-in-cer/"
+    },
+    {
+      "marca": "Hikvision",
+      "patron_modelo": "^DS-2CD4[0-9]2[0-9]FWD",
+      "firmware_desde": "5.2.0 build 140721",
+      "firmware_hasta": "5.4.0 build 160414",
+      "id_publico": "CVE-2017-7921",
+      "resumen": "Una falla de autenticacion permite a un atacante obtener privilegios de usuario no autorizados y leer o modificar la informacion del dispositivo. El fabricante la corrigio en V5.4.41 y posteriores.",
+      "fuente_url": "https://www.hikvision.com/en/support/cybersecurity/security-advisory/security-notification--privilege-escalating-vulnerability-in-cer/"
+    },
+    {
+      "marca": "Hikvision",
+      "patron_modelo": "^DS-2CD4[0-9]{2}5",
+      "firmware_desde": "5.2.0 build 140721",
+      "firmware_hasta": "5.4.0 build 160421",
+      "id_publico": "CVE-2017-7921",
+      "resumen": "Una falla de autenticacion permite a un atacante obtener privilegios de usuario no autorizados y leer o modificar la informacion del dispositivo. El fabricante la corrigio en V5.4.41 y posteriores.",
+      "fuente_url": "https://www.hikvision.com/en/support/cybersecurity/security-advisory/security-notification--privilege-escalating-vulnerability-in-cer/"
+    },
+    {
+      "marca": "Hikvision",
+      "patron_modelo": "^DS-2CD2[0-9]{2}2FWD",
+      "firmware_desde": "5.3.1 build 150410",
+      "firmware_hasta": "5.4.4 build 161125",
+      "id_publico": "CVE-2017-7921",
+      "resumen": "Una falla de autenticacion permite a un atacante obtener privilegios de usuario no autorizados y leer o modificar la informacion del dispositivo. El fabricante la corrigio en V5.4.41 y posteriores.",
+      "fuente_url": "https://www.hikvision.com/en/support/cybersecurity/security-advisory/security-notification--privilege-escalating-vulnerability-in-cer/"
+    },
+    {
+      "marca": "Hikvision",
+      "patron_modelo": "^DS-2DE",
+      "firmware_desde": "5.2.0 build 140807",
+      "firmware_hasta": "5.3.9 build 150910",
+      "id_publico": "CVE-2017-7921",
+      "resumen": "Una falla de autenticacion permite a un atacante obtener privilegios de usuario no autorizados y leer o modificar la informacion del dispositivo. El fabricante la corrigio en V5.4.71 y posteriores.",
+      "fuente_url": "https://www.hikvision.com/en/support/cybersecurity/security-advisory/security-notification--privilege-escalating-vulnerability-in-cer/"
+    },
+    {
+      "marca": "Hikvision",
+      "patron_modelo": "^DS-2DF",
+      "firmware_desde": "5.2.0 build 140805",
+      "firmware_hasta": "5.4.5 build 160928",
+      "id_publico": "CVE-2017-7921",
+      "resumen": "Una falla de autenticacion permite a un atacante obtener privilegios de usuario no autorizados y leer o modificar la informacion del dispositivo. El fabricante la corrigio en V5.4.71 y posteriores.",
+      "fuente_url": "https://www.hikvision.com/en/support/cybersecurity/security-advisory/security-notification--privilege-escalating-vulnerability-in-cer/"
+    },
+    {
+      "marca": "Tapo",
+      "patron_modelo": "(?<![A-Za-z0-9])C120(?![A-Za-z0-9])",
+      "firmware_antes_de": "1.9.3 build 260521",
+      "id_publico": "CVE-2026-15315",
+      "resumen": "Falla de autenticacion: un atacante en la red local puede eludirla y obtener sesiones de administrador (CVSS 8.7). El fabricante la corrigio en 1.9.3 Build 260521.",
+      "fuente_url": "https://www.tp-link.com/us/support/faq/5248/"
     }
   ]
 }
