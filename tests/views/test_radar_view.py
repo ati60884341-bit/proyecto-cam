@@ -213,3 +213,19 @@ def test_varios_avisos_de_firmware_conservan_sus_saltos_de_linea():
     etiqueta = next(e for e in t.findChildren(QLabel) if "Primer aviso" in e.text())
 
     assert etiqueta.text() == "Primer aviso. Fuente: https://x/a" + chr(10) + "Segundo aviso."
+
+
+def test_los_botones_secundarios_van_bajo_el_texto_y_no_en_la_fila_de_los_de_agregar():
+    """Probar con usuario/clave, Revisar hora y seguridad y Corregir hora no deben ir en la fila de la derecha: ahi solo caben
+    los de «Agregar» (con todos juntos, «Agregar como DVR/NVR» quedaba cortado por el borde de la ventana)."""
+    t = tarjeta_con(ficha(acceso="sin_credenciales"), cuidado())
+    t.adjustSize()
+    por_texto = {b.text().strip(): b for b in t.findChildren(QPushButton)}
+    detalle = next(e for e in t.findChildren(QLabel) if "192.168.1.20" in e.text())
+    inferior_del_detalle = detalle.mapTo(t, detalle.rect().bottomLeft()).y()
+
+    for secundario in ("Probar con usuario/clave", "Revisar hora y seguridad", "Corregir hora"):
+        boton = por_texto[secundario]
+        assert boton.mapTo(t, boton.rect().topLeft()).y() >= inferior_del_detalle, secundario
+    for principal in ("Agregar como camara", "Agregar como DVR/NVR"):
+        assert por_texto[principal].mapTo(t, por_texto[principal].rect().topLeft()).x() >             por_texto["Revisar hora y seguridad"].mapTo(t, por_texto["Revisar hora y seguridad"].rect().topLeft()).x()
