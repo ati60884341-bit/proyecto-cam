@@ -1,7 +1,7 @@
 """Hilos del cuidado local de la instalacion (Fase 2A del radar): buscar la nueva IP de una camara."""
 from PySide6.QtCore import QThread, Signal
 
-from app.deteccion import auditoria, salud
+from app.deteccion import actualizacion, auditoria, salud
 
 
 class BusquedaIpThread(QThread):
@@ -81,3 +81,22 @@ class CorregirHoraThread(QThread):
             self.fallo.emit("No se pudo corregir la hora.")
         finally:
             self.clave = ""
+
+
+class ActualizarCatalogoThread(QThread):
+    """Consulta el catalogo firmado de huellas (un GET a GitHub, sin datos de la instalacion). Cualquier fallo inesperado se
+    informa como «sin internet»: el catalogo vigente no cambia."""
+
+    resultado = Signal(dict)       # {"estado", "version", "mensaje"}
+
+    def __init__(self, actualizar=None, parent=None):
+        super().__init__(parent)
+        self._actualizar = actualizar
+
+    def run(self):
+        try:
+            r = (self._actualizar or actualizacion.actualizar_catalogo)()
+            self.resultado.emit({"estado": r.estado, "version": r.version, "mensaje": r.mensaje})
+        except Exception:
+            self.resultado.emit({"estado": "sin_internet", "version": 0,
+                                 "mensaje": "No se pudo consultar el catálogo; se usa el guardado."})
