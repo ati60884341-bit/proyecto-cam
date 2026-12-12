@@ -520,7 +520,24 @@ hallazgo es una tarjeta que muestra, con un icono por categoría (cámara fija, 
   - **Corregir hora:** solo el Administrador, solo si la hora está desviada **y** hay internet (sin internet no hay una referencia verificada).
     Nunca es automático. Jarvis no corrige la hora ni audita por voz: «eso se hace a mano».
   - **Pendiente de probar con equipos reales:** nada de esto se probó contra hardware (guía: `docs/resultados/prueba_manual_cuidado.md`).
-    El catálogo firmado y los avisos de firmware son la entrega 2B.
+- **Catálogo actualizable y avisos de firmware (Fase 2B):**
+  - **Actualización firmada:** al abrir el radar (solo el Administrador) y con el botón «Actualizar catálogo», CAM descarga
+    `catalogo/catalogo_huellas.json` y su `.sig` del repo en GitHub. Solo se acepta si la **firma Ed25519 es válida**, su **versión es
+    mayor** que la vigente y cumple el esquema; si algo falla o no hay internet, se sigue con el **último catálogo bueno** (la caché
+    `catalogo_huellas_cache.json` y, si no hay, el incluido). La descarga es un GET sin parámetros (solo https, sin redirecciones, con
+    tope de tamaño): nunca envía datos de la instalación. **Sin clave pública configurada la actualización está desactivada.**
+  - **Avisos de firmware:** si el catálogo trae avisos para la marca y el firmware de la cámara es igual o menor al indicado, la tarjeta
+    dice «Posible vulnerabilidad conocida (sugerencia, no certeza)» con su fuente; sin firmware (falta usuario y clave) dice que no se
+    pudo evaluar. El catálogo incluido **no trae ningún aviso**: no se inventa ninguno.
+  - **Para el mantenedor (una sola vez):** `python scripts/firmar_catalogo.py generar-clave --salida C:\ruta\privada.key` (la privada se
+    guarda FUERA del repo; `*.key` está en `.gitignore`), pegar la clave pública que imprime en
+    `app/deteccion/datos/clave_publica_catalogo.txt` y publicar el catálogo con
+    `python scripts/firmar_catalogo.py firmar app/deteccion/datos/catalogo_huellas.json --clave C:\ruta\privada.key --salida catalogo`
+    (sube `catalogo/catalogo_huellas.json` y `catalogo/catalogo_huellas.json.sig` a `main`). Para publicar una versión nueva: sube el
+    número `version`, agrega avisos a `avisos` (cada uno con `marca`, `patron_modelo`, `firmware_hasta`, `id_publico`, `resumen` y su
+    `fuente_url` https tomada de listas públicas como CISA KEV o NVD), vuelve a firmar y sube ambos archivos.
+  - **Instalador:** `CAM.spec` ahora incluye `catalogo_huellas.json` y la clave pública (antes faltaban y el radar no habría encontrado
+    su catálogo en el `.exe`). Nada de esto se probó contra GitHub real ni con un instalador construido (guía de prueba manual).
 
 ## 6. Alertas instantaneas a Telegram
 

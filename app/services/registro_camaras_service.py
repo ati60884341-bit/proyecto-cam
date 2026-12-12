@@ -7,7 +7,7 @@ import json
 from typing import Optional
 
 from app.deteccion.modelos import Capacidades, Dispositivo, limpiar_texto
-from app.deteccion.catalogo import cargar_incluido
+from app.deteccion.actualizacion import cargar_catalogo
 from app.models import camara_model, zona_model
 
 MAXIMO_CANALES = 64
@@ -18,7 +18,7 @@ _CATALOGO = []
 def _catalogo():
     if not _CATALOGO:
         try:
-            _CATALOGO.append(cargar_incluido())
+            _CATALOGO.append(cargar_catalogo())
         except Exception:
             return None
     return _CATALOGO[0]

@@ -110,6 +110,12 @@ class TarjetaEquipo(QFrame):
             lbl_cuidado.setWordWrap(True)
             lbl_cuidado.setStyleSheet("color: #c9d1d9; font-size: 11px; border: none;")
             textos.addWidget(lbl_cuidado)
+        if info.get("aviso_firmware"):
+            lineas_aviso = [limpiar_texto(linea, 800) for linea in info["aviso_firmware"].splitlines()]
+            lbl_aviso = _texto_plano(chr(10).join(lineas_aviso))     # sugerencia del catalogo firmado, no certeza
+            lbl_aviso.setWordWrap(True)
+            lbl_aviso.setStyleSheet("color: #d6b35a; font-size: 11px; border: none;")
+            textos.addWidget(lbl_aviso)
         self.setToolTip(
             f"Encontrado por: {info.get('metodo')}\nPuerto ONVIF: {info.get('puerto_onvif') or '-'}\n"
             f"Confianza: {info.get('confianza') or '-'}\nMAC: {info.get('mac') or '-'}\n"
@@ -160,12 +166,15 @@ class RadarView(QWidget):
     usar_en_dvr_solicitado = Signal(dict)
     revisar_solicitado = Signal(dict)  # {ip, usuario, clave}: hora y seguridad de un equipo
     corregir_hora_solicitado = Signal(dict)  # {ip, usuario, clave}
+    abierto = Signal()  # la primera vez que se muestra en la sesion (el controlador consulta el catalogo)
+    actualizar_catalogo_solicitado = Signal()
     demo_alternado = Signal(bool)  # modo demostracion (equipos de prueba simulados)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._dispositivos = {}  # ip -> info, en orden de llegada
         self._cuidado = {}  # ip -> resultado de revisar hora y seguridad
+        self._abierto_emitido = False
         self._escaneando = False
 
         externo = QVBoxLayout(self)
@@ -205,7 +214,16 @@ class RadarView(QWidget):
         self.btn_escanear.setIconSize(QSize(20, 20))
         self.btn_escanear.setStyleSheet(ESTILO_BOTON_BUSCAR)
         self.btn_escanear.clicked.connect(self._emitir_escanear)
-        layout.addWidget(self.btn_escanear, alignment=Qt.AlignmentFlag.AlignHCenter)
+        self.btn_catalogo = QPushButton(" Actualizar catálogo")
+        self.btn_catalogo.setToolTip("Descarga el catalogo de huellas firmado (marcas, puertos y avisos de firmware).\n"
+                                     "Si no hay internet o algo no valida, se sigue con el ultimo catalogo bueno.")
+        self.btn_catalogo.clicked.connect(self.actualizar_catalogo_solicitado.emit)
+        fila_acciones = QHBoxLayout()
+        fila_acciones.addStretch()
+        fila_acciones.addWidget(self.btn_escanear)
+        fila_acciones.addWidget(self.btn_catalogo)
+        fila_acciones.addStretch()
+        layout.addLayout(fila_acciones)
 
         opciones = QWidget()
         v_opciones = QVBoxLayout(opciones)
@@ -284,8 +302,15 @@ class RadarView(QWidget):
         self._limpiar_tarjetas()
         self.lbl_resultados.setText("")
 
+    def showEvent(self, evento):
+        super().showEvent(evento)
+        if not self._abierto_emitido:
+            self._abierto_emitido = True
+            self.abierto.emit()
+
     def permitir_escanear(self, permitido):
         self.btn_escanear.setEnabled(permitido and not self._escaneando)
+        self.btn_catalogo.setEnabled(permitido)
         self.chk_demo.setEnabled(permitido)
 
     def agregar_dispositivo(self, info):

@@ -17,6 +17,9 @@ MAXIMO_PLANTILLA = 200
 PUERTO_ONVIF_POR_DEFECTO = 80
 
 _OUI = re.compile(r"^[0-9A-F]{6}$")
+# un grupo que se repite y lleva dentro otro cuantificador o una alternativa ('(a+)+', '(a|aa)+') puede tardar una eternidad
+# en fallar (backtracking catastrofico): los patrones llegan del catalogo (ahora tambien por la red) y se evaluan en la interfaz
+_PATRON_PELIGROSO = re.compile(r"\((?:\?:)?[^()]*(?:[+*|]|\{\d*,\d*\})[^()]*\)(?:[+*]|\{)")
 
 
 class CatalogoInvalido(ValueError):
@@ -70,11 +73,31 @@ def _patron(valor, donde):
         re.compile(valor)
     except re.error:
         raise CatalogoInvalido(f"{donde}: el patron no compila") from None
+    if _PATRON_PELIGROSO.search(valor):
+        raise CatalogoInvalido(f"{donde}: el patron repite un grupo con cuantificadores o alternativas (puede congelar el radar)")
 
 
 def _puerto(valor, donde):
     if not isinstance(valor, int) or isinstance(valor, bool) or not 1 <= valor <= 65535:
         raise CatalogoInvalido(f"{donde}: puerto fuera de 1-65535")
+
+
+def _texto(valor, maximo, donde):
+    if not isinstance(valor, str) or not 0 < len(valor) <= maximo:
+        raise CatalogoInvalido(f"{donde}: texto vacio o de mas de {maximo} caracteres")
+
+
+def _aviso(aviso, marcas):
+    """Un aviso de firmware: {marca, patron_modelo, firmware_hasta, id_publico, resumen, fuente_url}."""
+    if not isinstance(aviso, dict) or aviso.get("marca") not in marcas:
+        raise CatalogoInvalido("avisos: cada aviso debe ser un objeto con una marca del catalogo")
+    _patron(aviso.get("patron_modelo"), "avisos.patron_modelo")
+    _texto(aviso.get("firmware_hasta"), 40, "avisos.firmware_hasta")
+    if not re.search(r"\d", aviso["firmware_hasta"]):
+        raise CatalogoInvalido("avisos.firmware_hasta: debe llevar numeros")
+    _texto(aviso.get("id_publico"), 40, "avisos.id_publico")
+    _texto(aviso.get("resumen"), 300, "avisos.resumen")
+    _fuente({"fuente": aviso.get("fuente_url")}, "avisos")
 
 
 def validar(datos) -> Catalogo:
@@ -119,6 +142,8 @@ def validar(datos) -> Catalogo:
     avisos = datos.get("avisos", [])
     if not isinstance(avisos, list):
         raise CatalogoInvalido("avisos debe ser una lista")
+    for aviso in avisos:
+        _aviso(aviso, marcas)
     return Catalogo(version=version, generado=str(datos.get("generado", "")), oui=dict(oui), marcas=dict(marcas),
                     avisos=list(avisos))
 

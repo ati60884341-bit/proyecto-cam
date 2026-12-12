@@ -33,6 +33,13 @@ datas += [
     ("app/recursos/modelos/nanodet.onnx", "app/recursos/modelos"),
 ]
 
+# catalogo de huellas del radar y la clave publica con la que se verifican sus actualizaciones: app/deteccion/catalogo.py los
+# lee junto a su propio archivo (en el .exe, dentro de sys._MEIPASS); sin ellos el radar no encuentra su catalogo
+datas += [
+    ("app/deteccion/datos/catalogo_huellas.json", "app/deteccion/datos"),
+    ("app/deteccion/datos/clave_publica_catalogo.txt", "app/deteccion/datos"),
+]
+
 hiddenimports = [
     "pyttsx3.drivers",
     "pyttsx3.drivers.sapi5",

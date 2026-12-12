@@ -26,3 +26,5 @@ prereqs/
 err.log
 out.log
 evidencias/avistamientos/
+*.key
+catalogo_huellas_cache.json*

@@ -345,3 +345,126 @@ def test_en_demostracion_no_revisa_ni_corrige_ni_toca_la_red(montar):
 
     assert c._hilo_cuidado is None and "demostración" in c.view.lbl_progreso.text()
     tarjetas(c)         # vacia los deleteLater de las tarjetas que limpio la demostracion (si no, caen en el test siguiente)
+
+
+# ---------------- Fase 2B: actualizar el catalogo y avisos de firmware ----------------
+from app.deteccion.actualizacion import ResultadoActualizacion
+from app.deteccion.catalogo import validar as validar_catalogo
+
+FUENTE_C = "https://ejemplo.org/doc"
+AVISO_C = {"marca": "Hikvision", "patron_modelo": "^DS-2CD", "firmware_hasta": "5.5.82", "id_publico": "CVE-2021-36260",
+           "resumen": "Ejecucion remota.", "fuente_url": "https://nvd.nist.gov/vuln/detail/CVE-2021-36260"}
+
+
+def catalogo_con_aviso():
+    return validar_catalogo({"version": 9, "generado": "2026-12-12", "avisos": [AVISO_C], "oui": {},
+                             "marcas": {"Hikvision": {"puertos": [{"puerto": 8000, "fuente": FUENTE_C}]}}})
+
+
+def esperar_catalogo(c, segundos=10):
+    fin = time.time() + segundos
+    while time.time() < fin and c._hilo_catalogo is not None and c._hilo_catalogo.isRunning():
+        QApplication.processEvents()
+        time.sleep(0.01)
+    for _ in range(3):
+        QApplication.processEvents()
+
+
+def resultado(estado, version=5, mensaje=None):
+    return lambda: ResultadoActualizacion(estado, version, mensaje or f"mensaje {estado}")
+
+
+def test_solo_el_administrador_actualiza_el_catalogo_y_abrir_el_radar_no_molesta_al_resto(montar):
+    c = montar(rol="Vigilante", actualizar=resultado("actualizado"))
+
+    c.view.abierto.emit()
+    assert c._hilo_catalogo is None and "administrador" not in c.view.lbl_progreso.text()
+
+    c.actualizar_catalogo()
+    assert c._hilo_catalogo is None and c.view.lbl_progreso.text() == MENSAJE_SOLO_ADMIN
+
+
+def test_abrir_el_radar_como_administrador_consulta_el_catalogo(montar):
+    c = montar(actualizar=resultado("al_dia", 3))
+
+    c.view.abierto.emit()
+    esperar_catalogo(c)
+
+    assert c.view.lbl_progreso.text() == "mensaje al_dia"
+
+
+def test_en_demostracion_no_consulta_el_catalogo(montar):
+    def prohibido():
+        raise AssertionError("la demostracion no debe tocar la red")
+
+    c = montar(actualizar=prohibido)
+    c.view.chk_demo.setChecked(True)
+
+    c.actualizar_catalogo()
+
+    assert c._hilo_catalogo is None and "demostración" in c.view.lbl_progreso.text()
+    tarjetas(c)
+
+
+def test_un_solo_hilo_del_catalogo_a_la_vez(montar):
+    compuerta, llamadas = threading.Event(), []
+
+    def lenta():
+        llamadas.append(1)
+        compuerta.wait(5)
+        return ResultadoActualizacion("al_dia", 1, "m")
+
+    c = montar(actualizar=lenta)
+    c.actualizar_catalogo()
+    primero = c._hilo_catalogo
+
+    c.actualizar_catalogo()
+    compuerta.set()
+    esperar_catalogo(c)
+
+    assert c._hilo_catalogo is primero and llamadas == [1]
+
+
+@pytest.mark.parametrize("estado,va_a_la_bitacora", [("actualizado", True), ("firma_invalida", True),
+                                                     ("catalogo_invalido", True), ("al_dia", False),
+                                                     ("sin_internet", False), ("sin_clave", False)])
+def test_solo_lo_importante_va_a_la_bitacora(montar, estado, va_a_la_bitacora):
+    c = montar(actualizar=resultado(estado))
+
+    c.actualizar_catalogo()
+    esperar_catalogo(c)
+
+    assert c.view.lbl_progreso.text() == f"mensaje {estado}"
+    assert (f"[RADAR] mensaje {estado}" in c.avisos) is va_a_la_bitacora
+
+
+def test_una_ficha_con_firmware_afectado_trae_el_aviso_en_la_tarjeta(montar):
+    c = montar(catalogo_actual=catalogo_con_aviso)
+    info = info_desde_dispositivo({"ip": IP_C, "marca": "Hikvision", "modelo": "DS-2CD2042", "categoria": "fija"})
+    info["firmware"] = "5.4.0"
+
+    c._al_reintentar(dict(info))
+
+    juntos = " | ".join(t.text() for card in tarjetas(c) for t in card.findChildren(QLabel))
+    assert "Posible vulnerabilidad conocida" in juntos and "CVE-2021-36260" in juntos
+
+
+def test_con_avisos_y_sin_firmware_la_tarjeta_dice_que_no_pudo_evaluar(montar):
+    c = montar(catalogo_actual=catalogo_con_aviso)
+    info = info_desde_dispositivo({"ip": IP_C, "marca": "Hikvision", "modelo": "DS-2CD2042", "categoria": "fija"})
+
+    c._al_encontrar(dict(info))
+
+    juntos = " | ".join(t.text() for card in tarjetas(c) for t in card.findChildren(QLabel))
+    assert "no se pudo evaluar" in juntos
+
+
+def test_con_el_catalogo_incluido_sin_avisos_la_tarjeta_no_dice_nada(montar):
+    c = montar()
+    info = info_desde_dispositivo({"ip": IP_C, "marca": "Hikvision", "modelo": "DS-2CD2042", "categoria": "fija"})
+    info["firmware"] = "5.4.0"
+
+    c._al_reintentar(dict(info))
+
+    juntos = " | ".join(t.text() for card in tarjetas(c) for t in card.findChildren(QLabel)).lower()
+    assert "vulnerabilidad" not in juntos and "no se pudo evaluar" not in juntos
