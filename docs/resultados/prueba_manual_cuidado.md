@@ -33,3 +33,16 @@ al probarla y anota lo que veas distinto.
 ## Jarvis
 - [ ] «corrige la hora de la cámara», «audita la red», «revisa la seguridad de la cámara»: responde que eso se hace a mano y no ejecuta nada.
 - [ ] «¿qué hora es?», «revisa las cámaras» y «acerca el patio» siguen funcionando como siempre.
+
+## Catálogo firmado y avisos de firmware (Fase 2B)
+- [ ] Mantenedor: `generar-clave`, pegar la pública en `app/deteccion/datos/clave_publica_catalogo.txt`, firmar y subir `catalogo/catalogo_huellas.json` y su `.sig` a `main`.
+- [ ] Sin clave pública configurada (archivo vacío): el radar dice que la actualización está desactivada y no descarga nada.
+- [ ] Abrir el radar con internet y el catálogo publicado igual al incluido: dice «ya está al día».
+- [ ] Publicar una versión mayor (firmada): al abrir el radar o pulsar «Actualizar catálogo» dice «actualizado a la versión N» y la bitácora lo registra; un nuevo escaneo ya usa el catálogo nuevo.
+- [ ] Alterar un solo byte del JSON publicado (sin volver a firmar): se rechaza («firma no válida») y se sigue con el catálogo anterior.
+- [ ] Publicar una versión menor o igual (firmada): «al día», sin cambios.
+- [ ] Sin internet: «no se pudo consultar; se usa el guardado» y el radar escanea igual.
+- [ ] Un aviso de firmware (con su fuente) para una marca que tengas: una cámara con firmware igual o menor muestra «Posible vulnerabilidad conocida (sugerencia, no certeza)» con el enlace; con firmware mayor no muestra nada.
+- [ ] Esa misma cámara sin usuario y clave: «Firmware: no se pudo evaluar (falta usuario y clave)».
+- [ ] Una marca sin avisos en el catálogo no muestra ninguna línea de firmware.
+- [ ] Construir el instalador (`pyinstaller CAM.spec`), instalarlo y comprobar que el radar escanea (el catálogo incluido viaja dentro del `.exe`).
