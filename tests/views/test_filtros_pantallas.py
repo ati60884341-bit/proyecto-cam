@@ -92,3 +92,34 @@ def test_las_vistas_no_dejan_instrucciones_pass_sueltas():
 
     assert "        pass\n" not in inspect.getsource(evidencias_view)
     assert "        pass\n" not in inspect.getsource(incidencias_view)
+
+
+def test_la_vista_de_evidencias_se_libera_al_soltarla_sin_esperar_al_recolector_de_basura():
+    """Una lambda que capture `self` y se conecte a una senal de un hijo crea un ciclo: la vista sobrevive hasta el cierre del
+    proceso y Qt aborta al azar al destruirla (pytest terminaba con codigo 127 aunque pasaran todos los tests)."""
+    import gc
+    import weakref
+
+    gc.disable()                                   # sin esto el recolector podria romper el ciclo y ocultar el defecto
+    try:
+        v = EvidenciasView()
+        referencia = weakref.ref(v)
+        del v
+        assert referencia() is None
+    finally:
+        gc.enable()
+        gc.collect()
+
+
+def test_ver_y_eliminar_siguen_emitiendo_el_id_de_la_fila_elegida():
+    v = EvidenciasView()
+    v.cargar([_evidencia(7)])
+    v.tabla.selectRow(0)
+    vistos, eliminados = [], []
+    v.ver_solicitado.connect(vistos.append)
+    v.eliminar_solicitado.connect(eliminados.append)
+
+    v.btn_ver.click()
+    v.btn_eliminar.click()
+
+    assert vistos == [7] and eliminados == [7]

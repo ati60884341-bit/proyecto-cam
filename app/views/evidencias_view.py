@@ -40,10 +40,11 @@ class EvidenciasView(QWidget):
 
         fila_botones = QHBoxLayout()
         self.btn_ver = QPushButton("Ver imagen")
-        self.btn_ver.clicked.connect(lambda: self._emitir(self.ver_solicitado))
+        # metodos, no lambdas que capturen `self`: crean un ciclo y la vista se destruye tras la QApplication (Qt aborta al azar)
+        self.btn_ver.clicked.connect(self._emitir_ver)
         fila_botones.addWidget(self.btn_ver)
         self.btn_eliminar = QPushButton("Eliminar (solo Administrador)")
-        self.btn_eliminar.clicked.connect(lambda: self._emitir(self.eliminar_solicitado))
+        self.btn_eliminar.clicked.connect(self._emitir_eliminar)
         fila_botones.addWidget(self.btn_eliminar)
         layout.addLayout(fila_botones)
 
@@ -82,6 +83,12 @@ class EvidenciasView(QWidget):
             ]
             for columna, valor in enumerate(valores):
                 self.tabla.setItem(fila, columna, QTableWidgetItem(str(valor)))
+
+    def _emitir_ver(self):
+        self._emitir(self.ver_solicitado)
+
+    def _emitir_eliminar(self):
+        self._emitir(self.eliminar_solicitado)
 
     def _emitir(self, senal):
         fila = self.tabla.currentRow()
