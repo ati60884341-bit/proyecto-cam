@@ -155,3 +155,17 @@ def test_un_aviso_mal_formado_rechaza_el_catalogo_entero(cambio):
 def test_un_aviso_que_no_es_diccionario_rechaza_el_catalogo():
     with pytest.raises(CatalogoInvalido):
         validar(con(lambda d: d.update(avisos=["cualquier cosa"])))
+
+
+# ---------------- revision final 2B: patrones con backtracking catastrofico ----------------
+@pytest.mark.parametrize("patron", ["^(a|aa)+$", "(a+)+$", "^(x*)*y", "(a|b){2,}", "^(DS-2CD|DS-2DE)+$"])
+def test_un_patron_con_grupos_que_se_repiten_y_pueden_explotar_se_rechaza(patron):
+    with pytest.raises(CatalogoInvalido):
+        validar(con(lambda d: d.update(avisos=[dict(AVISO, patron_modelo=patron)])))
+    with pytest.raises(CatalogoInvalido):
+        validar(con(lambda d: d["marcas"]["Hikvision"].update(banners=[{"patron": patron, "fuente": FUENTE}])))
+
+
+@pytest.mark.parametrize("patron", ["^DS-2CD", "^(DS-2CD|DS-2DE)", "Hikvision-Webs", "^DS-2DE.*PT?Z", "(?:IPC|NVR)-\d{4}"])
+def test_los_patrones_normales_siguen_pasando(patron):
+    validar(con(lambda d: d.update(avisos=[dict(AVISO, patron_modelo=patron)])))

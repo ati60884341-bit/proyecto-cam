@@ -203,3 +203,13 @@ def test_la_tarjeta_muestra_el_aviso_de_firmware_como_texto_plano():
 
 def test_sin_aviso_de_firmware_la_tarjeta_no_dice_nada_de_vulnerabilidades():
     assert not any("vulnerabilidad" in x.lower() for x in textos(tarjeta(ficha())))
+
+
+def test_varios_avisos_de_firmware_conservan_sus_saltos_de_linea():
+    info = ficha()
+    info["aviso_firmware"] = "Primer aviso. Fuente: https://x/a" + chr(10) + "Segundo aviso." + chr(27)
+
+    t = tarjeta(info)
+    etiqueta = next(e for e in t.findChildren(QLabel) if "Primer aviso" in e.text())
+
+    assert etiqueta.text() == "Primer aviso. Fuente: https://x/a" + chr(10) + "Segundo aviso."

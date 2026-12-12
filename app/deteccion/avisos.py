@@ -17,7 +17,7 @@ def _numeros(texto) -> list:
 
 
 def _afecta(aviso: dict, modelo: str, firmware: list) -> bool:
-    if not re.search(aviso["patron_modelo"], modelo):
+    if not re.search(aviso["patron_modelo"], modelo, re.IGNORECASE):
         return False
     hasta = _numeros(aviso["firmware_hasta"])
     return (firmware + [0] * len(hasta))[:len(hasta)] <= hasta

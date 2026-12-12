@@ -111,7 +111,8 @@ class TarjetaEquipo(QFrame):
             lbl_cuidado.setStyleSheet("color: #c9d1d9; font-size: 11px; border: none;")
             textos.addWidget(lbl_cuidado)
         if info.get("aviso_firmware"):
-            lbl_aviso = _texto_plano(limpiar_texto(info["aviso_firmware"], 800))     # sugerencia del catalogo firmado, no certeza
+            lineas_aviso = [limpiar_texto(linea, 800) for linea in info["aviso_firmware"].splitlines()]
+            lbl_aviso = _texto_plano(chr(10).join(lineas_aviso))     # sugerencia del catalogo firmado, no certeza
             lbl_aviso.setWordWrap(True)
             lbl_aviso.setStyleSheet("color: #d6b35a; font-size: 11px; border: none;")
             textos.addWidget(lbl_aviso)

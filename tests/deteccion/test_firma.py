@@ -8,6 +8,7 @@ import pytest
 from app.deteccion import firma
 
 CONTENIDO = b'{"version": 2}'
+CATALOGO_VALIDO = (b'{"version": 2, "marcas": {"Hikvision": {"puertos": [{"puerto": 8000, "fuente": "https://ejemplo.org/doc"}]}}}')
 
 
 def test_firma_ida_y_vuelta():
@@ -70,7 +71,7 @@ def _script():
 def test_el_script_firma_y_verifica_un_archivo(tmp_path, capsys):
     script = _script()
     catalogo = tmp_path / "catalogo_huellas.json"
-    catalogo.write_bytes(CONTENIDO)
+    catalogo.write_bytes(CATALOGO_VALIDO)
     clave = tmp_path / "privada.key"
 
     publica_b64 = script.generar_clave(str(clave))
@@ -78,6 +79,21 @@ def test_el_script_firma_y_verifica_un_archivo(tmp_path, capsys):
     ruta_firma = script.firmar_archivo(str(catalogo), str(clave), str(tmp_path / "salida"))
 
     assert script.verificar_archivo(str(catalogo), ruta_firma, publica_b64) is True
-    catalogo.write_bytes(CONTENIDO + b" ")
+    catalogo.write_bytes(CATALOGO_VALIDO + b" ")
     assert script.verificar_archivo(str(catalogo), ruta_firma, publica_b64) is False
     assert privada_b64 not in capsys.readouterr().out and privada_b64 != publica_b64
+
+
+def test_el_script_no_firma_un_catalogo_que_no_cumple_el_formato(tmp_path):
+    from app.deteccion.catalogo import CatalogoInvalido
+
+    script = _script()
+    malo = tmp_path / "catalogo_huellas.json"
+    malo.write_text('{"version": 3, "marcas": {"X": {"sin": "puertos"}}}')
+    clave = tmp_path / "privada.key"
+    script.generar_clave(str(clave))
+
+    with pytest.raises(CatalogoInvalido):
+        script.firmar_archivo(str(malo), str(clave), str(tmp_path / "salida"))
+
+    assert not (tmp_path / "salida").exists()

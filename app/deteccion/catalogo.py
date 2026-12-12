@@ -17,6 +17,9 @@ MAXIMO_PLANTILLA = 200
 PUERTO_ONVIF_POR_DEFECTO = 80
 
 _OUI = re.compile(r"^[0-9A-F]{6}$")
+# un grupo que se repite y lleva dentro otro cuantificador o una alternativa ('(a+)+', '(a|aa)+') puede tardar una eternidad
+# en fallar (backtracking catastrofico): los patrones llegan del catalogo (ahora tambien por la red) y se evaluan en la interfaz
+_PATRON_PELIGROSO = re.compile(r"\((?:\?:)?[^()]*(?:[+*|]|\{\d*,\d*\})[^()]*\)(?:[+*]|\{)")
 
 
 class CatalogoInvalido(ValueError):
@@ -70,6 +73,8 @@ def _patron(valor, donde):
         re.compile(valor)
     except re.error:
         raise CatalogoInvalido(f"{donde}: el patron no compila") from None
+    if _PATRON_PELIGROSO.search(valor):
+        raise CatalogoInvalido(f"{donde}: el patron repite un grupo con cuantificadores o alternativas (puede congelar el radar)")
 
 
 def _puerto(valor, donde):
