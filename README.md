@@ -507,8 +507,9 @@ hallazgo es una tarjeta que muestra, con un icono por categoría (cámara fija, 
   erróneas** y un error conocido (un DVR se ve como NVR sin una regla de modelo verificada). **La precisión sobre equipos reales
   no está medida**: la guía `docs/resultados/prueba_manual_deteccion.md` queda lista para hacerlo.
 - **Límites:** ONVIF apagado o cámaras de nube sin ONVIF no dan modelo ni tipo (Imou y EZVIZ de consumo suelen necesitar activar ONVIF
-  y crear su usuario ONVIF); las cámaras en otra VLAN no aparecen; el cliente ONVIF real no se probó contra hardware; el script SQL 17
-  no se ejecutó contra SQL Server.
+  y crear su usuario ONVIF); las cámaras en otra VLAN no aparecen; el cliente ONVIF real no se probó contra hardware. Los scripts SQL
+  13 y 17 sí se probaron contra SQL Server 2022 (12 dic 2026): la cadena `db/01` a `db/17` (sin el 05, que crea un login del
+  servidor) corre desde cero en una base descartable y el 13 y el 17 se pueden re-ejecutar sin error; la base real ya los tenía aplicados.
 - **Cuidado de la instalación (Fase 2A, sin internet obligatorio):**
   - **Cambio de IP:** una cámara con MAC conocida que cae a «sin señal» se busca por MAC en la red local (como máximo una vez por
     minuto por cámara, una a la vez). Si apareció en otra IP, se actualizan su dirección y su URL, se reconecta y la bitácora dice
