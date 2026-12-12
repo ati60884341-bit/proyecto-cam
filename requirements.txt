@@ -16,3 +16,4 @@ pyyaml
 fastapi
 uvicorn[standard]
 pyjwt
+cryptography
