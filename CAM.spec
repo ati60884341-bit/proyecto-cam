@@ -40,6 +40,12 @@ datas += [
     ("app/deteccion/datos/clave_publica_catalogo.txt", "app/deteccion/datos"),
 ]
 
+# definiciones de servicio ONVIF (wsdl/xsd) de onvif-zeep: viven en site-packages/wsdl, junto al paquete `onvif` (que las busca
+# ahi); sin ellas toda llamada ONVIF del radar falla dentro del .exe aunque en desarrollo funcione
+import os
+import onvif
+datas += [(os.path.join(os.path.dirname(os.path.dirname(onvif.__file__)), "wsdl"), "wsdl")]
+
 hiddenimports = [
     "pyttsx3.drivers",
     "pyttsx3.drivers.sapi5",
