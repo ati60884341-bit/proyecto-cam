@@ -6,7 +6,7 @@ donde ya vive hoy en la BD (decision del usuario)."""
 import json
 from typing import Optional
 
-from app.deteccion.modelos import Capacidades, Dispositivo, limpiar_texto
+from app.deteccion.modelos import Capacidades, Dispositivo, limpiar_texto, nombre_equipo
 from app.deteccion.actualizacion import cargar_catalogo
 from app.models import camara_model, zona_model
 
@@ -73,7 +73,7 @@ def registrar(dispositivo: Dispositivo, zona: str, nombre: Optional[str] = None,
     """Guarda la camara detectada en `zona` (se crea si no existe) y devuelve la fila con las claves de `camara_model.listar`."""
     caps, marca, modelo = _datos(dispositivo, perfil)
     z = zona_model.obtener_o_crear(zona)
-    nombre = limpiar_texto(nombre) or limpiar_texto(f"{marca} {modelo or dispositivo.ip}")
+    nombre = limpiar_texto(nombre) or limpiar_texto(nombre_equipo(marca, modelo or dispositivo.ip))
     url = perfil.url_rtsp if perfil else None
     acceso = "completo" if perfil else "sin_credenciales"
     categoria = _categoria(dispositivo, caps)
