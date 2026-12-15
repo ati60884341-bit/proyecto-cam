@@ -126,7 +126,7 @@ class TarjetaEquipo(QFrame):
         # los botones secundarios van en una segunda fila bajo el texto: en la fila de la derecha solo caben los de «Agregar»
         # (con todos juntos, «Agregar como DVR/NVR» quedaba cortado por el borde de la ventana)
         secundarios = QHBoxLayout()
-        if desconocida or info.get("acceso") == "sin_credenciales":
+        if desconocida or info.get("acceso") in ("sin_credenciales", "sin_onvif"):
             btn_reintentar = QPushButton(" Probar con usuario/clave")
             btn_reintentar.setToolTip("Usa el usuario y la clave de \"Opciones\" (arriba) solo para este equipo")
             btn_reintentar.clicked.connect(al_reintentar)
