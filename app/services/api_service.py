@@ -25,6 +25,7 @@ INTERVALO_STREAM_SEG = 0.08  # ~12 fps (antes 0.12/~8 fps: se sentia con atraso)
 # pedir login) y evita guardar un secreto fijo en el codigo/disco
 _secreto_jwt = secrets.token_hex(32)
 _monitoreo_controller = None  # lo setea iniciar_api() cuando arranca la app
+_hilo_servidor = None
 
 app = FastAPI(title="CAM API", version="1")
 
@@ -150,10 +151,13 @@ def resumen(authorization: str = Header(default=None)):
 def iniciar_api(monitoreo_controller, puerto=PUERTO_API):
     """Arranca el servidor en un hilo daemon (no Qt: los endpoints solo leen
     atributos simples de MonitoreoController, no tocan widgets)."""
-    global _monitoreo_controller
+    global _monitoreo_controller, _hilo_servidor
     _monitoreo_controller = monitoreo_controller
+    if _hilo_servidor is not None and _hilo_servidor.is_alive():
+        return _hilo_servidor   # cerrar sesion y volver a entrar: el puerto ya es nuestro
     config = uvicorn.Config(app, host="0.0.0.0", port=puerto, log_level="warning")
     servidor = uvicorn.Server(config)
     hilo = threading.Thread(target=servidor.run, daemon=True)
     hilo.start()
+    _hilo_servidor = hilo
     return hilo
