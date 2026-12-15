@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
     QTextEdit, QScrollArea, QButtonGroup,
 )
 
+from app.deteccion.modelos import nombre_equipo
 from app.services import network_info
 from app.views.UI.panel_mi_red import PanelMiRed
 from app.views.UI.checklist_red_dialog import ChecklistRedDialog
@@ -246,7 +247,7 @@ class DvrView(QWidget):
             self.grupo_tipo.button(1).setChecked(True)
         if not self.campo_nombre.text().strip():
             modelo = info.get("modelo", "")
-            self.campo_nombre.setText(f"{marca} {modelo}".strip() or f"Grabador {info.get('ip', '')}")
+            self.campo_nombre.setText(nombre_equipo(marca, modelo) or f"Grabador {info.get('ip', '')}")
         if info.get("usuario"):
             self.campo_usuario.setText(info["usuario"])
         if info.get("clave"):

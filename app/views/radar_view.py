@@ -4,7 +4,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QScrollArea, QFrame,
 )
 
-from app.deteccion.modelos import limpiar_texto
+from app.deteccion.modelos import limpiar_texto, nombre_equipo
 from app.deteccion.adaptador import ACCESOS, TIPOS, es_grabador as _es_grabador_info
 from app.views.UI.desplegable import Desplegable
 from app.views.UI.iconos import icono, pixmap_icono
@@ -78,7 +78,7 @@ class TarjetaEquipo(QFrame):
         fila.addWidget(icono_lbl)
 
         desconocida = info["marca"] == "Desconocida"
-        titulo = "Equipo sin identificar" if desconocida else f"{info['marca']} {info['modelo']}".strip()
+        titulo = "Equipo sin identificar" if desconocida else nombre_equipo(info["marca"], info["modelo"])
         if categoria:
             que_es = TIPOS.get(categoria, TIPOS["desconocida"])
             if _es_grabador(info) and info.get("canales_detectados", 1) > 1 and categoria != "canal_dvr":

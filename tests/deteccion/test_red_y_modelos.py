@@ -124,3 +124,15 @@ def test_capacidades_ida_y_vuelta_por_json():
 
     assert copia == c
     assert Capacidades.desde_dict({}).ptz is False and Capacidades.desde_dict(None) is None
+
+
+def test_el_nombre_del_equipo_no_repite_la_marca():
+    from app.deteccion.modelos import nombre_equipo
+
+    assert nombre_equipo("Tapo", "Tapo C510W") == "Tapo C510W"
+    assert nombre_equipo("TP-Link", "Tapo C510W") == "TP-Link Tapo C510W"
+    assert nombre_equipo("Tapo", "tapo C510W") == "tapo C510W"
+    assert nombre_equipo("Axis", "M3045-V") == "Axis M3045-V"
+    assert nombre_equipo("Tapo", "Tapo") == "Tapo"
+    assert nombre_equipo("Tapo", None) == "Tapo"
+    assert nombre_equipo("Imou", "ImouRanger") == "Imou ImouRanger"

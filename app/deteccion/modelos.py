@@ -72,3 +72,11 @@ class Capacidades:
             hora = None
         return cls(ptz=bool(datos.get("ptz")), ptz_zoom=bool(datos.get("ptz_zoom")), canales=int(datos.get("canales", 1)),
                    firmware=datos.get("firmware"), hora_camara_utc=hora, perfiles=list(datos.get("perfiles") or []))
+
+
+def nombre_equipo(marca, modelo):
+    """«Marca Modelo» sin repetir la marca cuando el modelo ya empieza por ella (Tapo reporta «Tapo C510W»)."""
+    marca, modelo = (marca or "").strip(), (modelo or "").strip()
+    if marca and f"{modelo} ".lower().startswith(f"{marca} ".lower()):
+        return modelo
+    return f"{marca} {modelo}".strip()

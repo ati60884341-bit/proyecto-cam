@@ -2,6 +2,7 @@ from app.deteccion import demo
 from app.services.radar_service import RadarEscaneoThread, ReintentoCredencialesThread
 from app.deteccion import avisos
 from app.deteccion.actualizacion import cargar_catalogo
+from app.deteccion.modelos import nombre_equipo
 from app.services.salud_service import ActualizarCatalogoThread, CorregirHoraThread, RevisionThread
 
 MENSAJE_SOLO_ADMIN = "Solo un administrador puede escanear la red con el radar."
@@ -133,7 +134,7 @@ class RadarController:
         self._con_aviso_de_firmware(info)
         self._infos[info["ip"]] = info
         self.view.agregar_dispositivo(info)
-        self.view.actualizar_progreso(f"{info['ip']}: {info['marca']} {info['modelo']}".strip())
+        self.view.actualizar_progreso(f"{info['ip']}: {nombre_equipo(info['marca'], info['modelo'])}".strip())
         if self._demo:
             self._on_aviso(f"[DEMOSTRACIÓN] {info['ip']} leído con las credenciales de la demostración (simulado).")
 
