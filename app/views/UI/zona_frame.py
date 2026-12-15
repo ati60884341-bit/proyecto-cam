@@ -101,6 +101,9 @@ class ZonaFrame(QFrame):
         self.btn_reconectar.setToolTip("Fuerza una reconexion de esta camara (resincroniza el video)")
         self.btn_reconectar.clicked.connect(lambda: self.reconectar_zona.emit(self.nombre_zona))
         fila_botones.addWidget(self.btn_reconectar)
+        # menos relleno lateral: con el del tema, «Capturar evidencia» salia cortado en tarjetas angostas
+        for boton in (self.btn_capturar, self.btn_ampliar, self.btn_reconectar):
+            boton.setStyleSheet("padding: 8px 4px;")
         layout.addLayout(fila_botones)
 
     def set_numero(self, numero):
