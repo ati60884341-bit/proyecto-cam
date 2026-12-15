@@ -435,11 +435,18 @@ class CamaraThread(QThread):
         if ruta_foto:
             self.sabotaje_detectado.emit(self.zona, ruta_video, ruta_foto, es_simulacro)
 
+    _exposicion_manual = False
+
     def _iniciar_exposicion_webcam(self, captura):
+        self._ganancia_original = captura.get(cv2.CAP_PROP_GAIN)
+        # sin control de ganancia (el driver devuelve < 0) el modo manual solo puede alargar la exposicion: en un cuarto oscuro
+        # da imagen oscura a ~8 cuadros/s y, si la app muere, la camara se queda en manual y negra. Se deja la automatica.
+        self._exposicion_manual = self._ganancia_original >= 0
+        if not self._exposicion_manual:
+            return
         captura.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.25)  # 0.25 = manual en DirectShow
         self._exposicion = EXPOSICION_WEBCAM_FLUIDA
         captura.set(cv2.CAP_PROP_EXPOSURE, self._exposicion)
-        self._ganancia_original = captura.get(cv2.CAP_PROP_GAIN)
         self._ganancia = min(self._ganancia_original, GANANCIA_WEBCAM_MAXIMA)
         captura.set(cv2.CAP_PROP_GAIN, self._ganancia)
 
@@ -468,8 +475,8 @@ class CamaraThread(QThread):
         grande se confundiria con una camara tapada. Con poca luz: exposicion
         hasta la fluida, ganancia hasta su tope, y recien ahi la lenta. Con
         mucha luz, al reves."""
-        if self._en_sabotaje or self._lecturas_tapada:
-            return  # parece tapada: compensar la oscuridad taparia el sabotaje
+        if not self._exposicion_manual or self._en_sabotaje or self._lecturas_tapada:
+            return  # automatica (sin ganancia), o parece tapada: compensar la oscuridad taparia el sabotaje
         brillo = float(frame[::8, ::8].mean())
         minimo, maximo = BRILLO_OBJETIVO
         if minimo <= brillo <= maximo:
@@ -531,7 +538,8 @@ class CamaraThread(QThread):
                 # el driver recuerda el modo manual: se devuelve la webcam en
                 # automatico para que Zoom/Teams/etc. no la vean oscura
                 captura.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.75)
-                captura.set(cv2.CAP_PROP_GAIN, self._ganancia_original)
+                if self._exposicion_manual:
+                    captura.set(cv2.CAP_PROP_GAIN, self._ganancia_original)
             captura.release()
 
     def _transmitir(self, captura):

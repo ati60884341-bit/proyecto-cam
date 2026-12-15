@@ -326,6 +326,9 @@ class ReintentoCredencialesThread(QThread):
                     break
                 except perfil_onvif.ErrorSinOnvif:
                     continue
+                except perfil_onvif.ErrorPerfil:
+                    mensaje = "No se pudo leer el perfil (ErrorPerfil)."      # un puerto cerrado puede llegar asi (Windows en espanol)
+                    continue
                 except Exception as error:
                     mensaje = f"No se pudo leer el perfil ({type(error).__name__})."
                     break

@@ -229,3 +229,15 @@ def test_los_botones_secundarios_van_bajo_el_texto_y_no_en_la_fila_de_los_de_agr
         assert boton.mapTo(t, boton.rect().topLeft()).y() >= inferior_del_detalle, secundario
     for principal in ("Agregar como camara", "Agregar como DVR/NVR"):
         assert por_texto[principal].mapTo(t, por_texto[principal].rect().topLeft()).x() >             por_texto["Revisar hora y seguridad"].mapTo(t, por_texto["Revisar hora y seguridad"].rect().topLeft()).x()
+
+
+def test_un_equipo_de_marca_conocida_sin_onvif_ofrece_probar_con_usuario_y_clave():
+    """Una Tapo se reconoce por su MAC pero el descubrimiento (multicast, sobre todo por Wi-Fi) no ve su ONVIF: sin este boton
+    no habria forma de leer su modelo y firmware con las credenciales."""
+    t = tarjeta_con(ficha(marca="Tapo", acceso="sin_onvif"))
+    assert "Probar con usuario/clave" in {b.text().strip() for b in t.findChildren(QPushButton)}
+
+
+def test_un_equipo_con_acceso_completo_no_ofrece_probar_con_usuario_y_clave():
+    t = tarjeta_con(ficha(marca="Hikvision", acceso="completo"))
+    assert "Probar con usuario/clave" not in {b.text().strip() for b in t.findChildren(QPushButton)}
