@@ -61,7 +61,10 @@ class DialogoActualizacion(QDialog):
         self.lbl_estado.setText("Descargando...")
 
         destino = os.path.join(tempfile.gettempdir(), "CAM_actualizaciones", self.info["nombre_archivo"])
-        self._hilo_descarga = HiloDescargarActualizacion(self.info["url_instalador"], destino, self)
+        self._hilo_descarga = HiloDescargarActualizacion(
+            self.info["url_instalador"], destino, self,
+            tamano=self.info.get("tamano", 0), sha256=self.info.get("sha256", ""),
+        )
         self._hilo_descarga.progreso.connect(self._actualizar_progreso)
         self._hilo_descarga.terminado.connect(self._descarga_lista)
         self._hilo_descarga.fallo.connect(self._descarga_fallo)

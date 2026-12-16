@@ -3,6 +3,7 @@ mismo repositorio, y la descarga. Sin dependencias nuevas: solo
 urllib/json de la libreria estandar (igual criterio que el Radar de
 camaras y el diagnostico de red)."""
 
+import hashlib
 import json
 import os
 import urllib.error
@@ -43,7 +44,7 @@ def buscar_actualizacion():
     nueva que la instalada (VERSION) Y esa release tiene un instalador
     .exe adjunto, devuelve:
     {"version": "1.2.0", "notas": str, "url_instalador": str,
-     "nombre_archivo": str, "tamano": int}"""
+     "nombre_archivo": str, "tamano": int, "sha256": str}"""
     try:
         datos = _pedir_json(URL_ULTIMA_RELEASE)
     except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, ValueError, OSError):
@@ -65,6 +66,8 @@ def buscar_actualizacion():
         "url_instalador": instalador["browser_download_url"],
         "nombre_archivo": instalador["name"],
         "tamano": instalador.get("size", 0),
+        # huella que calcula GitHub al subir el archivo ("sha256:<hex>")
+        "sha256": (instalador.get("digest") or "").lower().removeprefix("sha256:"),
     }
 
 
@@ -89,10 +92,12 @@ class HiloDescargarActualizacion(QThread):
     terminado = Signal(str)      # ruta local del instalador ya descargado
     fallo = Signal(str)
 
-    def __init__(self, url, destino, parent=None):
+    def __init__(self, url, destino, parent=None, tamano=0, sha256=""):
         super().__init__(parent)
         self.url = url
         self.destino = destino
+        self.tamano = tamano
+        self.sha256 = sha256
 
     def run(self):
         try:
@@ -101,14 +106,29 @@ class HiloDescargarActualizacion(QThread):
             with urllib.request.urlopen(peticion, timeout=15) as respuesta:
                 total = int(respuesta.headers.get("Content-Length") or 0)
                 leidos = 0
+                huella = hashlib.sha256()
                 with open(self.destino, "wb") as archivo:
                     while True:
                         bloque = respuesta.read(256 * 1024)
                         if not bloque:
                             break
                         archivo.write(bloque)
+                        huella.update(bloque)
                         leidos += len(bloque)
                         self.progreso.emit(leidos, total)
+            self._comprobar(leidos, huella.hexdigest())
             self.terminado.emit(self.destino)
         except Exception as exc:
             self.fallo.emit(str(exc))
+
+    def _comprobar(self, leidos, huella):
+        """Una conexion cortada no da error al leer: sin esto se ejecutaria
+        un instalador a medias."""
+        if self.tamano and leidos != self.tamano:
+            motivo = "La descarga quedo incompleta. Intente de nuevo."
+        elif self.sha256 and huella != self.sha256:
+            motivo = "El archivo descargado no coincide con el publicado. Intente de nuevo."
+        else:
+            return
+        os.remove(self.destino)
+        raise ValueError(motivo)
