@@ -8,4 +8,4 @@ GitHub con ese mismo numero, ej.:
     gh release create v1.1.0 installer_output/ProyectoCAM_Setup.exe --notes "..."
 """
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"

@@ -28,7 +28,7 @@
 ; cadena contra el ultimo tag publicado en GitHub Releases. Cada release
 ; nueva: subir los dos numeros, compilar, y publicar este .exe como
 ; asset de un release de GitHub con el tag "v{#MyAppVersion}".
-#define MyAppVersion "1.1.0"
+#define MyAppVersion "1.2.0"
 
 [Setup]
 AppName={#MyAppName}
