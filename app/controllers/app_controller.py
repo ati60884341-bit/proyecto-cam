@@ -133,6 +133,7 @@ class AppController:
         self.main_window.show()
 
     def detener(self):
+        api_service.cerrar_sesion()
         self.radar_controller.detener()
         self.monitoreo_controller.detener()
         self.inicio_controller.detener()
