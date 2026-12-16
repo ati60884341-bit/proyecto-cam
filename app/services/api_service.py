@@ -30,6 +30,13 @@ _hilo_servidor = None
 app = FastAPI(title="CAM API", version="1")
 
 
+def cerrar_sesion():
+    """Al salir del programa el celular pierde el acceso: sin controlador, sin tokens viejos y sin video en curso."""
+    global _monitoreo_controller, _secreto_jwt
+    _monitoreo_controller = None
+    _secreto_jwt = secrets.token_hex(32)
+
+
 def _crear_token(usuario):
     payload = {
         "sub": usuario["NombreUsuario"],
@@ -54,6 +61,8 @@ def _validar_token(authorization):
 
 @app.post("/login")
 def login(datos: dict):
+    if _monitoreo_controller is None:
+        raise HTTPException(status_code=503, detail="Inicie sesion primero en el programa CAM de la computadora.")
     usuario = usuario_model.autenticar(datos.get("usuario", ""), datos.get("clave", ""))
     if not usuario:
         raise HTTPException(status_code=401, detail="Usuario o clave incorrectos.")
@@ -81,9 +90,11 @@ def stream_camara(zona: str, authorization: str = Header(default=None)):
     if hilo is None:
         raise HTTPException(status_code=404, detail="Camara no encontrada.")
 
+    sesion = _secreto_jwt
+
     def generar_cuadros():
         anterior = None
-        while True:
+        while sesion == _secreto_jwt:     # cerrar sesion en el programa corta el video
             jpg = hilo.obtener_ultimo_jpeg()
             if jpg and jpg != anterior:
                 anterior = jpg
@@ -109,8 +120,12 @@ def rewind_camara(zona: str, authorization: str = Header(default=None)):
     if hilo is None:
         raise HTTPException(status_code=404, detail="Camara no encontrada.")
 
+    sesion = _secreto_jwt
+
     def generar_repeticion():
         for jpg in hilo.obtener_buffer_jpeg_brillante():
+            if sesion != _secreto_jwt:
+                return
             yield (b"--cuadro\r\nContent-Type: image/jpeg\r\nContent-Length: "
                    + str(len(jpg)).encode() + b"\r\n\r\n" + jpg + b"\r\n")
             time.sleep(INTERVALO_STREAM_SEG)
