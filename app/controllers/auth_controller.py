@@ -2,6 +2,7 @@ import traceback
 
 from PySide6.QtWidgets import QMessageBox
 
+from app.database import migraciones
 from app.models import usuario_model
 from app.controllers.app_controller import AppController
 from app.services.actualizador import HiloBuscarActualizacion
@@ -34,6 +35,7 @@ class AuthController:
         # si algo falla construyendo el Centro de Monitoreo, no se pierde la
         # ventana de login: se avisa el error y se puede reintentar
         try:
+            migraciones.aplicar_pendientes()
             app_controller = AppController(usuario)
         except Exception as exc:
             traceback.print_exc()
