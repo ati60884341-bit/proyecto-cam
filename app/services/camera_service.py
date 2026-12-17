@@ -257,6 +257,7 @@ class CamaraThread(QThread):
     frame_listo = Signal(object)          # numpy array BGR, para pintar en la UI
     estado_cambiado = Signal(str)         # "conectada" | "sin_senal" | "sabotaje" | "reconectando"
     sabotaje_detectado = Signal(str, str, str, bool)  # zona, ruta_video, ruta_foto, es_simulacro
+    sin_vision = Signal(bool)             # True: la imagen lleva mucho casi negra (oscuridad o tapada); False: volvio. Solo aviso
     cruce_linea = Signal(int, int, int)   # sentido (+1/-1), entradas, salidas (ver linea_virtual.py)
     movimiento = Signal(float)            # 0..1 de la imagen en movimiento, ~2 por segundo (ver mapa_service.py)
     personas_detectadas = Signal(object)  # lista de personas de la IA (ver ia_personas.analizar), ~4 por segundo
@@ -282,6 +283,10 @@ class CamaraThread(QThread):
         self._en_sabotaje = False
         self._ultimo_sabotaje = 0.0
         self._aprender_desde = 0.0
+        self._base_bloques = None       # (brillo, detalle) de cada cuadro de la cuadricula, ver _bloques_perdidos
+        self._parcial_desde = None
+        self._ciega_desde = None
+        self._aviso_ciega = False
         self._forzar_reconexion = False
         # entrega a la UI "solo el ultimo frame": no se manda uno nuevo hasta
         # que la interfaz pinto el anterior (ver confirmar_entrega). Sin esto
@@ -321,6 +326,14 @@ class CamaraThread(QThread):
     BORDES_MINIMOS_PARA_COMPARAR = 0.5   # escena muy oscura/lisa: solo regla de brillo
     LECTURAS_PARA_CONFIRMAR = 2          # 2 frames seguidos (~0.2s): evita falsos por un frame raro
     ESPERA_APRENDER_SEG = 1.5            # lo que tarda la imagen en estabilizarse (al encender / tras exposicion)
+    PROPORCION_BRILLO_TAPADA = 0.4       # con poca luz no hay 35 puntos que perder: se mide la caida relativa
+    BRILLO_MINIMO_PARA_COMPARAR = 8.0
+    PROPORCION_SOMBRA = 0.8              # un cuadro al 80% de lo que cambio la mayoria de la imagen cuenta como tapado
+    CUADRICULA = 4                     # tapada a medias: la imagen se revisa en 4x4 cuadros
+    FRACCION_PARCIAL = 0.33              # un tercio de los cuadros sin detalle...
+    SEGUNDOS_PARCIAL = 3.0               # ...durante tantos segundos (una persona que pasa no dura tanto)
+    BRILLO_CIEGA, DESVIACION_CIEGA = 8.0, 6.0
+    SEGUNDOS_CIEGA = 30.0                # casi negra tanto tiempo: la camara no esta viendo nada
 
     def _iniciar_aprendizaje(self):
         """Olvida la linea base y la vuelve a tomar de la escena ya estable.
@@ -330,6 +343,11 @@ class CamaraThread(QThread):
         "sabotaje" para siempre y una tapada real ya no hacia sonar nada."""
         self._baseline_brillo = None
         self._baseline_bordes = None
+        self._base_bloques = None
+        self._parcial_desde = self._ciega_desde = None
+        if self._aviso_ciega:
+            self._aviso_ciega = False
+            self.sin_vision.emit(False)
         self._lecturas_tapada = 0
         self._aprender_desde = time.time() + self.ESPERA_APRENDER_SEG
         # si se reconecta con la camara todavia tapada, esto evita que el
@@ -356,14 +374,26 @@ class CamaraThread(QThread):
         desviacion = float(desv[0][0])
         bordes = float((cv2.Canny(cv2.GaussianBlur(chico, (5, 5), 0), 40, 120) > 0).mean() * 100)
 
+        ahora = time.time()
+        self._vigilar_vision(brillo, desviacion, ahora)
+        cuadros = self._medir_cuadros(chico)
+
         if self._baseline_brillo is None:
             self._baseline_brillo = brillo
             self._baseline_bordes = bordes
+            self._base_bloques = cuadros
             return
 
         # 1) regla original: cambio brusco de brillo + imagen uniforme (la
-        #    camara se pone negra, o la apuntan a una luz)
-        cambio_brillo = abs(brillo - self._baseline_brillo) > UMBRAL_SABOTAJE and desviacion < 28.0
+        #    camara se pone negra, o la apuntan a una luz). Con poca luz no hay
+        #    35 puntos que perder: ahi vale la caida relativa (tapar un cuarto
+        #    de brillo 18 lo deja en ~3)
+        cambio_brillo = (
+            abs(brillo - self._baseline_brillo) > UMBRAL_SABOTAJE and desviacion < 28.0
+        ) or (
+            self._baseline_brillo >= self.BRILLO_MINIMO_PARA_COMPARAR
+            and brillo < self._baseline_brillo * self.PROPORCION_BRILLO_TAPADA and desviacion < 12.0
+        )
         # 2) perdida de detalle: las camaras analogicas/IP con ganancia
         #    automatica (las del DVR) suben el brillo al taparlas y quedan en
         #    un gris con ruido - la regla 1 no se cumplia (o tarde, solo el
@@ -374,9 +404,21 @@ class CamaraThread(QThread):
             and bordes < self._baseline_bordes * self.PROPORCION_BORDES_TAPADA
             and desviacion < 40.0
         )
-        self._lecturas_tapada = self._lecturas_tapada + 1 if (cambio_brillo or perdida_detalle) else 0
+        # 3) tapada a medias: un tercio de los cuadros pierde su detalle y sigue asi unos segundos
+        parcial_ahora = (
+            self._base_bloques is not None
+            and self._cuadros_perdidos(cuadros) >= self.FRACCION_PARCIAL * self.CUADRICULA ** 2
+        )
+        if not parcial_ahora:
+            self._parcial_desde = None
+        elif self._parcial_desde is None:
+            self._parcial_desde = ahora
+        parcial_sostenida = parcial_ahora and ahora - self._parcial_desde >= self.SEGUNDOS_PARCIAL
+
+        self._lecturas_tapada = (
+            self._lecturas_tapada + 1 if (cambio_brillo or perdida_detalle or parcial_sostenida) else 0
+        )
         cambio_brusco = self._lecturas_tapada >= self.LECTURAS_PARA_CONFIRMAR
-        ahora = time.time()
         enfriamiento_activo = (ahora - self._ultimo_sabotaje) < 15.0
 
         if cambio_brusco and not self._en_sabotaje and not enfriamiento_activo:
@@ -392,9 +434,51 @@ class CamaraThread(QThread):
             if self._en_sabotaje:
                 self.estado_cambiado.emit("conectada")
             self._en_sabotaje = False
-            # linea base lenta: se adapta a cambios normales de iluminacion
-            self._baseline_brillo = 0.98 * self._baseline_brillo + 0.02 * brillo
-            self._baseline_bordes = 0.98 * self._baseline_bordes + 0.02 * bordes
+            if not parcial_ahora:    # alguien tapando una parte tampoco debe ir acostumbrando a la linea base
+                # linea base lenta: se adapta a cambios normales de iluminacion
+                self._baseline_brillo = 0.98 * self._baseline_brillo + 0.02 * brillo
+                self._baseline_bordes = 0.98 * self._baseline_bordes + 0.02 * bordes
+                self._base_bloques = cuadros if self._base_bloques is None else 0.98 * self._base_bloques + 0.02 * cuadros
+
+    def _medir_cuadros(self, chico):
+        """Brillo medio y detalle (desviacion) de cada cuadro de la cuadricula: array (2, N, N)."""
+        n = self.CUADRICULA
+        alto, ancho = chico.shape[0] // n, chico.shape[1] // n
+        bloques = chico[:alto * n, :ancho * n].reshape(n, alto, n, ancho).astype(np.float32)
+        return np.stack([bloques.mean(axis=(1, 3)), bloques.std(axis=(1, 3))])
+
+    def _cuadros_perdidos(self, cuadros):
+        """Cuantos cuadros tenian detalle (o luz) en la linea base y ahora son una mancha uniforme u oscura."""
+        base_brillo, base_detalle = self._base_bloques
+        brillo, detalle = cuadros
+        sin_detalle = (base_detalle >= 4.0) & (detalle <= np.maximum(3.0, 0.35 * base_detalle))
+        sin_luz = (base_brillo >= self.BRILLO_MINIMO_PARA_COMPARAR) & (brillo < base_brillo * self.PROPORCION_BRILLO_TAPADA) & (detalle < 8.0)
+        # en sombra: mas oscuro que lo que la mayoria de la imagen cambio (si baja la luz de todo, no cuenta). Con una hoja
+        # a 5 cm el cuadro tapado conserva ruido y textura, asi que el brillo es lo que lo delata
+        con_luz = base_brillo >= self.BRILLO_MINIMO_PARA_COMPARAR
+        en_sombra = np.zeros_like(sin_luz)
+        if con_luz.sum() >= 4:
+            proporcion = brillo / np.maximum(base_brillo, 1.0)
+            referencia = np.percentile(proporcion[con_luz], 75)
+            # ademas tiene que haberse oscurecido de verdad: al subir la exposicion lo ya saturado "sube menos" que el resto
+            en_sombra = con_luz & (proporcion < self.PROPORCION_SOMBRA * referencia) & (proporcion < 0.85)
+        return int((sin_detalle | sin_luz | en_sombra).sum())
+
+    def _vigilar_vision(self, brillo, desviacion, ahora):
+        """Camara que lleva mucho tiempo viendo casi negro: de noche sin luz o tapada, desde afuera es igual. Solo avisa
+        (pantalla y bitacora): no es un sabotaje comprobado, asi que no hay sirena ni incidencia."""
+        if brillo < self.BRILLO_CIEGA and desviacion < self.DESVIACION_CIEGA:
+            if self._ciega_desde is None:
+                self._ciega_desde = ahora
+            if (ahora - self._ciega_desde >= self.SEGUNDOS_CIEGA and not self._aviso_ciega
+                    and not self._en_sabotaje):
+                self._aviso_ciega = True
+                self.sin_vision.emit(True)
+        else:
+            self._ciega_desde = None
+            if self._aviso_ciega:
+                self._aviso_ciega = False
+                self.sin_vision.emit(False)
 
     def disparar_simulacro(self):
         """Disparo manual de demo: reutiliza el mismo pipeline de exportacion
