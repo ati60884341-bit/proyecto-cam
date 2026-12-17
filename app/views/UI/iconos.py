@@ -6,6 +6,8 @@ iconos de la vista previa de diseno (linea fina, sin relleno salvo detalles)."""
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
 
+from app.views.UI import iconos_phosphor
+
 
 def _pluma(pintor, color, ancho=1.6):
     pluma = QPen(QColor(color))
@@ -233,11 +235,13 @@ def pixmap_icono(nombre, color="#ffffff", tamano=20):
     dibujante = _DIBUJANTES.get(nombre)
     pixmap = QPixmap(tamano, tamano)
     pixmap.fill(Qt.GlobalColor.transparent)
-    if dibujante is not None:
-        pintor = QPainter(pixmap)
-        pintor.setRenderHint(QPainter.RenderHint.Antialiasing)
-        dibujante(pintor, QRectF(0, 0, tamano, tamano), color)
-        pintor.end()
+    pintor = QPainter(pixmap)
+    pintor.setRenderHint(QPainter.RenderHint.Antialiasing)
+    rect = QRectF(0, 0, tamano, tamano)
+    # primero los iconos Phosphor (duotone); los dibujados a mano quedan solo para los que no tienen (flecha_abajo)
+    if not iconos_phosphor.dibujar(pintor, nombre, rect, color) and dibujante is not None:
+        dibujante(pintor, rect, color)
+    pintor.end()
     return pixmap
 
 
