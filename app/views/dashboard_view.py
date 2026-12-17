@@ -4,13 +4,14 @@ from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGroupBox, QPushButton,
-    QLabel, QLineEdit, QTextEdit, QCheckBox, QComboBox, QDialog, QScrollArea, QMessageBox,
+    QLabel, QLineEdit, QTextEdit, QCheckBox, QComboBox, QDialog, QScrollArea, QMessageBox, QTabWidget,
 )
 
 from app.views.UI.zona_frame import ZonaFrame
 from app.views.UI.grupo_grabador import GrupoGrabador
 from app.views.UI.iconos import icono
 from app.views.UI.orbe_jarvis import OrbeJarvis
+from app.views.UI.tira_eventos import TiraEventos
 from app.services.voice_service import listar_microfonos
 
 ESTILO_BOTON_MICROFONO = (
@@ -274,6 +275,8 @@ class DashboardView(QWidget):
     voz_silenciada = Signal(bool)   # True = Jarvis solo responde en pantalla
     calibracion_solicitada = Signal()
     alarma_silenciada = Signal()
+    alarma_cambio = Signal(bool, object)   # sonando, zonas: la barra de estado de la ventana lo muestra
+    jarvis_cambio = Signal(str)             # estado de Jarvis, para la barra de estado
     ocultar_zona = Signal(str)
     mostrar_zona = Signal(str)
 
@@ -302,9 +305,14 @@ class DashboardView(QWidget):
         desplazable = QScrollArea()
         desplazable.setWidgetResizable(True)
         desplazable.setWidget(self.panel_zonas)
-        layout_raiz.addWidget(desplazable, stretch=1)
+        # los ultimos eventos, en una fila sobre las camaras
+        self.tira_eventos = TiraEventos()
+        columna_izquierda = QVBoxLayout()
+        columna_izquierda.addWidget(self.tira_eventos)
+        columna_izquierda.addWidget(desplazable, stretch=1)
+        layout_raiz.addLayout(columna_izquierda, stretch=1)
 
-        # -------- panel derecho: asistente de voz, panico, fatiga --------
+        # -------- panel derecho: en pestanas (Jarvis / Seguridad / Bitacora) --------
         # con un ancho maximo fijo (no un "stretch" relativo al resto): sin
         # esto, en una ventana grande este panel terminaba ocupando casi la
         # mitad de la pantalla para solo un par de botones y un combo
@@ -312,6 +320,13 @@ class DashboardView(QWidget):
         panel_derecho_widget = QWidget()
         panel_derecho_widget.setMaximumWidth(ANCHO_MAXIMO_PANEL_DERECHO)
         panel_derecho = QVBoxLayout(panel_derecho_widget)
+        self.pestanas_panel = QTabWidget()
+        pagina_jarvis, pagina_seguridad, pagina_bitacora = QWidget(), QWidget(), QWidget()
+        jarvis_layout, seguridad_layout, bitacora_layout = (
+            QVBoxLayout(pagina_jarvis), QVBoxLayout(pagina_seguridad), QVBoxLayout(pagina_bitacora))
+        self.pestanas_panel.addTab(pagina_jarvis, "Jarvis")
+        self.pestanas_panel.addTab(pagina_seguridad, "Seguridad")
+        self.pestanas_panel.addTab(pagina_bitacora, "Bitácora")
 
         grupo_voz = QGroupBox("Asistente de comandos de voz")
         v = QVBoxLayout(grupo_voz)
@@ -389,13 +404,11 @@ class DashboardView(QWidget):
         btn_manual = QPushButton("Ver manual de comandos")
         btn_manual.clicked.connect(self._mostrar_manual)
         v.addWidget(btn_manual)
-        panel_derecho.addWidget(grupo_voz)
+        jarvis_layout.addWidget(grupo_voz)
+        jarvis_layout.addStretch(1)
 
-        # sirena de camara tapada: solo se habilita mientras esta sonando
-        self.btn_silenciar_alarma = QPushButton("Silenciar alarma")
-        self.btn_silenciar_alarma.setEnabled(False)
-        self.btn_silenciar_alarma.clicked.connect(self.alarma_silenciada.emit)
-        panel_derecho.addWidget(self.btn_silenciar_alarma)
+        # 'Silenciar alarma' (sirena de camara tapada) vive en la barra de estado de la ventana: se ve en todas las pantallas
+        panel_derecho.addWidget(self.pestanas_panel, stretch=1)
 
         grupo_panico = QGroupBox("Modo panico silencioso")
         p = QVBoxLayout(grupo_panico)
@@ -411,7 +424,7 @@ class DashboardView(QWidget):
         self.btn_panico.setStyleSheet("background:#7a1f1f; color:white; font-weight:bold;")
         self.btn_panico.clicked.connect(self.panico_manual.emit)
         p.addWidget(self.btn_panico)
-        panel_derecho.addWidget(grupo_panico)
+        seguridad_layout.addWidget(grupo_panico)
 
         grupo_amenaza = QGroupBox("Deteccion de amenazas (modelo de visión)")
         am = QVBoxLayout(grupo_amenaza)
@@ -421,7 +434,7 @@ class DashboardView(QWidget):
         am.addWidget(self.chk_amenaza)
         self.lbl_estado_amenaza = QLabel("Deteccion de amenazas: activa")
         am.addWidget(self.lbl_estado_amenaza)
-        panel_derecho.addWidget(grupo_amenaza)
+        seguridad_layout.addWidget(grupo_amenaza)
 
         grupo_fatiga = QGroupBox("Auditor de fatiga (dead man's switch)")
         f = QVBoxLayout(grupo_fatiga)
@@ -432,7 +445,8 @@ class DashboardView(QWidget):
         self.btn_confirmar.clicked.connect(self.fatiga_confirmada.emit)
         f.addWidget(self.btn_confirmar)
         self.set_boton_confirmar_urgente(False)
-        panel_derecho.addWidget(grupo_fatiga)
+        seguridad_layout.addWidget(grupo_fatiga)
+        seguridad_layout.addStretch(1)
 
         grupo_registro = QGroupBox("Bitacora de eventos")
         r = QVBoxLayout(grupo_registro)
@@ -440,7 +454,7 @@ class DashboardView(QWidget):
         self.texto_log.setReadOnly(True)
         self.texto_log.setMinimumHeight(110)
         r.addWidget(self.texto_log)
-        panel_derecho.addWidget(grupo_registro, stretch=1)
+        bitacora_layout.addWidget(grupo_registro, stretch=1)
 
         # con desplazamiento: en pantallas bajas (laptop al 125%) Qt aplastaba
         # los grupos y el boton del microfono quedaba encima de su texto
@@ -458,8 +472,12 @@ class DashboardView(QWidget):
         self.chk_amenaza.setChecked(bool(activo))
         self.chk_amenaza.blockSignals(bloqueado)
 
+    def set_eventos(self, eventos, ahora=None):
+        self.tira_eventos.set_eventos(eventos, ahora)
+
     def set_estado_jarvis(self, estado):
         self.orbe.set_estado(estado)
+        self.jarvis_cambio.emit(estado)
 
     def set_nivel_jarvis(self, nivel):
         self.orbe.set_nivel(nivel)
@@ -638,6 +656,7 @@ class DashboardView(QWidget):
         queda gris (habilitado pero sin cambiar de color) no se nota que ya
         toca hacer clic."""
         if urgente:
+            self.pestanas_panel.setCurrentIndex(1)  # Seguridad: que no pase desapercibido desde otra pestana
             self.btn_confirmar.setStyleSheet(
                 "background:#c0392b; color:white; font-weight:bold; border:2px solid #ff6b5b;"
             )
@@ -645,12 +664,4 @@ class DashboardView(QWidget):
             self.btn_confirmar.setStyleSheet("")
 
     def set_alarma_sonando(self, sonando, zonas=()):
-        if sonando:
-            self.btn_silenciar_alarma.setText(f"SILENCIAR ALARMA - camara tapada: {', '.join(zonas)}")
-            self.btn_silenciar_alarma.setStyleSheet(
-                "background:#c0392b; color:white; font-weight:bold; border:2px solid #ff6b5b; padding:8px;"
-            )
-        else:
-            self.btn_silenciar_alarma.setText("Silenciar alarma")
-            self.btn_silenciar_alarma.setStyleSheet("")
-        self.btn_silenciar_alarma.setEnabled(sonando)
+        self.alarma_cambio.emit(sonando, list(zonas))

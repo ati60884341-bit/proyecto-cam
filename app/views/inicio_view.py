@@ -4,9 +4,10 @@ que acompanan al vigilante (para que no sienta que esta solo en el turno)."""
 import time
 
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QTimer, Signal
-from PySide6.QtWidgets import QGraphicsOpacityEffect, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QGraphicsOpacityEffect, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from app.views.UI.fondo_nocturno import FondoNocturno
+from app.views.UI.iconos import pixmap_icono
 
 DIAS = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"]
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
@@ -42,31 +43,67 @@ def mensajes_de_compania(total_camaras):
     ]
 
 
+# clave, icono, titulo, descripcion, seccion a la que lleva
+TARJETAS = [
+    ("dashboard", "dashboard", "Centro de monitoreo", "Mira tus camaras en vivo", "dashboard"),
+    ("incidencias", "incidencias", "Incidencias", "Sabotajes, panico y avisos", "incidencias"),
+    ("evidencias", "evidencias", "Evidencias", "Fotos firmadas e intocables", "evidencias"),
+    ("turnos", "turnos", "Turnos", "Abre y cierra tu turno", "turnos"),
+    ("reportes", "reportes", "Reportes", "Resumenes para tu jefe", "reportes"),
+    ("jarvis", "jarvis", "Jarvis", "Hablale: \"camara 1 ampliar\"", "dashboard"),
+]
+
+
 class _Tarjeta(QWidget):
-    def __init__(self, titulo):
+    """Tarjeta del panel de control: icono en cajita, titulo, dato en vivo y descripcion. Se pulsa entera."""
+    clic = Signal()
+
+    def __init__(self, icono, titulo, detalle):
         super().__init__()
         self.setObjectName("tarjetaInicio")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(ESTILO_TARJETA)
-        v = QVBoxLayout(self)
-        v.setContentsMargins(18, 14, 18, 14)
-        etiqueta = QLabel(titulo)
-        etiqueta.setStyleSheet("color: #9aa6b3; font-size: 12px; background: transparent; border: none;")
-        v.addWidget(etiqueta)
-        self.valor = QLabel("...")
-        self.valor.setWordWrap(True)
-        self.valor.setStyleSheet("color: #e7e9ee; font-size: 20px; font-weight: bold; background: transparent; border: none;")
-        v.addWidget(self.valor)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        fila = QHBoxLayout(self)
+        fila.setContentsMargins(16, 14, 16, 14)
+        fila.setSpacing(14)
+        caja = QLabel()
+        caja.setFixedSize(52, 52)
+        caja.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        caja.setStyleSheet("background: rgba(54, 214, 201, 34); border: 1px solid rgba(54, 214, 201, 90);"
+                           " border-radius: 12px;")
+        self.icono = caja
+        caja.setPixmap(pixmap_icono(icono, "#36d6c9", 30))
+        fila.addWidget(caja)
+        texto = QVBoxLayout()
+        texto.setSpacing(2)
+        self.lbl_titulo = QLabel(titulo)
+        self.lbl_titulo.setStyleSheet("color: #9aa6b3; font-size: 12px; background: transparent; border: none;")
+        self.valor = QLabel("")
+        self.valor.setStyleSheet("color: #e7e9ee; font-size: 17px; font-weight: bold; background: transparent;"
+                                 " border: none;")
+        self.lbl_detalle = QLabel(detalle)
+        self.lbl_detalle.setStyleSheet("color: #7f93a0; font-size: 11px; background: transparent; border: none;")
+        for etiqueta in (self.lbl_titulo, self.valor, self.lbl_detalle):
+            texto.addWidget(etiqueta)
+        self.valor.setVisible(False)
+        fila.addLayout(texto, stretch=1)
 
-    def set_valor(self, texto, color="#e7e9ee", tamano=20):
+    def set_valor(self, texto, color="#e7e9ee"):
         self.valor.setText(texto)
         self.valor.setStyleSheet(
-            f"color: {color}; font-size: {tamano}px; font-weight: bold; background: transparent; border: none;"
+            f"color: {color}; font-size: 17px; font-weight: bold; background: transparent; border: none;"
         )
+        self.valor.setVisible(bool(texto))
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.clic.emit()
+        super().mouseReleaseEvent(event)
 
 
 class InicioView(FondoNocturno):
-    ir_a_monitoreo = Signal()
+    ir_a = Signal(str)  # seccion a la que lleva la tarjeta pulsada
 
     INTERVALO_MENSAJE_MS = 7000
 
@@ -104,29 +141,19 @@ class InicioView(FondoNocturno):
         externo.addWidget(self.lbl_mensaje)
         externo.addSpacing(28)
 
-        fila = QHBoxLayout()
-        fila.setSpacing(16)
-        self.tarjeta_camaras = _Tarjeta("Camaras en linea")
-        self.tarjeta_incidencias = _Tarjeta("Incidencias de hoy")
-        for tarjeta in (self.tarjeta_camaras, self.tarjeta_incidencias):
-            tarjeta.setMaximumWidth(320)
-            fila.addWidget(tarjeta)
+        rejilla = QGridLayout()
+        rejilla.setSpacing(16)
+        self.tarjetas = {}
+        for i, (clave, icono, titulo, detalle, destino) in enumerate(TARJETAS):
+            tarjeta = _Tarjeta(icono, titulo, detalle)
+            tarjeta.clic.connect(lambda d=destino: self.ir_a.emit(d))
+            rejilla.addWidget(tarjeta, i // 3, i % 3)
+            self.tarjetas[clave] = tarjeta
         contenedor = QWidget()
         contenedor.setStyleSheet("background: transparent;")
-        contenedor.setLayout(fila)
-        contenedor.setMaximumWidth(680)
+        contenedor.setLayout(rejilla)
+        contenedor.setMaximumWidth(980)
         externo.addWidget(contenedor, alignment=Qt.AlignmentFlag.AlignHCenter)
-        externo.addSpacing(28)
-
-        self.btn_entrar = QPushButton("Ir al Centro de Monitoreo")
-        self.btn_entrar.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_entrar.setStyleSheet(
-            "QPushButton { background: #1f8f86; color: white; font-size: 16px; font-weight: bold;"
-            " padding: 14px 34px; border-radius: 12px; border: none; }"
-            "QPushButton:hover { background: #26a89e; }"
-        )
-        self.btn_entrar.clicked.connect(self.ir_a_monitoreo.emit)
-        externo.addWidget(self.btn_entrar, alignment=Qt.AlignmentFlag.AlignHCenter)
         externo.addStretch(3)
 
         self._reloj = QTimer(self)
@@ -175,5 +202,9 @@ class InicioView(FondoNocturno):
     # ---------------- resumen ----------------
     def set_resumen(self, en_linea, total, incidencias_hoy):
         color = "#36d6a0" if total and en_linea == total else ("#f0c060" if en_linea else "#ff8a8a")
-        self.tarjeta_camaras.set_valor(f"{en_linea} de {total}", color)
-        self.tarjeta_incidencias.set_valor(str(incidencias_hoy))
+        self.tarjetas["dashboard"].set_valor(f"{en_linea} de {total} en línea", color)
+        hoy = f"{incidencias_hoy} hoy" if str(incidencias_hoy).isdigit() else str(incidencias_hoy)
+        self.tarjetas["incidencias"].set_valor(hoy)
+
+    def set_turno(self, texto):
+        self.tarjetas["turnos"].set_valor(texto or "Sin turno abierto")

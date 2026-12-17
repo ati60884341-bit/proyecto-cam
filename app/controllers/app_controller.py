@@ -1,3 +1,7 @@
+from datetime import datetime
+
+from PySide6.QtCore import QTimer
+
 from app.models import camara_model
 from app.services import alias_zona_service, registro_camaras_service
 from app.views.main_window import MainWindow
@@ -14,7 +18,9 @@ from app.controllers.busqueda_controller import BusquedaController
 from app.controllers.telegram_controller import TelegramController
 from app.controllers.alertas_controller import AlertasController
 from app.controllers.inicio_controller import InicioController
+from app.controllers.eventos_controller import EventosController
 from app.services import api_service
+from app.views.UI.barra_superior import texto_turno
 
 
 class NavegadorDeApp:
@@ -46,6 +52,12 @@ class NavegadorDeApp:
     def filas_incidencias(self):
         """Las filas que la pantalla Incidencias muestra ahora (el adaptador las pasa al contexto de Jarvis)."""
         return list(self._incidencias.filas)
+
+
+def actualizar_barra(barra, monitoreo, turnos, ahora):
+    """Pone en la barra superior las camaras en linea y el tiempo del turno abierto."""
+    barra.set_camaras(*monitoreo.resumen_camaras())
+    barra.set_turno(texto_turno(turnos.fecha_inicio_actual, ahora))
 
 
 def crear_controlador_de_monitoreo(main_window, usuario, camaras, obtener_turno_actual, navegador=None, turnos=None):
@@ -116,8 +128,17 @@ class AppController:
         self.alertas_controller = AlertasController(self.main_window.alertas_view)
         self.inicio_controller = InicioController(
             self.main_window.inicio_view, self.monitoreo_controller,
-            ir_a_monitoreo=lambda: self.main_window.mostrar_seccion("dashboard"),
+            ir_a=self.main_window.mostrar_seccion,
         )
+
+        self.eventos_controller = EventosController(self.main_window.dashboard_view)
+        self.main_window.dashboard_view.tira_eventos.abrir.connect(
+            lambda: self.main_window.mostrar_seccion("incidencias"))
+
+        self._timer_barra = QTimer()
+        self._timer_barra.timeout.connect(self._actualizar_barra)
+        self._timer_barra.start(15000)
+        QTimer.singleShot(1500, self._actualizar_barra)
 
         # API chica para la futura app de Android (visor + alertas): si no
         # llega a levantar (puerto ocupado, etc.) no debe tirar abajo el
@@ -129,6 +150,11 @@ class AppController:
                 "[API] No se pudo iniciar la API para la app movil (ver log)."
             )
 
+    def _actualizar_barra(self):
+        actualizar_barra(self.main_window.barra_superior, self.monitoreo_controller, self.turno_controller,
+                         datetime.now())
+        self.main_window.inicio_view.set_turno(texto_turno(self.turno_controller.fecha_inicio_actual, datetime.now()))
+
     def show(self):
         self.main_window.show()
 
@@ -137,3 +163,5 @@ class AppController:
         self.radar_controller.detener()
         self.monitoreo_controller.detener()
         self.inicio_controller.detener()
+        self.eventos_controller.detener()
+        self._timer_barra.stop()

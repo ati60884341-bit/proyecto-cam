@@ -21,6 +21,8 @@ from app.views.manuales_view import ManualesView
 from app.views.UI.pantalla import tamano_adaptado
 from app.views.UI.fondo_nocturno import FondoNocturno
 from app.views.UI.iconos import icono
+from app.views.UI.barra_superior import BarraSuperior
+from app.views.UI.barra_estado import BarraEstado
 
 _COLOR_ICONO_INACTIVO = "#9aa6b3"
 _COLOR_ICONO_ACTIVO = "#36d6c9"
@@ -35,12 +37,21 @@ QPushButton#navBoton:hover { background: rgba(255, 255, 255, 22); color: #ffffff
 QPushButton#navBoton[activo="true"] {
     background: rgba(54, 214, 201, 36); color: #ffffff; font-weight: 600;
 }
-QPushButton#btnSalir {
-    color: #ffd9d6; background: rgba(192, 57, 43, 60); border: 1px solid rgba(192, 57, 43, 140);
-    border-radius: 9px; padding: 10px; font-weight: 600;
-}
-QPushButton#btnSalir:hover { background: rgba(192, 57, 43, 100); }
+QLabel#navGrupo { color: #6f8794; font-size: 10px; font-weight: 700; padding: 10px 24px 2px; }
 """
+
+# el menu en tres grupos: (titulo, secciones en orden)
+GRUPOS_MENU = [
+    ("VIGILAR", ["inicio", "dashboard", "mapa", "radar"]),
+    ("REGISTRO", ["incidencias", "evidencias", "turnos", "reportes", "busqueda"]),
+    ("CONFIGURAR", ["camaras", "dvr", "telegram", "manuales"]),
+]
+_TEXTOS_MENU = {
+    "inicio": "Inicio", "dashboard": "Centro de monitoreo", "mapa": "Mapa del lugar", "radar": "Radar de camaras",
+    "incidencias": "Incidencias", "evidencias": "Evidencias", "turnos": "Turnos", "reportes": "Reportes",
+    "busqueda": "Busqueda de personas", "camaras": "Camaras", "dvr": "NVR / DVR",
+    "telegram": "Alertas al celular", "manuales": "Manuales",
+}
 
 
 class MainWindow(QMainWindow):
@@ -57,9 +68,16 @@ class MainWindow(QMainWindow):
 
         contenedor = QWidget()
         self.setCentralWidget(contenedor)
-        layout_raiz = QHBoxLayout(contenedor)
+        layout_total = QVBoxLayout(contenedor)
+        layout_total.setContentsMargins(0, 0, 0, 0)
+        layout_total.setSpacing(0)
+        self.barra_superior = BarraSuperior(usuario)
+        self.accion_salir = self.barra_superior.accion_salir
+        layout_total.addWidget(self.barra_superior)
+        layout_raiz = QHBoxLayout()
         layout_raiz.setContentsMargins(0, 0, 0, 0)
         layout_raiz.setSpacing(0)
+        layout_total.addLayout(layout_raiz, stretch=1)
 
         # -------- barra lateral --------
         # misma escena nocturna del splash/login, pero QUIETA: animada (GIF +
@@ -75,10 +93,6 @@ class MainWindow(QMainWindow):
         layout_barra.setContentsMargins(0, 14, 0, 14)
         layout_barra.setSpacing(2)
 
-        lbl_usuario = QLabel(f"{usuario['NombreCompleto']}\n({usuario['Rol']})")
-        lbl_usuario.setStyleSheet("color: white; font-weight: bold; padding: 0 14px 14px;")
-        layout_barra.addWidget(lbl_usuario)
-
         # indicador de seccion activa: una barrita angosta que se DESLIZA
         # (QPropertyAnimation) hasta el boton elegido en vez de aparecer de
         # golpe - ver _mover_indicador
@@ -87,34 +101,21 @@ class MainWindow(QMainWindow):
         self.indicador_activo.hide()
 
         self.botones = {}
-        for clave, texto in [
-            ("inicio", "Inicio"),
-            ("dashboard", "Centro de monitoreo"),
-            ("mapa", "Mapa del lugar"),
-            ("busqueda", "Busqueda de personas"),
-            ("incidencias", "Incidencias"),
-            ("evidencias", "Evidencias"),
-            ("turnos", "Turnos"),
-            ("radar", "Radar de camaras"),
-            ("camaras", "Camaras"),
-            ("dvr", "NVR / DVR"),
-            ("telegram", "Alertas al celular"),
-            ("reportes", "Reportes"),
-            ("manuales", "Manuales"),
-        ]:
-            boton = QPushButton(texto)
-            boton.setObjectName("navBoton")
-            boton.setProperty("activo", "false")
-            boton.setIcon(icono(clave, color=_COLOR_ICONO_INACTIVO, tamano=19))
-            boton.setIconSize(QSize(19, 19))
-            boton.clicked.connect(lambda _checked, k=clave: self.mostrar_seccion(k))
-            layout_barra.addWidget(boton)
-            self.botones[clave] = boton
+        for titulo, claves in GRUPOS_MENU:
+            encabezado = QLabel(titulo)
+            encabezado.setObjectName("navGrupo")
+            layout_barra.addWidget(encabezado)
+            for clave in claves:
+                boton = QPushButton(_TEXTOS_MENU[clave])
+                boton.setObjectName("navBoton")
+                boton.setProperty("activo", "false")
+                boton.setIcon(icono(clave, color=_COLOR_ICONO_INACTIVO, tamano=19))
+                boton.setIconSize(QSize(19, 19))
+                boton.clicked.connect(lambda _checked, k=clave: self.mostrar_seccion(k))
+                layout_barra.addWidget(boton)
+                self.botones[clave] = boton
 
         layout_barra.addStretch()
-        self.btn_salir = QPushButton("Cerrar sesion")
-        self.btn_salir.setObjectName("btnSalir")
-        layout_barra.addWidget(self.btn_salir)
 
         self.barra_lateral = barra
         layout_raiz.addWidget(barra)
@@ -162,6 +163,13 @@ class MainWindow(QMainWindow):
         columna_derecha.addWidget(self.stack, stretch=1)
         layout_raiz.addLayout(columna_derecha, stretch=1)
 
+        self.barra_estado = BarraEstado()
+        layout_total.addWidget(self.barra_estado)
+        # la alarma y el estado de Jarvis del Centro de monitoreo se ven (y se silencia) desde cualquier pantalla
+        self.dashboard_view.alarma_cambio.connect(self.barra_estado.set_alarma)
+        self.dashboard_view.jarvis_cambio.connect(self.barra_estado.set_jarvis)
+        self.barra_estado.silenciar.connect(self.dashboard_view.alarma_silenciada)
+
         self._seccion_actual = None
         self._animacion_indicador = None
         self._animacion_fade = None
@@ -190,10 +198,7 @@ class MainWindow(QMainWindow):
         }
         self.stack.setCurrentWidget(vistas[clave])
         self._seccion_actual = clave
-        # en Inicio no hace falta la barra lateral: es la pantalla de
-        # bienvenida, con su propio boton para pasar al Centro de Monitoreo
         barra_estaba_oculta = not self.barra_lateral.isVisible()
-        self.barra_lateral.setVisible(clave != "inicio")
 
         for k, boton in self.botones.items():
             activo = k == clave

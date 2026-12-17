@@ -22,10 +22,10 @@ class InicioController:
     """Llena el resumen de la pantalla de Inicio (camaras en linea,
     incidencias de hoy) mientras se ve."""
 
-    def __init__(self, view, monitoreo_controller, ir_a_monitoreo):
+    def __init__(self, view, monitoreo_controller, ir_a):
         self.view = view
         self.monitoreo = monitoreo_controller
-        self.view.ir_a_monitoreo.connect(ir_a_monitoreo)
+        self.view.ir_a.connect(ir_a)
         self._incidencias_hoy = "..."
         self._hilo_incidencias = None
         self._timer = QTimer()
