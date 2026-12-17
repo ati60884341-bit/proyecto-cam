@@ -157,3 +157,14 @@ def test_pinta_algo_en_cada_estado(estado):
     _avanzar(orbe, segundos=8)
 
     assert _pintado(orbe) > 40
+
+
+def test_el_volumen_real_manda_mientras_es_reciente_y_luego_vuelve_la_simulacion():
+    orbe = OrbeJarvis()
+    orbe.set_estado("hablando")
+    orbe.set_nivel(0.0)                      # silencio real: la onda queda quieta
+    _avanzar(orbe, 0.5)
+    assert orbe._lev < 0.05
+
+    _avanzar(orbe, 2.0)                      # nadie manda volumen: pasa a la simulacion (Jarvis habla sin nivel real)
+    assert orbe._lev > 0.05

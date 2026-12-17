@@ -1362,6 +1362,7 @@ class MonitoreoController:
                 lambda s: self.view.lbl_estado_voz.setText("Asistente escuchando..." if s else "Asistente activo")
             )
             self.hilo_voz.escuchando.connect(lambda s: setattr(self, "_escuchando_hilo", bool(s)))
+            self.hilo_voz.nivel.connect(self.view.set_nivel_jarvis)
             self.hilo_voz.no_entendido.connect(self._on_no_entendido)
             self.hilo_voz.descartado_por_voz_propia.connect(
                 lambda: self.view.lbl_estado_voz.setText(
@@ -1674,6 +1675,7 @@ class MonitoreoController:
         hilo.texto_reconocido.connect(self._on_texto_voz)
         hilo.texto_parcial.connect(lambda t: self.view.lbl_voz_parcial.setText(f"Detectando: \"{t}\""))
         hilo.error_reconocimiento.connect(self.view.lbl_estado_voz.setText)
+        hilo.nivel.connect(self.view.set_nivel_jarvis)
         self.view.lbl_voz_parcial.setText("")
         # se guarda hasta que termine (reconocer tarda ~1 s tras soltar):
         # soltar la ultima referencia a un QThread vivo cierra la app

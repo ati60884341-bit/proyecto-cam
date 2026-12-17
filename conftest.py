@@ -135,6 +135,9 @@ class VistaFalsa(QObject):
     def set_estado_jarvis(self, estado):
         self.estados_jarvis.append(estado)
 
+    def set_nivel_jarvis(self, nivel):
+        self.nivel_jarvis = nivel
+
     @property
     def estado_jarvis(self):
         return self.estados_jarvis[-1] if self.estados_jarvis else None
@@ -167,6 +170,7 @@ class AsistenteVozFalso(QObject):
     hipotesis_reconocidas = Signal(object)
     error_reconocimiento = Signal(str)
     escuchando = Signal(bool)
+    nivel = Signal(float)
     no_entendido = Signal()
     descartado_por_voz_propia = Signal()
     started = Signal()

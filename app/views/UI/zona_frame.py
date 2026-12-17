@@ -18,6 +18,11 @@ def frame_a_pixmap(frame_bgr, etiqueta):
     destino = (max(1, int(ancho * factor)), max(1, int(alto * factor)))
     if destino != (ancho, alto):
         interpolacion = cv2.INTER_AREA if factor < 1 else cv2.INTER_CUBIC
+        # al achicar mucho, primero un divisor exacto (la via rapida de INTER_AREA: ~2x mas veloz en el hilo de la
+        # interfaz, con casi la misma imagen) y luego el ajuste fino
+        k = next((k for k in range(int(1 / factor), 1, -1) if ancho % k == 0 and alto % k == 0), 1) if factor < 0.5 else 1
+        if k > 1:
+            frame_bgr = cv2.resize(frame_bgr, (ancho // k, alto // k), interpolation=cv2.INTER_AREA)
         frame_bgr = cv2.resize(frame_bgr, destino, interpolation=interpolacion)
     rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
     alto, ancho = rgb.shape[:2]

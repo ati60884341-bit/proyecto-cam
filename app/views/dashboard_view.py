@@ -461,6 +461,9 @@ class DashboardView(QWidget):
     def set_estado_jarvis(self, estado):
         self.orbe.set_estado(estado)
 
+    def set_nivel_jarvis(self, nivel):
+        self.orbe.set_nivel(nivel)
+
     def set_silencio(self, silenciado):
         """Deja la casilla de silencio en `silenciado` sin emitir la senal (el cambio ya lo hizo quien llama)."""
         bloqueado = self.chk_silencio.blockSignals(True)

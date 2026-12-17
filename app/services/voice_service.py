@@ -14,6 +14,32 @@ NUMEROS = {
 PALABRAS_COMUNES = {"cam", "camara", "canal", "dvr", "nvr", "prueba", "simulacion", "zona", "de", "la", "el", "del"}
 
 
+def nivel_de_audio(datos):
+    """Volumen 0..1 de un trozo de audio PCM de 16 bits: rms con raiz para que una voz normal ya se note."""
+    if len(datos) < 2:
+        return 0.0
+    import numpy as np
+    muestras = np.frombuffer(datos[:len(datos) // 2 * 2], dtype=np.int16).astype(np.float32) / 32768.0
+    rms = float(np.sqrt(np.mean(muestras * muestras)))
+    return min(1.0, (rms / 0.1) ** 0.5)
+
+
+class _FlujoConNivel:
+    """Envuelve el flujo del microfono: cada lectura avisa su volumen y devuelve los mismos datos."""
+
+    def __init__(self, flujo, al_leer):
+        self._flujo = flujo
+        self._al_leer = al_leer
+
+    def read(self, *args, **kwargs):
+        datos = self._flujo.read(*args, **kwargs)
+        self._al_leer(nivel_de_audio(datos))
+        return datos
+
+    def __getattr__(self, nombre):
+        return getattr(self._flujo, nombre)
+
+
 def normalizar(texto):
     """minusculas y sin tildes: el reconocimiento de voz no siempre acierta
     los acentos (y los nombres que el instalador escribe pueden tenerlos)."""
@@ -219,6 +245,7 @@ class GrabacionVozThread(QThread):
     texto_reconocido = Signal(str)
     texto_parcial = Signal(str)       # lo entendido hasta ahora, mientras se habla
     error_reconocimiento = Signal(str)
+    nivel = Signal(float)             # volumen del microfono (0..1), para el orbe
 
     COLA_SEG = 0.3        # se sigue grabando un poco tras soltar: la ultima palabra no se corta
     MINIMO_SEG = 0.4
@@ -257,6 +284,7 @@ class GrabacionVozThread(QThread):
                 ultimo_parcial = time.time()
                 while self._grabando:
                     trozos.append(fuente.stream.read(fuente.CHUNK))
+                    self.nivel.emit(nivel_de_audio(trozos[-1]))
                     if not self._parcial_ocupado and time.time() - ultimo_parcial >= self.CADA_PARCIAL_SEG:
                         ultimo_parcial = time.time()
                         self._parcial_ocupado = True
@@ -317,6 +345,7 @@ class AsistenteVozThread(QThread):
     escuchando = Signal(bool)
     no_entendido = Signal()
     descartado_por_voz_propia = Signal()   # el audio se tiro porque Jarvis estaba hablando
+    nivel = Signal(float)                  # volumen del microfono (0..1) mientras escucha, para el orbe
 
     IDIOMA_RECONOCIMIENTO = "es-PE"  # espanol latino: mejor precision que es-ES segun el acento
 
@@ -386,6 +415,7 @@ class AsistenteVozThread(QThread):
                 self.escuchando.emit(True)
                 desde = time.monotonic()
                 with microfono as fuente:
+                    fuente.stream = _FlujoConNivel(fuente.stream, self.nivel.emit)
                     audio = reconocedor.listen(fuente, timeout=5, phrase_time_limit=6)
                 self.escuchando.emit(False)
 

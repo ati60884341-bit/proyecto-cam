@@ -207,3 +207,44 @@ def test_si_no_se_descarta_no_hay_aviso():
     hilo._atender(b"audio", ReconocedorFalso(DOS_ALTERNATIVAS))
 
     assert avisos == []
+
+
+# ---- volumen real del microfono (lo usa el orbe de Jarvis) ----
+def _audio(amplitud, n=1024):
+    import numpy as np
+    return (np.full(n, amplitud, dtype=np.int16)).tobytes()
+
+
+def test_el_silencio_da_nivel_cero():
+    assert vs.nivel_de_audio(_audio(0)) == 0.0
+
+
+def test_una_voz_fuerte_da_nivel_uno():
+    assert vs.nivel_de_audio(_audio(20000)) == 1.0
+
+
+def test_una_voz_normal_da_un_nivel_intermedio():
+    assert 0.3 < vs.nivel_de_audio(_audio(1500)) < 0.8
+
+
+def test_sin_datos_el_nivel_es_cero():
+    assert vs.nivel_de_audio(b"") == 0.0
+
+
+def test_el_flujo_con_nivel_avisa_cada_lectura_y_devuelve_los_mismos_datos():
+    class Flujo:
+        def read(self, n):
+            return _audio(1500, n)
+
+        def close(self):
+            self.cerrado = True
+
+    niveles = []
+    flujo = vs._FlujoConNivel(Flujo(), niveles.append)
+
+    datos = flujo.read(512)
+
+    assert datos == _audio(1500, 512)
+    assert niveles == [vs.nivel_de_audio(datos)]
+    flujo.close()                                   # el resto del flujo se delega tal cual
+    assert flujo._flujo.cerrado is True

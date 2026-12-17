@@ -104,6 +104,7 @@ class OrbeJarvis(QWidget):
         self._geo = _geometria()
         self._estado = "reposo"
         self._nivel = None                       # volumen real (0..1); None = movimiento de voz simulado
+        self._t_nivel = 0.0                      # cuando llego (si nadie lo renueva, vuelve la simulacion)
         self._lev = 0.0
         self._t = 0.0
         self._fase = 1.0
@@ -139,6 +140,7 @@ class OrbeJarvis(QWidget):
     def set_nivel(self, nivel):
         """Volumen real del microfono o de la voz de Jarvis (0..1); sin llamarlo, la voz se simula."""
         self._nivel = min(1.0, max(0.0, float(nivel)))
+        self._t_nivel = self._t
 
     def necesita_animar(self):
         if self._estado != "apagado":
@@ -170,7 +172,8 @@ class OrbeJarvis(QWidget):
         self._fase += avance
         self._giro += avance * 0.4 * (1 - self._m)
         if t["au"]:
-            objetivo = (self._nivel if self._nivel is not None else
+            real = self._nivel is not None and self._t - self._t_nivel < 0.5
+            objetivo = (self._nivel if real else
                         0.55 + 0.45 * math.sin(self._t * 7 * t["au"]) * math.sin(self._t * 2.3 * t["au"] + 1))
         else:
             objetivo = 0.0

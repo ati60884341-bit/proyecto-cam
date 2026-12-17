@@ -73,3 +73,11 @@ def test_la_vista_solo_recibe_el_estado_cuando_cambia(ctx):
     ctx.c._actualizar_orbe()
 
     assert ctx.v.estados_jarvis == ["apagado"]
+
+
+def test_el_volumen_del_microfono_llega_al_orbe(ctx):
+    hilo = _activar_microfono(ctx)
+
+    hilo.nivel.emit(0.4)
+
+    assert ctx.v.nivel_jarvis == pytest.approx(0.4)
