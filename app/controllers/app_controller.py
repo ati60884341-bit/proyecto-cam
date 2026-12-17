@@ -127,7 +127,7 @@ class AppController:
         self.alertas_controller = AlertasController(self.main_window.alertas_view)
         self.inicio_controller = InicioController(
             self.main_window.inicio_view, self.monitoreo_controller,
-            ir_a_monitoreo=lambda: self.main_window.mostrar_seccion("dashboard"),
+            ir_a=self.main_window.mostrar_seccion,
         )
 
         self._timer_barra = QTimer()
@@ -148,6 +148,7 @@ class AppController:
     def _actualizar_barra(self):
         actualizar_barra(self.main_window.barra_superior, self.monitoreo_controller, self.turno_controller,
                          datetime.now())
+        self.main_window.inicio_view.set_turno(texto_turno(self.turno_controller.fecha_inicio_actual, datetime.now()))
 
     def show(self):
         self.main_window.show()
