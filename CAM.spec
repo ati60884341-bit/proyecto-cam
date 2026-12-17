@@ -46,8 +46,9 @@ import os
 import onvif
 datas += [(os.path.join(os.path.dirname(os.path.dirname(onvif.__file__)), "wsdl"), "wsdl")]
 
-# scripts que app/database/migraciones.py aplica al entrar cuando la base viene de una version anterior
-datas += [("db/1[2-7]_*.sql", "db")]
+# scripts que el programa ejecuta: para crear la base en un equipo nuevo (app/database/instalacion.py) y para
+# actualizar la de una version anterior (app/database/migraciones.py)
+datas += [(patron, "db") for patron in ("db/0[1267]_*.sql", "db/1[0-7]_*.sql")]
 
 hiddenimports = [
     "pyttsx3.drivers",
