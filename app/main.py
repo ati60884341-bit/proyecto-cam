@@ -4,12 +4,12 @@ import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from PySide6.QtCore import QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from app.config import IMAGENES_DIR
 from app.views.login_view import LoginView
-from app.views.UI.splash_view import SplashView
 from app.views.UI.tema import hoja_estilos_global, aplicar_paleta_oscura
 from app.views.UI.animacion_botones import AnimadorHoverBotones
 from app.controllers.auth_controller import AuthController
@@ -72,18 +72,18 @@ def main():
 
     app.aboutToQuit.connect(al_salir)
 
-    # splash animada unos segundos antes del login, para que la identidad
-    # visual del programa (la escena nocturna) se sienta desde que se abre,
-    # no recien despues de iniciar sesion
-    splash = SplashView()
-    def abrir_login():
-        splash.close()
-        login_view.show()
-        if not preparar_arranque(login_view):    # base de datos y primera cuenta, si es un equipo nuevo
+    # una sola ventana: carga (marca + barra), luego "Iniciar sesion" y el
+    # formulario a la derecha - ver LoginView. El arranque corre despues de que
+    # la ventana ya se pinto, para que la barra de carga se vea desde el inicio
+    login_view.show()
+
+    def arrancar():
+        if preparar_arranque(login_view):    # base de datos y primera cuenta, si es un equipo nuevo
+            login_view.listo()
+        else:
             app.quit()
 
-    splash.terminado.connect(abrir_login)
-    splash.show()
+    QTimer.singleShot(0, arrancar)
 
     sys.exit(app.exec())
 
