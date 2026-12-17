@@ -26,6 +26,7 @@ class CamaraFalsa(QObject):
     frame_listo = Signal(object)
     estado_cambiado = Signal(str)
     sabotaje_detectado = Signal(str, str, str, bool)
+    sin_vision = Signal(bool)
 
     def __init__(self, exportar_evidencia=None):
         super().__init__()

@@ -519,6 +519,7 @@ class MonitoreoController:
         hilo.frame_listo.connect(lambda frame, z=zona: self._on_frame(z, frame))
         hilo.estado_cambiado.connect(lambda estado, z=zona: self._on_estado(z, estado))
         hilo.sabotaje_detectado.connect(self._on_sabotaje)
+        hilo.sin_vision.connect(lambda ciega, z=zona: self._on_sin_vision(z, ciega))
         hilo.cruce_linea.connect(lambda s, e, sa, z=zona: self._on_cruce_linea(z, s, e, sa))
         hilo.movimiento.connect(lambda nivel, z=zona: self._on_movimiento(z, nivel))
         hilo.personas_detectadas.connect(lambda personas, z=zona: self._on_personas(z, personas))
@@ -545,6 +546,7 @@ class MonitoreoController:
             hilo.frame_listo.disconnect()
             hilo.estado_cambiado.disconnect()
             hilo.sabotaje_detectado.disconnect()
+            hilo.sin_vision.disconnect()
             hilo.cruce_linea.disconnect()
             hilo.movimiento.disconnect()
             hilo.personas_detectadas.disconnect()
@@ -779,6 +781,21 @@ class MonitoreoController:
                 self._silenciar_alarma(motivo="la camara volvio a verse normal")
             elif self._alarma_sonando:
                 self.view.set_alarma_sonando(True, sorted(self._zonas_en_sabotaje))
+
+    def _on_sin_vision(self, zona, ciega):
+        """Imagen casi negra por mucho tiempo (oscuridad o camara tapada): solo se avisa en pantalla y en la bitacora.
+        Sin sirena ni incidencia: desde afuera no se puede saber si es sabotaje."""
+        if zona in self._zonas_ocultas:
+            return
+        zf = self.view.zona_widget(zona)
+        if ciega:
+            self.view.registrar_evento(
+                f"[CAMARA] {zona} no ve nada: la imagen lleva mas de 30 s casi negra (oscuridad o camara tapada)."
+            )
+        else:
+            self.view.registrar_evento(f"[CAMARA] {zona} vuelve a ver.")
+        if zf:
+            zf.mostrar_aviso("AVISO: no ve nada (oscuridad o tapada)" if ciega else None)
 
     # ---------------- cambio de IP de una camara ----------------
     def _buscar_nueva_ip(self, zona):
