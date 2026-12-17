@@ -22,7 +22,15 @@ ProyectoCAM/
 
 ## 1. Base de datos
 
-Requiere SQL Server (local, autenticacion de Windows). Ejecutar en orden:
+Requiere SQL Server (local, autenticacion de Windows); sirve SQL Server Express, gratuito.
+
+**No hay que ejecutar nada a mano:** al abrir CAM por primera vez, si la base no existe la crea, y pide la cuenta del
+administrador. Entra con 8 zonas genericas y la webcam del equipo, sin usuarios ni camaras de ejemplo. Al iniciar sesion
+tambien aplica solo los cambios que le falten a la base de una version anterior. Nunca borra una base existente.
+(Con `CAM_DB_USER`, es decir, contra un servidor central, no crea la base.)
+
+Los scripts siguientes son para preparar la base a mano o con los datos de demostracion. **Atencion:**
+`01_schema.sql` ejecutado a mano **borra** la base si ya existe:
 
 ```bash
 sqlcmd -S localhost -E -C -i db/01_schema.sql
