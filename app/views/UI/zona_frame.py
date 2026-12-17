@@ -115,6 +115,10 @@ class ZonaFrame(QFrame):
             return  # otra pestana a la vista: escalar y convertir el cuadro seria trabajo perdido
         self.video_label.setPixmap(frame_a_pixmap(frame_bgr, self.video_label))
 
+    def mostrar_aviso(self, texto):
+        """Aviso que no es una alerta (sin cambiar el color de la tarjeta). None lo quita."""
+        self.estado_label.setText(texto or "Estado: en linea")
+
     def actualizar_estado(self, estado):
         if estado == "conectada":
             self.setStyleSheet(ESTILO_NORMAL)
