@@ -41,6 +41,7 @@ from app.services import avistamientos
 from app.views.UI.orbe_jarvis import estado_orbe
 from app.views.UI.zona_ampliada_dialog import ZonaAmpliadaDialog
 from app.controllers.entorno_monitoreo import EntornoMonitoreo
+from app.jarvis.activacion import quitar_palabra
 from app.jarvis.calibracion import SesionDeCalibracion, cargar_alias, guardar_alias
 from app.jarvis.nucleo import Entrada, Jarvis
 from app.jarvis.ronda import SEGUNDOS_POR_RONDA, Ronda
@@ -1109,9 +1110,11 @@ class MonitoreoController:
             return texto
         if not nombre or nombre.lower() in texto.lower():
             return texto
-        if texto[:coincidencia.start()].strip() == "":
-            # «camara 3 acerca» (la camara primero, como en el manual anterior): la orden manda y la camara va al final
-            return self._orden_con_camara_primero(texto[coincidencia.end():].strip(), nombre)
+        antes = texto[:coincidencia.start()]
+        if quitar_palabra(antes, cargar_alias(self._ruta_alias)).strip(" ,;:") == "":
+            # «camara 3 acerca» o «jarvis camara 3 acerca» (la camara primero, como en el manual anterior): la orden
+            # manda y la camara va al final; la palabra de activacion, si la hay, se queda delante
+            return antes + self._orden_con_camara_primero(texto[coincidencia.end():].strip(), nombre)
         return texto[:coincidencia.start()] + nombre + texto[coincidencia.end():]
 
     @staticmethod

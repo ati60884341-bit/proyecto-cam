@@ -100,3 +100,18 @@ def test_el_manual_no_interpreta_como_html_el_nombre_de_una_camara():
     html = html_manual_comandos([(1, "<b>Hola</b><img src=x onerror=1>")], [])
 
     assert "<b>Hola</b>" not in html and "&lt;b&gt;Hola&lt;/b&gt;" in html
+
+
+@pytest.mark.parametrize("frase", ["jarvis camara 1 acerca", "Jarvis, cámara 1 acerca"])
+def test_con_la_palabra_jarvis_delante_la_camara_primero_tambien_funciona(ctx, frase):
+    """Bug real: «jarvis camara 1 ampliar» daba «jarvis Patio ampliar» (zona antes del verbo) y Jarvis contestaba
+    «No entendí la pregunta»: la palabra de activacion impedia detectar el formato de «camara 1 acerca»."""
+    ctx.c._on_hipotesis_voz([frase])
+
+    assert ctx.c.factor_zoom["Patio"] == 1.5
+
+
+def test_con_jarvis_delante_el_formato_del_manual_anterior_sigue_valiendo(ctx):
+    ctx.c._on_hipotesis_voz(["jarvis camara 2 acerca"])
+
+    assert ctx.c.factor_zoom["Ingreso Principal"] == 1.5 and "Patio" not in ctx.c.factor_zoom
