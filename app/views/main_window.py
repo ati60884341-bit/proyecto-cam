@@ -22,6 +22,7 @@ from app.views.UI.pantalla import tamano_adaptado
 from app.views.UI.fondo_nocturno import FondoNocturno
 from app.views.UI.iconos import icono
 from app.views.UI.barra_superior import BarraSuperior
+from app.views.UI.barra_estado import BarraEstado
 
 _COLOR_ICONO_INACTIVO = "#9aa6b3"
 _COLOR_ICONO_ACTIVO = "#36d6c9"
@@ -161,6 +162,13 @@ class MainWindow(QMainWindow):
         columna_derecha.addWidget(self.tarjeta_confirmacion)
         columna_derecha.addWidget(self.stack, stretch=1)
         layout_raiz.addLayout(columna_derecha, stretch=1)
+
+        self.barra_estado = BarraEstado()
+        layout_total.addWidget(self.barra_estado)
+        # la alarma y el estado de Jarvis del Centro de monitoreo se ven (y se silencia) desde cualquier pantalla
+        self.dashboard_view.alarma_cambio.connect(self.barra_estado.set_alarma)
+        self.dashboard_view.jarvis_cambio.connect(self.barra_estado.set_jarvis)
+        self.barra_estado.silenciar.connect(self.dashboard_view.alarma_silenciada)
 
         self._seccion_actual = None
         self._animacion_indicador = None

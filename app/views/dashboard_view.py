@@ -275,6 +275,8 @@ class DashboardView(QWidget):
     voz_silenciada = Signal(bool)   # True = Jarvis solo responde en pantalla
     calibracion_solicitada = Signal()
     alarma_silenciada = Signal()
+    alarma_cambio = Signal(bool, object)   # sonando, zonas: la barra de estado de la ventana lo muestra
+    jarvis_cambio = Signal(str)             # estado de Jarvis, para la barra de estado
     ocultar_zona = Signal(str)
     mostrar_zona = Signal(str)
 
@@ -318,7 +320,6 @@ class DashboardView(QWidget):
         panel_derecho_widget = QWidget()
         panel_derecho_widget.setMaximumWidth(ANCHO_MAXIMO_PANEL_DERECHO)
         panel_derecho = QVBoxLayout(panel_derecho_widget)
-        # 'Silenciar alarma' queda fuera de las pestanas (abajo, ver mas adelante): debe verse siempre
         self.pestanas_panel = QTabWidget()
         pagina_jarvis, pagina_seguridad, pagina_bitacora = QWidget(), QWidget(), QWidget()
         jarvis_layout, seguridad_layout, bitacora_layout = (
@@ -406,11 +407,7 @@ class DashboardView(QWidget):
         jarvis_layout.addWidget(grupo_voz)
         jarvis_layout.addStretch(1)
 
-        # sirena de camara tapada: solo se habilita mientras esta sonando
-        self.btn_silenciar_alarma = QPushButton("Silenciar alarma")
-        self.btn_silenciar_alarma.setEnabled(False)
-        self.btn_silenciar_alarma.clicked.connect(self.alarma_silenciada.emit)
-        panel_derecho.addWidget(self.btn_silenciar_alarma)
+        # 'Silenciar alarma' (sirena de camara tapada) vive en la barra de estado de la ventana: se ve en todas las pantallas
         panel_derecho.addWidget(self.pestanas_panel, stretch=1)
 
         grupo_panico = QGroupBox("Modo panico silencioso")
@@ -480,6 +477,7 @@ class DashboardView(QWidget):
 
     def set_estado_jarvis(self, estado):
         self.orbe.set_estado(estado)
+        self.jarvis_cambio.emit(estado)
 
     def set_nivel_jarvis(self, nivel):
         self.orbe.set_nivel(nivel)
@@ -666,12 +664,4 @@ class DashboardView(QWidget):
             self.btn_confirmar.setStyleSheet("")
 
     def set_alarma_sonando(self, sonando, zonas=()):
-        if sonando:
-            self.btn_silenciar_alarma.setText(f"SILENCIAR ALARMA - camara tapada: {', '.join(zonas)}")
-            self.btn_silenciar_alarma.setStyleSheet(
-                "background:#c0392b; color:white; font-weight:bold; border:2px solid #ff6b5b; padding:8px;"
-            )
-        else:
-            self.btn_silenciar_alarma.setText("Silenciar alarma")
-            self.btn_silenciar_alarma.setStyleSheet("")
-        self.btn_silenciar_alarma.setEnabled(sonando)
+        self.alarma_cambio.emit(sonando, list(zonas))

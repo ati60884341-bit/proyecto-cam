@@ -33,12 +33,6 @@ def test_cada_control_esta_en_su_pestana():
     assert _pagina(vista, 2).isAncestorOf(vista.texto_log)
 
 
-def test_silenciar_alarma_queda_fuera_de_las_pestanas_siempre_a_la_vista():
-    vista = _vista()
-
-    assert not vista.pestanas_panel.isAncestorOf(vista.btn_silenciar_alarma)
-
-
 def test_si_hay_que_confirmar_fatiga_el_panel_salta_a_seguridad():
     vista = _vista()
     vista.pestanas_panel.setCurrentIndex(2)
