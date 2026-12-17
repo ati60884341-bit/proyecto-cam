@@ -11,6 +11,7 @@ from app.views.UI.zona_frame import ZonaFrame
 from app.views.UI.grupo_grabador import GrupoGrabador
 from app.views.UI.iconos import icono
 from app.views.UI.orbe_jarvis import OrbeJarvis
+from app.views.UI.tira_eventos import TiraEventos
 from app.services.voice_service import listar_microfonos
 
 ESTILO_BOTON_MICROFONO = (
@@ -302,7 +303,12 @@ class DashboardView(QWidget):
         desplazable = QScrollArea()
         desplazable.setWidgetResizable(True)
         desplazable.setWidget(self.panel_zonas)
-        layout_raiz.addWidget(desplazable, stretch=1)
+        # los ultimos eventos, en una fila sobre las camaras
+        self.tira_eventos = TiraEventos()
+        columna_izquierda = QVBoxLayout()
+        columna_izquierda.addWidget(self.tira_eventos)
+        columna_izquierda.addWidget(desplazable, stretch=1)
+        layout_raiz.addLayout(columna_izquierda, stretch=1)
 
         # -------- panel derecho: asistente de voz, panico, fatiga --------
         # con un ancho maximo fijo (no un "stretch" relativo al resto): sin
@@ -457,6 +463,9 @@ class DashboardView(QWidget):
         bloqueado = self.chk_amenaza.blockSignals(True)
         self.chk_amenaza.setChecked(bool(activo))
         self.chk_amenaza.blockSignals(bloqueado)
+
+    def set_eventos(self, eventos, ahora=None):
+        self.tira_eventos.set_eventos(eventos, ahora)
 
     def set_estado_jarvis(self, estado):
         self.orbe.set_estado(estado)

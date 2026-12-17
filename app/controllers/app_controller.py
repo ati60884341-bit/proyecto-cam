@@ -18,6 +18,7 @@ from app.controllers.busqueda_controller import BusquedaController
 from app.controllers.telegram_controller import TelegramController
 from app.controllers.alertas_controller import AlertasController
 from app.controllers.inicio_controller import InicioController
+from app.controllers.eventos_controller import EventosController
 from app.services import api_service
 from app.views.UI.barra_superior import texto_turno
 
@@ -130,6 +131,10 @@ class AppController:
             ir_a=self.main_window.mostrar_seccion,
         )
 
+        self.eventos_controller = EventosController(self.main_window.dashboard_view)
+        self.main_window.dashboard_view.tira_eventos.abrir.connect(
+            lambda: self.main_window.mostrar_seccion("incidencias"))
+
         self._timer_barra = QTimer()
         self._timer_barra.timeout.connect(self._actualizar_barra)
         self._timer_barra.start(15000)
@@ -158,4 +163,5 @@ class AppController:
         self.radar_controller.detener()
         self.monitoreo_controller.detener()
         self.inicio_controller.detener()
+        self.eventos_controller.detener()
         self._timer_barra.stop()
