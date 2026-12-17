@@ -38,6 +38,7 @@ from app.services import telegram_service, alertas_service, alarma_service, imou
 from app.services.linea_virtual import DetectorLinea
 from app.services.ia_personas import AnalizadorIA, calcular_homografia, dibujar as dibujar_personas
 from app.services import avistamientos
+from app.views.UI.orbe_jarvis import estado_orbe
 from app.views.UI.zona_ampliada_dialog import ZonaAmpliadaDialog
 from app.controllers.entorno_monitoreo import EntornoMonitoreo
 from app.jarvis.calibracion import SesionDeCalibracion, cargar_alias, guardar_alias
@@ -274,6 +275,15 @@ class MonitoreoController:
         self._hilos_voz_terminando = []
         self.hilo_voz = None                 # escucha continua con la palabra "jarvis" (manos libres)
         self.hilo_asistente = None
+        # orbe de Jarvis: el estado se deduce de lo que ya existe (microfono, asistente, voz de salida) y se consulta
+        # varias veces por segundo, asi no hay que avisarle desde cada rincon
+        self._escuchando_hilo = False
+        self._reconociendo = False
+        self._estado_orbe = None
+        self._timer_orbe = QTimer()
+        self._timer_orbe.setInterval(120)
+        self._timer_orbe.timeout.connect(self._actualizar_orbe)
+        self._timer_orbe.start()
         self.hilo_sugerencia = None          # la frase del LLM para una sugerencia (solo bitacora; no bloquea al asistente)
         self.detector_panico = None
         self.detector_amenaza = None
@@ -1323,6 +1333,15 @@ class MonitoreoController:
         self._iniciar_asistente(
             lambda: generar_resumen_turno_detallado(desde, hasta), "[resumen de turno]", "RESUMEN", origen)
 
+    def _actualizar_orbe(self):
+        estado = estado_orbe(
+            microfono_activo=self.hilo_voz is not None, grabando=self.hilo_grabacion is not None,
+            reconociendo=self._reconociendo, escuchando=self._escuchando_hilo,
+            pensando=self.hilo_asistente is not None, hablando=bool(self.voz.hablando))
+        if estado != self._estado_orbe:
+            self._estado_orbe = estado
+            self.view.set_estado_jarvis(estado)
+
     def _alternar_voz(self, activar, indice_microfono=None):
         if activar:
             if self.hilo_voz and self.hilo_voz.isRunning():
@@ -1342,6 +1361,7 @@ class MonitoreoController:
             self.hilo_voz.escuchando.connect(
                 lambda s: self.view.lbl_estado_voz.setText("Asistente escuchando..." if s else "Asistente activo")
             )
+            self.hilo_voz.escuchando.connect(lambda s: setattr(self, "_escuchando_hilo", bool(s)))
             self.hilo_voz.no_entendido.connect(self._on_no_entendido)
             self.hilo_voz.descartado_por_voz_propia.connect(
                 lambda: self.view.lbl_estado_voz.setText(
@@ -1349,6 +1369,7 @@ class MonitoreoController:
             self.hilo_voz.start()
         else:
             self._cancelar_calibracion("micrófono apagado")
+            self._escuchando_hilo = False
             self._desconectar_hilo_voz()
             if self.hilo_voz:
                 # no se bloquea la UI esperando: puede tardar unos segundos en
@@ -1658,6 +1679,7 @@ class MonitoreoController:
         # soltar la ultima referencia a un QThread vivo cierra la app
         self._hilos_voz_terminando.append(hilo)
         hilo.finished.connect(lambda h=hilo: self._hilos_voz_terminando.remove(h))
+        hilo.finished.connect(lambda: setattr(self, "_reconociendo", False))
         hilo.finished.connect(hilo.deleteLater)
         self.hilo_grabacion = hilo
         hilo.start()
@@ -1669,11 +1691,13 @@ class MonitoreoController:
             return
         hilo.soltar()
         if hilo.isRunning():
+            self._reconociendo = True
             self.view.lbl_estado_voz.setText("Reconociendo...")
 
     def _on_texto_voz(self, texto):
         """Lo dicho con el boton apretado: apretarlo ya es la intencion, asi que NO hace falta la palabra «jarvis»
         (el nucleo lo trata como una orden escrita) pero se contesta y se audita como voz."""
+        self._reconociendo = False
         self.view.lbl_escucho.setText(f"Escuché: «{texto}»")
         self.view.lbl_voz_parcial.setText("")
         self.view.lbl_estado_voz.setText("Mantenga apretado para hablar")
@@ -1886,6 +1910,7 @@ class MonitoreoController:
         self._timer_ronda.stop()
         self._sesion_calibracion = None
         self._timer_calibracion.stop()
+        self._timer_orbe.stop()
         self.voz.detener()
         # se pide el paro de todos los hilos primero (en paralelo) y luego
         # se espera cada uno: mucho mas rapido que detener+esperar de a uno

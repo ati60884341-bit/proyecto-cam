@@ -116,6 +116,7 @@ class VistaFalsa(QObject):
         self.lbl_estado_amenaza = types.SimpleNamespace(setText=lambda texto: None)
         self.deteccion_amenaza_marcada = []
         self.silencio_marcado = []
+        self.estados_jarvis = []
         self.preguntas, self.acepta_cambio_ip = [], True
 
     def registrar_evento(self, texto):
@@ -130,6 +131,13 @@ class VistaFalsa(QObject):
 
     def set_silencio(self, silenciado):
         self.silencio_marcado.append(silenciado)
+
+    def set_estado_jarvis(self, estado):
+        self.estados_jarvis.append(estado)
+
+    @property
+    def estado_jarvis(self):
+        return self.estados_jarvis[-1] if self.estados_jarvis else None
 
     def zona_widget(self, zona):
         return None
