@@ -28,3 +28,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Voz de Jarvis (Piper)
+
+La voz es el modelo **es_ES-davefx-medium** del proyecto Piper (<https://github.com/rhasspy/piper>, voces en
+<https://huggingface.co/rhasspy/piper-voices>), dedicado al dominio público con licencia **CC0**. Se ejecuta con
+**onnxruntime** (MIT, Microsoft) y se reproduce con **sounddevice** (MIT). La conversión de texto a fonemas es propia
+(`app/services/fonemas_es.py`); no se usa espeak-ng (GPL) ni el paquete `piper-tts` (GPL-3). El archivo del modelo
+(`modelos/voz/`, 63 MB) no está en git: se instala aparte.

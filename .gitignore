@@ -28,3 +28,6 @@ out.log
 evidencias/avistamientos/
 *.key
 catalogo_huellas_cache.json*
+
+# voces de Jarvis (Piper): pesan 63 MB, se instalan aparte
+modelos/voz/

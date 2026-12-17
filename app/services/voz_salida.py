@@ -14,7 +14,7 @@ import threading
 import time
 
 
-def _motor_por_defecto():
+def _motor_windows():
     """Un motor NUEVO por frase. `pyttsx3.init()` devolveria siempre el mismo objeto mientras alguien lo
     referencie (un hilo colgado lo hace), y el hilo que releva a uno colgado recibiria ese motor y fallaria en
     silencio para siempre (verificado)."""
@@ -22,6 +22,17 @@ def _motor_por_defecto():
     from pyttsx3.engine import Engine
 
     return Engine(None, False)
+
+
+def _motor_por_defecto():
+    """Voz Piper (mayordomo) si el modelo esta instalado, con la voz de Windows de respaldo; si no, solo Windows."""
+    from app import config
+    from app.services import voz_piper
+
+    if voz_piper.hay_voz(config.VOZ_RUTA_MODELO):
+        piper = voz_piper.MotorPiper(config.VOZ_RUTA_MODELO, config.VOZ_VARIANTE, config.VOZ_VELOCIDAD)
+        return voz_piper.MotorConRespaldo(piper, _motor_windows)
+    return _motor_windows()
 
 
 class GestorDeVoz:
