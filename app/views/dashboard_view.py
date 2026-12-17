@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 from app.views.UI.zona_frame import ZonaFrame
 from app.views.UI.grupo_grabador import GrupoGrabador
 from app.views.UI.iconos import icono
+from app.views.UI.orbe_jarvis import OrbeJarvis
 from app.services.voice_service import listar_microfonos
 
 ESTILO_BOTON_MICROFONO = (
@@ -315,6 +316,10 @@ class DashboardView(QWidget):
         grupo_voz = QGroupBox("Asistente de comandos de voz")
         v = QVBoxLayout(grupo_voz)
 
+        # Jarvis: un globo estelar que escucha, piensa y habla (el controlador le dice en que estado esta)
+        self.orbe = OrbeJarvis()
+        v.addWidget(self.orbe, alignment=Qt.AlignmentFlag.AlignHCenter)
+
         v.addWidget(QLabel("Microfono (elija el real si no reconoce bien):"))
         self.combo_microfono = QComboBox()
         self.combo_microfono.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
@@ -452,6 +457,9 @@ class DashboardView(QWidget):
         bloqueado = self.chk_amenaza.blockSignals(True)
         self.chk_amenaza.setChecked(bool(activo))
         self.chk_amenaza.blockSignals(bloqueado)
+
+    def set_estado_jarvis(self, estado):
+        self.orbe.set_estado(estado)
 
     def set_silencio(self, silenciado):
         """Deja la casilla de silencio en `silenciado` sin emitir la senal (el cambio ya lo hizo quien llama)."""

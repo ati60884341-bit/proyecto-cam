@@ -1,6 +1,9 @@
-from PySide6.QtCore import Qt, Signal
+import time
+
+from PySide6.QtCore import Qt, Signal, QTimer, QPropertyAnimation, QEasingCurve
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QFrame, QLineEdit, QPushButton, QLabel, QMessageBox,
+    QWidget, QVBoxLayout, QHBoxLayout, QFrame, QLineEdit, QPushButton, QLabel, QMessageBox,
+    QProgressBar, QStackedWidget, QGraphicsOpacityEffect,
 )
 
 from app.views.UI.fondo_nocturno import FondoNocturno
@@ -8,7 +11,7 @@ from app.views.UI.pantalla import tamano_adaptado
 
 _ESTILO_TARJETA = """
 #tarjetaLogin {
-    background: rgba(14, 17, 24, 195);
+    background: rgba(14, 17, 24, 140);
     border: 1px solid rgba(255, 255, 255, 30);
     border-radius: 18px;
 }
@@ -27,11 +30,24 @@ QPushButton#btnIngresar {
 QPushButton#btnIngresar:hover { background: #4fe4d8; }
 """
 
+_ESTILO_MARCA = """
+QProgressBar { background: rgba(255,255,255,40); border: none; border-radius: 2px; }
+QProgressBar::chunk { background: #36d6c9; border-radius: 2px; }
+QLabel#estadoCarga { color: #9aa0ac; font-size: 11px; }
+QPushButton#btnIniciar {
+    background: #36d6c9; color: #06201d; border: none; border-radius: 9px;
+    padding: 10px 26px; font-weight: 600; font-size: 13.5px;
+}
+QPushButton#btnIniciar:hover { background: #4fe4d8; }
+"""
+
+ANCHO_TARJETA = 320
+
 
 class LoginView(QWidget):
     intento_login = Signal(str, str)  # usuario, clave
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, espera_minima_ms=1500):
         super().__init__(parent)
         self.setWindowTitle("CAM - Centro de Monitoreo Inteligente")
         # ancha (panoramica), no angosta: la escena es un paisaje horizontal
@@ -44,18 +60,28 @@ class LoginView(QWidget):
         layout_raiz.setContentsMargins(0, 0, 0, 0)
         layout_raiz.addWidget(fondo)
 
-        layout_fondo = QVBoxLayout(fondo)
+        # al abrir el programa se ve SOLO la marca con la barra de carga; cuando
+        # el arranque termina aparece "Iniciar sesion" y recien al pulsarlo
+        # entra el formulario a la derecha (la ventana es una sola, la escena
+        # no cambia). Si se vuelve a mostrar tras "Cerrar sesion", el formulario
+        # ya esta a la vista.
+        self._t0 = time.monotonic()
+        self._espera_minima_ms = espera_minima_ms
+        layout_fondo = QHBoxLayout(fondo)
+        layout_fondo.setContentsMargins(40, 0, 40, 0)
+        layout_fondo.addStretch(1)
+        layout_fondo.addLayout(self._armar_marca())
         layout_fondo.addStretch(1)
 
         tarjeta = QFrame()
         tarjeta.setObjectName("tarjetaLogin")
-        tarjeta.setFixedWidth(320)
+        tarjeta.setFixedWidth(ANCHO_TARJETA)
         tarjeta.setStyleSheet(_ESTILO_TARJETA)
         layout_tarjeta = QVBoxLayout(tarjeta)
         layout_tarjeta.setContentsMargins(26, 28, 26, 24)
         layout_tarjeta.setSpacing(4)
 
-        titulo = QLabel("Sistema inteligente de\nvideovigilancia")
+        titulo = QLabel("Bienvenido")
         titulo.setObjectName("tituloLogin")
         titulo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout_tarjeta.addWidget(titulo)
@@ -107,10 +133,102 @@ class LoginView(QWidget):
         layout_tarjeta.addSpacing(14)
         layout_tarjeta.addWidget(ayuda)
 
-        fila_tarjeta = QVBoxLayout()
-        fila_tarjeta.addWidget(tarjeta, alignment=Qt.AlignmentFlag.AlignHCenter)
-        layout_fondo.addLayout(fila_tarjeta)
-        layout_fondo.addStretch(1)
+        # la tarjeta va dentro de un contenedor cuyo ancho se anima de 0 al
+        # ancho de la tarjeta: asi la marca se desliza sola hacia la izquierda
+        self.contenedor_tarjeta = QWidget()
+        self.contenedor_tarjeta.setStyleSheet("background: transparent;")
+        fila_tarjeta = QHBoxLayout(self.contenedor_tarjeta)
+        fila_tarjeta.setContentsMargins(0, 0, 0, 0)
+        fila_tarjeta.addWidget(tarjeta, alignment=Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        self.contenedor_tarjeta.hide()
+        layout_fondo.addWidget(self.contenedor_tarjeta)
+
+    def _armar_marca(self):
+        columna = QVBoxLayout()
+        columna.setSpacing(0)
+        columna.addStretch(1)
+        titulo = QLabel(
+            '<span style="color:#ffffff;">C</span>'
+            '<span style="color:#36d6c9;">A</span>'
+            '<span style="color:#ffffff;">M</span>'
+        )
+        titulo.setTextFormat(Qt.TextFormat.RichText)
+        titulo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        titulo.setStyleSheet("font-size: 42px; font-weight: 700; letter-spacing: 6px;")
+        columna.addWidget(titulo)
+        subtitulo = QLabel("Sistema inteligente de videovigilancia y auditoría")
+        subtitulo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        subtitulo.setWordWrap(True)
+        subtitulo.setFixedWidth(260)
+        subtitulo.setStyleSheet("color: #9aa0ac; font-size: 12px;")
+        columna.addWidget(subtitulo, alignment=Qt.AlignmentFlag.AlignHCenter)
+        columna.addSpacing(26)
+
+        # pagina 0: barra de carga; pagina 1: boton "Iniciar sesion"
+        self.accion = QStackedWidget()
+        self.accion.setFixedSize(260, 62)
+        self.accion.setStyleSheet(_ESTILO_MARCA)
+        retener = self.accion.sizePolicy()
+        retener.setRetainSizeWhenHidden(True)
+        self.accion.setSizePolicy(retener)
+        pagina_carga = QWidget()
+        v = QVBoxLayout(pagina_carga)
+        v.setContentsMargins(0, 18, 0, 0)
+        barra = QProgressBar()
+        barra.setRange(0, 0)  # indeterminado: no sabemos cuanto tarda el arranque real
+        barra.setFixedSize(220, 4)
+        barra.setTextVisible(False)
+        v.addWidget(barra, alignment=Qt.AlignmentFlag.AlignHCenter)
+        estado = QLabel("Preparando el sistema…")
+        estado.setObjectName("estadoCarga")
+        estado.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        v.addWidget(estado)
+        self.accion.addWidget(pagina_carga)
+        pagina_boton = QWidget()
+        v2 = QVBoxLayout(pagina_boton)
+        v2.setContentsMargins(0, 8, 0, 0)
+        self.btn_iniciar = QPushButton("Iniciar sesión")
+        self.btn_iniciar.setObjectName("btnIniciar")
+        self.btn_iniciar.setDefault(True)
+        self.btn_iniciar.clicked.connect(self._mostrar_formulario)
+        v2.addWidget(self.btn_iniciar, alignment=Qt.AlignmentFlag.AlignHCenter)
+        self.accion.addWidget(pagina_boton)
+        columna.addWidget(self.accion, alignment=Qt.AlignmentFlag.AlignHCenter)
+        columna.addStretch(1)
+        return columna
+
+    def listo(self):
+        """El arranque (base de datos, primera cuenta) ya termino: muestra el
+        boton "Iniciar sesion", pero no antes de la espera minima, para que la
+        pantalla de carga no parpadee cuando todo ya estaba listo."""
+        if not self.contenedor_tarjeta.isHidden():
+            return
+        espera = max(0, self._espera_minima_ms - int((time.monotonic() - self._t0) * 1000))
+        QTimer.singleShot(espera, self._mostrar_boton)
+
+    def _mostrar_boton(self):
+        self.accion.setCurrentIndex(1)
+        self.btn_iniciar.setFocus()
+
+    def _mostrar_formulario(self):
+        self.accion.hide()
+        self.contenedor_tarjeta.show()
+        efecto = QGraphicsOpacityEffect(self.contenedor_tarjeta)
+        self.contenedor_tarjeta.setGraphicsEffect(efecto)
+        ancho = QPropertyAnimation(self.contenedor_tarjeta, b"maximumWidth", self)
+        ancho.setDuration(450)
+        ancho.setEasingCurve(QEasingCurve.Type.OutCubic)
+        ancho.setStartValue(0)
+        ancho.setEndValue(ANCHO_TARJETA)
+        aparecer = QPropertyAnimation(efecto, b"opacity", self)
+        aparecer.setDuration(450)
+        aparecer.setStartValue(0.0)
+        aparecer.setEndValue(1.0)
+        aparecer.finished.connect(lambda: self.contenedor_tarjeta.setGraphicsEffect(None))
+        aparecer.finished.connect(self.campo_usuario.setFocus)
+        ancho.start(QPropertyAnimation.DeletionPolicy.DeleteWhenStopped)
+        aparecer.start(QPropertyAnimation.DeletionPolicy.DeleteWhenStopped)
+        self._animaciones = (ancho, aparecer)
 
     def _emitir_login(self):
         self.intento_login.emit(self.campo_usuario.text().strip(), self.campo_clave.text())
