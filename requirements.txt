@@ -17,3 +17,5 @@ fastapi
 uvicorn[standard]
 pyjwt
 cryptography
+onnxruntime
+sounddevice

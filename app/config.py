@@ -62,6 +62,10 @@ TOLERANCIA_FATIGA_SEG = 15
 RUTA_CONFIG_JARVIS = os.path.join(BASE_DIR, "jarvis_config.json")   # alias de la palabra de activacion (calibracion)
 RUTA_MODELO_AMENAZAS = os.path.join(BASE_DIR, "modelos", "amenazas_best.pt")
 UMBRAL_CONFIANZA_AMENAZA = 0.5
+# voz de Jarvis: Piper (davefx, CC0, Espana). Si el archivo no esta, habla con la voz de Windows
+VOZ_RUTA_MODELO = os.path.join(BASE_DIR, "modelos", "voz", "es_ES-davefx-medium.onnx")
+VOZ_VARIANTE = "es"       # "es": z/ce/ci=θ, ll=ʎ; "mx": seseo (para voces latinoamericanas)
+VOZ_VELOCIDAD = 1.0       # menor = mas pausada
 COOLDOWN_AMENAZA_SEG = 15.0
 VENCIMIENTO_RECUADRO_SEG = 1.5
 HILOS_TORCH_AMENAZA = 2

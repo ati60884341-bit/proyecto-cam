@@ -361,17 +361,33 @@ def test_hablo_desde_con_un_motor_colgado_cubre_el_limite_y_luego_deja_de(reloj)
         gestor.detener()
 
 
-def test_cada_frase_usa_un_motor_propio_no_el_cacheado_de_pyttsx3_Review_Focus_2():
+def test_cada_frase_usa_un_motor_propio_no_el_cacheado_de_pyttsx3_Review_Focus_2(monkeypatch):
     """pyttsx3.init() devuelve SIEMPRE el mismo motor mientras alguien lo referencie: tras un cuelgue el hilo nuevo
     recibiria el motor colgado y fallaria en silencio para siempre."""
     pyttsx3 = pytest.importorskip("pyttsx3")
+    from app import config
     from app.services import voz_salida
+    monkeypatch.setattr(config, "VOZ_RUTA_MODELO", "")     # sin voz Piper: el motor es el de Windows
 
     a = voz_salida._motor_por_defecto()
     b = voz_salida._motor_por_defecto()
 
     assert a is not b
     assert isinstance(a, pyttsx3.engine.Engine)
+
+
+def test_con_la_voz_piper_instalada_el_motor_es_piper_con_respaldo_de_windows(monkeypatch, tmp_path):
+    from app import config
+    from app.services import voz_piper, voz_salida
+    modelo = tmp_path / "voz.onnx"
+    modelo.write_bytes(b"x")
+    (tmp_path / "voz.onnx.json").write_text("{}")
+    monkeypatch.setattr(config, "VOZ_RUTA_MODELO", str(modelo))
+
+    motor = voz_salida._motor_por_defecto()
+
+    assert isinstance(motor, voz_piper.MotorConRespaldo)
+    assert isinstance(motor._principal, voz_piper.MotorPiper)
 
 
 def test_los_hilos_abandonados_estan_acotados(reloj):
