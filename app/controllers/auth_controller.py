@@ -43,7 +43,7 @@ class AuthController:
             return
 
         self.app_controller = app_controller
-        self.app_controller.main_window.btn_salir.clicked.connect(self._cerrar_sesion)
+        self.app_controller.main_window.accion_salir.triggered.connect(self._cerrar_sesion)
         self.app_controller.show()
         self.login_view.close()
         self._buscar_actualizacion()

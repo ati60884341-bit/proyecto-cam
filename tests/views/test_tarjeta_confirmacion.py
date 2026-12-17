@@ -55,6 +55,6 @@ def test_la_tarjeta_es_visible_desde_cualquier_pantalla(clave):
     ventana.mostrar_seccion(clave)
 
     assert ventana.tarjeta_confirmacion.isHidden() is False
-    capa = ventana.centralWidget().layout().itemAt(1).layout()
+    capa = ventana.centralWidget().layout().itemAt(1).layout().itemAt(1).layout()  # tras la barra superior y el menu
     indices = {capa.itemAt(i).widget(): i for i in range(capa.count())}
     assert indices[ventana.tarjeta_confirmacion] < indices[ventana.stack]
