@@ -1,9 +1,9 @@
 import pyodbc
-from app.config import CONNECTION_STRING
+from app import config
 
 
 def get_connection():
-    conn = pyodbc.connect(CONNECTION_STRING, autocommit=True)
+    conn = pyodbc.connect(config.CONNECTION_STRING, autocommit=True)    # se lee aqui: instalacion puede cambiarla
     return conn
 
 
