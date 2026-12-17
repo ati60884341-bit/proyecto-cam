@@ -18,13 +18,19 @@ else:
     # Server estan en la misma PC, como en desarrollo o en una demo local)
     _autenticacion = "Trusted_Connection=yes;"
 
-CONNECTION_STRING = (
-    f"DRIVER={{{DB_DRIVER}}};"
-    f"SERVER={DB_SERVER};"
-    f"DATABASE={DB_NAME};"
-    f"{_autenticacion}"
-    "TrustServerCertificate=yes;"
-)
+
+
+def cadena_de_conexion(servidor, base):
+    return (
+        f"DRIVER={{{DB_DRIVER}}};"
+        f"SERVER={servidor};"
+        f"DATABASE={base};"
+        f"{_autenticacion}"
+        "TrustServerCertificate=yes;"
+    )
+
+
+CONNECTION_STRING = cadena_de_conexion(DB_SERVER, DB_NAME)
 
 if getattr(sys, "frozen", False):
     # empaquetado con PyInstaller: la carpeta del .exe puede estar en

@@ -13,6 +13,7 @@ from app.views.UI.splash_view import SplashView
 from app.views.UI.tema import hoja_estilos_global, aplicar_paleta_oscura
 from app.views.UI.animacion_botones import AnimadorHoverBotones
 from app.controllers.auth_controller import AuthController
+from app.controllers.arranque_controller import preparar_arranque
 
 
 def _instalar_manejador_errores(app):
@@ -75,7 +76,13 @@ def main():
     # visual del programa (la escena nocturna) se sienta desde que se abre,
     # no recien despues de iniciar sesion
     splash = SplashView()
-    splash.terminado.connect(lambda: (splash.close(), login_view.show()))
+    def abrir_login():
+        splash.close()
+        login_view.show()
+        if not preparar_arranque(login_view):    # base de datos y primera cuenta, si es un equipo nuevo
+            app.quit()
+
+    splash.terminado.connect(abrir_login)
     splash.show()
 
     sys.exit(app.exec())
